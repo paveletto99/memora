@@ -1,0 +1,35 @@
+{
+  "name": "memora",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "workspaces": [
+    "packages/*"
+  ],
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "^11.0.9",
+      "onFail": "download"
+    }
+  },
+  "type": "module",
+  "scripts": {
+    "bootstrap": "pnpm -w install",
+    "build": "pnpm -w run build",
+    "build:lib": "pnpm -w -r --filter ./packages/lib build",
+    "build:app": "pnpm -w -r --filter ./packages/app build",
+    "tsgo": "tsgo --version",
+    "test": "pnpm -w -r --filter ./packages/... test",
+    "lint": "pnpm -w run lint"
+  },
+  "devDependencies": {
+    "@typescript/native-preview": "7.0.0-dev.20260511.1",
+    "typescript": "^6.0.3",
+    "ts-node": "^10.9.1"
+  }
+
+}
