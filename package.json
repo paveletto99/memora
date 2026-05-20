@@ -4,18 +4,12 @@
   "description": "",
   "main": "index.js",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "devEngines": {
-    "packageManager": {
-      "name": "pnpm",
-      "version": "^11.0.9",
-      "onFail": "download"
-    }
-  },
   "type": "module",
   "scripts": {
     "bootstrap": "pnpm -w install",
@@ -26,10 +20,17 @@
     "test": "pnpm -w -r --filter ./packages/... test",
     "lint": "pnpm -w run lint"
   },
+  "dependencies": {
+    "@biomejs/biome": "catalog:",
+    "dotenv": "catalog:"
+  },
   "devDependencies": {
-    "@typescript/native-preview": "7.0.0-dev.20260511.1",
-    "typescript": "^6.0.3",
-    "ts-node": "^10.9.1"
+    "@typescript/native-preview": "catalog:",
+    "tsx": "catalog:",
+    "@types/node": "catalog:",
+    "ts-node": "catalog:",
+    "typescript": "catalog:",
+    "tsdown": "catalog:",
+    "turbo": "catalog:"
   }
-
 }

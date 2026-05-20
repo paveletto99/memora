@@ -1,0 +1,46 @@
+{
+  "name": "@memora/mcp",
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@11.0.9",
+  "private": true,
+  "bin": {
+    "memora-mcp": "./dist/index.js"
+  },
+  "files": [
+    "./dist/*"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./transports/stdio": {
+      "types": "./dist/transports/stdio.ts",
+      "default": "./dist/transports/stdio.js"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "start": "pnpm run tsgo && pnpm run build && node dist/index.mjs",
+    "start:http": "pnpm run tsgo && pnpm run build && node dist/index.mjs --transport=http",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "tsgo": "tsgo --noEmit"
+  },
+  "dependencies": {
+    "@cfworker/json-schema": "catalog:",
+    "@modelcontextprotocol/sdk": "catalog:",
+    "@modelcontextprotocol/server": "catalog:",
+    "dotenv": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@memora/tsconfig": "workspace:*",
+    "@types/node": "catalog:",
+    "tsdown": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:"
+  }
+}
