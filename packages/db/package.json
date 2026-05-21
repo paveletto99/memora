@@ -1,0 +1,41 @@
+{
+  "name": "@memora/db",
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@11.0.9",
+  "private": true,
+  "files": [
+    "./dist/*",
+    "./migrations/*.sql"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "lint": "biome check .",
+    "migrate": "node --import tsx ./src/cli.ts migrate",
+    "migrate:optional": "node --import tsx ./src/cli.ts migrate --include-optional",
+    "migrate:dry-run": "node --import tsx ./src/cli.ts migrate --dry-run",
+    "migrate:dry-run:optional": "node --import tsx ./src/cli.ts migrate --dry-run --include-optional",
+    "test": "node --import tsx ./src/cli.ts validate",
+    "tsgo": "tsgo --noEmit",
+    "validate": "node --import tsx ./src/cli.ts validate",
+    "validate:optional": "node --import tsx ./src/cli.ts validate --include-optional"
+  },
+  "dependencies": {
+    "better-sqlite3": "catalog:",
+    "sqlite-vec": "catalog:"
+  },
+  "devDependencies": {
+    "@memora/tsconfig": "workspace:*",
+    "@types/node": "catalog:",
+    "tsdown": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:"
+  }
+}

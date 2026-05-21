@@ -1,5 +1,6 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
+  "globalPassThroughEnv": ["TMPDIR"],
   "tasks": {
     "build": {
       "outputs": ["dist/**"]
@@ -10,6 +11,43 @@
     "dev": {
       "persistent": true,
       "cache": false
-    }
+    },
+    "lint": {
+      "outputs": []
+    },
+    "migrate": {
+      "cache": false
+    },
+    "migrate:optional": {
+      "cache": false
+    },
+    "migrate:dry-run": {
+      "cache": false
+    },
+    "migrate:dry-run:optional": {
+      "cache": false
+    },
+    "test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "src/**/*.ts",
+        "**/*.test.ts",
+        "**/*.spec.ts",
+        "vitest.config.ts",
+        "package.json"
+      ],
+      "outputs": ["coverage/**", "*.junit.xml"],
+      "cache": true
+    },
+    "test:watch": {
+      "persistent": true,
+      "cache": false
+    },
+    "validate": {
+      "outputs": []
+    },
+    "validate:optional": {
+      "outputs": []
+    },
   }
 }

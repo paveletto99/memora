@@ -33,3 +33,6 @@ temp/
 
 # Tool caches
 .eslintcache
+
+# Turborepo outputs
+.turbo/

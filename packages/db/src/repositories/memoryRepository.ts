@@ -1,0 +1,276 @@
+import type { SQLiteConnection, SQLiteParameter } from "../sqlite.js";
+import type {
+  CreateMemoryCandidateInput,
+  CreateMemoryInput,
+  ListMemoriesOptions,
+  PersistedMemory,
+  UpdateMemoryStatusInput,
+} from "../types.js";
+
+type MemoryRow = {
+  body: string;
+  confidence: PersistedMemory["confidence"] | null;
+  created_at: string;
+  created_by: string;
+  expires_at: string | null;
+  id: string;
+  project_id: string | null;
+  source_artifact_id: string | null;
+  source_span: string | null;
+  status: PersistedMemory["status"];
+  summary: string;
+  supersedes_memory_id: string | null;
+  team_id: string;
+  title: string;
+  type: PersistedMemory["type"];
+  updated_at: string;
+  visibility: PersistedMemory["visibility"];
+};
+
+const DEFAULT_LIST_LIMIT = 50;
+
+const MEMORY_COLUMNS = `
+  id,
+  type,
+  title,
+  summary,
+  body,
+  team_id,
+  project_id,
+  source_artifact_id,
+  source_span,
+  visibility,
+  status,
+  confidence,
+  supersedes_memory_id,
+  expires_at,
+  created_by,
+  created_at,
+  updated_at
+`;
+
+export type MemoryRepository = {
+  createMemory(input: CreateMemoryInput): PersistedMemory;
+  createMemoryCandidate(input: CreateMemoryCandidateInput): PersistedMemory;
+  getMemoryById(id: string): PersistedMemory | null;
+  listMemories(options?: ListMemoriesOptions): PersistedMemory[];
+  updateMemoryStatus(input: UpdateMemoryStatusInput): PersistedMemory | null;
+};
+
+export function createMemoryRepository(connection: SQLiteConnection): MemoryRepository {
+  const insertMemory = connection.prepare(`
+    INSERT INTO memories (
+      id,
+      type,
+      title,
+      summary,
+      body,
+      team_id,
+      project_id,
+      source_artifact_id,
+      source_span,
+      visibility,
+      status,
+      confidence,
+      supersedes_memory_id,
+      expires_at,
+      created_by,
+      created_at,
+      updated_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    RETURNING ${MEMORY_COLUMNS};
+  `);
+
+  const selectMemoryById = connection.prepare(`
+    SELECT ${MEMORY_COLUMNS}
+    FROM memories
+    WHERE id = ?
+    LIMIT 1;
+  `);
+
+  const updateMemoryStatus = connection.prepare(`
+    UPDATE memories
+    SET status = ?, updated_at = ?
+    WHERE id = ?
+    RETURNING ${MEMORY_COLUMNS};
+  `);
+
+  return {
+    createMemory(input: CreateMemoryInput): PersistedMemory {
+      validateMemoryInput(input);
+
+      const row = insertMemory.get<MemoryRow>(
+        input.id,
+        input.type,
+        input.title,
+        input.summary,
+        input.body,
+        input.teamId,
+        input.projectId ?? null,
+        input.sourceArtifactId ?? null,
+        input.sourceSpan ?? null,
+        input.visibility,
+        input.status,
+        input.confidence ?? null,
+        input.supersedesMemoryId ?? null,
+        input.expiresAt ?? null,
+        input.createdBy,
+        input.createdAt,
+        input.updatedAt,
+      );
+
+      if (!row) {
+        throw new Error(`Failed to insert memory ${input.id}.`);
+      }
+
+      return mapMemoryRow(row);
+    },
+    createMemoryCandidate(input: CreateMemoryCandidateInput): PersistedMemory {
+      return this.createMemory({
+        ...input,
+        status: input.status ?? "draft",
+      });
+    },
+    getMemoryById(id: string): PersistedMemory | null {
+      assertNonEmptyString(id, "id");
+
+      const row = selectMemoryById.get<MemoryRow>(id);
+
+      return row ? mapMemoryRow(row) : null;
+    },
+    listMemories(options: ListMemoriesOptions = {}): PersistedMemory[] {
+      const filters: string[] = [];
+      const parameters: SQLiteParameter[] = [];
+
+      if (options.teamId) {
+        assertNonEmptyString(options.teamId, "teamId");
+        filters.push("team_id = ?");
+        parameters.push(options.teamId);
+      }
+
+      if (options.projectId) {
+        assertNonEmptyString(options.projectId, "projectId");
+        filters.push("project_id = ?");
+        parameters.push(options.projectId);
+      }
+
+      if (options.type) {
+        filters.push("type = ?");
+        parameters.push(options.type);
+      }
+
+      if (options.status) {
+        filters.push("status = ?");
+        parameters.push(options.status);
+      }
+
+      if (options.visibility) {
+        filters.push("visibility = ?");
+        parameters.push(options.visibility);
+      }
+
+      if (options.updatedAfter) {
+        assertNonEmptyString(options.updatedAfter, "updatedAfter");
+        filters.push("updated_at >= ?");
+        parameters.push(options.updatedAfter);
+      }
+
+      const limit = normalizeLimit(options.limit, DEFAULT_LIST_LIMIT);
+      const whereClause = filters.length > 0 ? `WHERE ${filters.join(" AND ")}` : "";
+      const statement = connection.prepare(`
+        SELECT ${MEMORY_COLUMNS}
+        FROM memories
+        ${whereClause}
+        ORDER BY updated_at DESC
+        LIMIT ?;
+      `);
+
+      const rows = statement.all<MemoryRow>(...parameters, limit);
+
+      return rows.map(mapMemoryRow);
+    },
+    updateMemoryStatus(input: UpdateMemoryStatusInput): PersistedMemory | null {
+      assertNonEmptyString(input.id, "id");
+      assertNonEmptyString(input.updatedAt, "updatedAt");
+
+      const row = updateMemoryStatus.get<MemoryRow>(input.status, input.updatedAt, input.id);
+
+      return row ? mapMemoryRow(row) : null;
+    },
+  };
+}
+
+function mapMemoryRow(row: MemoryRow): PersistedMemory {
+  return {
+    body: row.body,
+    confidence: row.confidence ?? undefined,
+    createdAt: row.created_at,
+    createdBy: row.created_by,
+    expiresAt: row.expires_at ?? undefined,
+    id: row.id,
+    projectId: row.project_id ?? undefined,
+    sourceArtifactId: row.source_artifact_id ?? undefined,
+    sourceSpan: row.source_span ?? undefined,
+    status: row.status,
+    summary: row.summary,
+    supersedesMemoryId: row.supersedes_memory_id ?? undefined,
+    teamId: row.team_id,
+    title: row.title,
+    type: row.type,
+    updatedAt: row.updated_at,
+    visibility: row.visibility,
+  };
+}
+
+function normalizeLimit(limit: number | undefined, fallback: number): number {
+  if (limit === undefined) {
+    return fallback;
+  }
+
+  if (!Number.isInteger(limit) || limit <= 0) {
+    throw new Error("limit must be a positive integer.");
+  }
+
+  return limit;
+}
+
+function validateMemoryInput(input: CreateMemoryInput): void {
+  assertNonEmptyString(input.id, "id");
+  assertNonEmptyString(input.type, "type");
+  assertNonEmptyString(input.title, "title");
+  assertNonEmptyString(input.summary, "summary");
+  assertNonEmptyString(input.body, "body");
+  assertNonEmptyString(input.teamId, "teamId");
+  assertNonEmptyString(input.visibility, "visibility");
+  assertNonEmptyString(input.status, "status");
+  assertNonEmptyString(input.createdBy, "createdBy");
+  assertNonEmptyString(input.createdAt, "createdAt");
+  assertNonEmptyString(input.updatedAt, "updatedAt");
+
+  if (input.projectId) {
+    assertNonEmptyString(input.projectId, "projectId");
+  }
+
+  if (input.sourceArtifactId) {
+    assertNonEmptyString(input.sourceArtifactId, "sourceArtifactId");
+  }
+
+  if (input.sourceSpan) {
+    assertNonEmptyString(input.sourceSpan, "sourceSpan");
+  }
+
+  if (input.supersedesMemoryId) {
+    assertNonEmptyString(input.supersedesMemoryId, "supersedesMemoryId");
+  }
+
+  if (input.expiresAt) {
+    assertNonEmptyString(input.expiresAt, "expiresAt");
+  }
+}
+
+function assertNonEmptyString(value: string, fieldName: string): void {
+  if (value.trim().length === 0) {
+    throw new Error(`${fieldName} must be a non-empty string.`);
+  }
+}

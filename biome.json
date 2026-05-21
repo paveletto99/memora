@@ -1,11 +1,15 @@
 
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "organizeImports": {
-    "enabled": true
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
   },
   "files": {
-    "ignore": [
+    "experimentalScannerIgnores": [
       "worker-configuration.d.ts",
       "tsconfig*.json",
       "packages/mcp-server-mocks/src/fixtures/**"
@@ -26,7 +30,7 @@
       "suspicious": {
         "noExplicitAny": "off",
         "noDebugger": "off",
-        "noConsoleLog": "off",
+        "noConsole": "off",
         "noConfusingVoidType": "off"
       },
       "style": {
@@ -41,6 +45,7 @@
   "formatter": {
     "enabled": true,
     "indentWidth": 2,
-    "indentStyle": "space"
+    "indentStyle": "space",
+    "lineWidth": 120
   }
 }

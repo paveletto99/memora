@@ -23,12 +23,15 @@
   "scripts": {
     "build": "tsdown",
     "dev": "tsdown --watch",
+    "lint": "biome check .",
     "start": "tsx src/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "tsgo": "tsgo --noEmit"
   },
   "dependencies": {
+    "@logtape/logtape": "^2.1.1",
+    "@logtape/otel": "^2.1.1",
     "zod": "catalog:"
   },
   "devDependencies": {

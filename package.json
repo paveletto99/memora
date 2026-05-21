@@ -10,27 +10,39 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
+  "packageManager": "pnpm@11.0.9",
   "type": "module",
   "scripts": {
     "bootstrap": "pnpm -w install",
-    "build": "pnpm -w run build",
-    "build:lib": "pnpm -w -r --filter ./packages/lib build",
-    "build:app": "pnpm -w -r --filter ./packages/app build",
+    "build": "turbo build",
+    "build:lib": "turbo build --filter='./packages/*'",
+    "build:app": "turbo build --filter='./apps/*'",
+    "db:migrate": "turbo migrate --filter=@memora/db",
+    "db:migrate:optional": "turbo migrate:optional --filter=@memora/db",
+    "db:migrate:dry-run": "turbo migrate:dry-run --filter=@memora/db",
+    "db:migrate:dry-run:optional": "turbo migrate:dry-run:optional --filter=@memora/db",
+    "db:validate": "turbo validate --filter=@memora/db",
+    "db:validate:optional": "turbo validate:optional --filter=@memora/db",
     "tsgo": "tsgo --version",
-    "test": "pnpm -w -r --filter ./packages/... test",
-    "lint": "pnpm -w run lint"
+    "test": "dotenv -e .env -e .env.local -- turbo test",
+    "test:ci": "CI=true dotenv -e .env -e .env.local -- turbo test",
+    "test:watch": "dotenv -e .env -e .env.local -- turbo test:watch",
+    "lint": "turbo lint",
+    "lint:fix": "biome lint --fix"
   },
   "dependencies": {
     "@biomejs/biome": "catalog:",
-    "dotenv": "catalog:"
+    "dotenv": "catalog:",
+    "dotenv-cli": "^11.0.0",
+    "vitest": "catalog:"
   },
   "devDependencies": {
-    "@typescript/native-preview": "catalog:",
-    "tsx": "catalog:",
     "@types/node": "catalog:",
+    "@typescript/native-preview": "catalog:",
     "ts-node": "catalog:",
-    "typescript": "catalog:",
     "tsdown": "catalog:",
-    "turbo": "catalog:"
+    "tsx": "catalog:",
+    "turbo": "catalog:",
+    "typescript": "catalog:"
   }
 }
