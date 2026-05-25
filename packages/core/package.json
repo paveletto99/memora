@@ -5,19 +5,15 @@
   "packageManager": "pnpm@11.0.9",
   "private": true,
   "bin": {
-    "memora-core": "./dist/index.js"
+    "memora-core": "./dist/index.mjs"
   },
   "files": [
     "./dist/*"
   ],
   "exports": {
     ".": {
-      "types": "./dist/index.ts",
-      "default": "./dist/index.js"
-    },
-    "./transports/stdio": {
-      "types": "./dist/transports/stdio.ts",
-      "default": "./dist/transports/stdio.js"
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
     }
   },
   "scripts": {
@@ -31,8 +27,7 @@
   },
   "dependencies": {
     "@logtape/logtape": "^2.1.1",
-    "@logtape/otel": "^2.1.1",
-    "zod": "catalog:"
+    "@logtape/otel": "^2.1.1"
   },
   "devDependencies": {
     "@memora/tsconfig": "workspace:*",

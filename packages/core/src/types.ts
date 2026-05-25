@@ -1,7 +1,7 @@
-type SourceType = "llm_thread" | "markdown" | "document" | "manual_note";
+export type SourceType = "llm_thread" | "markdown" | "document" | "manual_note";
 
 // Artifacts are source material. They should not automatically become retrievable memory.
-type MemoryArtifact = {
+export type MemoryArtifact = {
   id: string;
   sourceType: SourceType;
   title: string;
@@ -12,7 +12,7 @@ type MemoryArtifact = {
   createdAt: string;
 };
 
-type MemoryTypes =
+export type MemoryType =
   | "decision"
   | "procedure"
   | "project_fact"
@@ -21,11 +21,14 @@ type MemoryTypes =
   | "prompt_pattern"
   | "skill_candidate"
   | "open_question";
-type MemoryStatus = "draft" | "approved" | "deprecated" | "rejected";
+export type MemoryTypes = MemoryType;
+export type MemoryStatus = "draft" | "approved" | "deprecated" | "rejected";
+export type MemoryVisibility = "private" | "team" | "org";
+export type MemoryConfidence = "low" | "medium" | "high";
 
-type Memory = {
+export type Memory = {
   id: string;
-  type: MemoryTypes;
+  type: MemoryType;
 
   title: string;
   summary: string;
@@ -37,10 +40,10 @@ type Memory = {
   sourceArtifactId?: string;
   sourceSpan?: string;
 
-  visibility: "private" | "team" | "org";
+  visibility: MemoryVisibility;
   status: MemoryStatus;
 
-  confidence: "low" | "medium" | "high";
+  confidence: MemoryConfidence;
 
   supersedesMemoryId?: string;
   expiresAt?: string;
@@ -52,7 +55,7 @@ type Memory = {
   tags: string[];
 };
 
-type MemoryChunk = {
+export type MemoryChunk = {
   id: string;
   memoryId: string;
 
@@ -71,7 +74,7 @@ type MemoryChunk = {
   updatedAt: string;
 };
 
-type RetrieveMemoryInput = {
+export type RetrieveMemoryInput = {
   query: string;
 
   teamId: string;
@@ -87,9 +90,9 @@ type RetrieveMemoryInput = {
   };
 };
 
-type RetrieveMemoryOutput = ContextPacket;
+export type RetrieveMemoryOutput = ContextPacket;
 
-type ContextPacket = {
+export type ContextPacket = {
   query: string;
 
   scope: {
@@ -111,7 +114,7 @@ type ContextPacket = {
   promptHints: string[];
 };
 
-type RetrievedMemory = {
+export type RetrievedMemory = {
   id: string;
   memoryId: string;
   chunkId: string;
@@ -144,7 +147,7 @@ type RetrievedMemory = {
   };
 };
 
-type MemoryConflict = {
+export type MemoryConflict = {
   id: string;
 
   memoryAId: string;

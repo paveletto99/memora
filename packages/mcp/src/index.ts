@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { Readable } from 'node:stream';
-import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { Readable } from "node:stream";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
+import { pathToFileURL } from "node:url";
 
-import {
-  McpServer,
-  StdioServerTransport,
-  WebStandardStreamableHTTPServerTransport,
-} from '@modelcontextprotocol/server';
-import { z } from 'zod';
+import { StdioServerTransport, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 
-type TransportMode = 'http' | 'stdio';
+import { createMcpServer } from "./server.js";
+
+export * from "./server.js";
+
+type TransportMode = "http" | "stdio";
 
 type CliOptions = {
   host: string;
@@ -19,64 +19,47 @@ type CliOptions = {
   port: number;
 };
 
-const DEFAULT_HOST = process.env.HOST ?? '127.0.0.1';
-const DEFAULT_PORT = Number.parseInt(process.env.PORT ?? '5173', 10);
-
-function createMcpServer(): McpServer {
-  const server = new McpServer({ name: 'memora', version: '1.0.0' });
-
-  server.registerTool(
-    'greet',
-    {
-      description: 'Greet someone by name',
-      inputSchema: z.object({ name: z.string() }),
-    },
-    async ({ name }) => ({
-      content: [{ type: 'text', text: `Hello, ${name}!` }],
-    }),
-  );
-
-  return server;
-}
+const DEFAULT_HOST = process.env.HOST ?? "127.0.0.1";
+const DEFAULT_PORT = Number.parseInt(process.env.PORT ?? "5173", 10);
 
 function parseCliOptions(argv: string[]): CliOptions {
   const options: CliOptions = {
     host: DEFAULT_HOST,
-    mode: process.env.MEMORA_MCP_TRANSPORT === 'http' ? 'http' : 'stdio',
+    mode: process.env.MEMORA_MCP_TRANSPORT === "http" ? "http" : "stdio",
     port: Number.isNaN(DEFAULT_PORT) ? 3000 : DEFAULT_PORT,
   };
 
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
 
-    if (argument === 'http' || argument === '--http') {
-      options.mode = 'http';
+    if (argument === "http" || argument === "--http") {
+      options.mode = "http";
       continue;
     }
 
-    if (argument === 'stdio') {
-      options.mode = 'stdio';
+    if (argument === "stdio") {
+      options.mode = "stdio";
       continue;
     }
 
-    if (argument === '--transport' && argv[index + 1]) {
+    if (argument === "--transport" && argv[index + 1]) {
       const value = argv[index + 1];
-      if (value === 'http' || value === 'stdio') {
+      if (value === "http" || value === "stdio") {
         options.mode = value;
         index += 1;
       }
       continue;
     }
 
-    if (argument.startsWith('--transport=')) {
-      const value = argument.slice('--transport='.length);
-      if (value === 'http' || value === 'stdio') {
+    if (argument.startsWith("--transport=")) {
+      const value = argument.slice("--transport=".length);
+      if (value === "http" || value === "stdio") {
         options.mode = value;
       }
       continue;
     }
 
-    if (argument === '--port' && argv[index + 1]) {
+    if (argument === "--port" && argv[index + 1]) {
       const value = Number.parseInt(argv[index + 1], 10);
       if (!Number.isNaN(value)) {
         options.port = value;
@@ -85,22 +68,22 @@ function parseCliOptions(argv: string[]): CliOptions {
       continue;
     }
 
-    if (argument.startsWith('--port=')) {
-      const value = Number.parseInt(argument.slice('--port='.length), 10);
+    if (argument.startsWith("--port=")) {
+      const value = Number.parseInt(argument.slice("--port=".length), 10);
       if (!Number.isNaN(value)) {
         options.port = value;
       }
       continue;
     }
 
-    if (argument === '--host' && argv[index + 1]) {
+    if (argument === "--host" && argv[index + 1]) {
       options.host = argv[index + 1];
       index += 1;
       continue;
     }
 
-    if (argument.startsWith('--host=')) {
-      options.host = argument.slice('--host='.length);
+    if (argument.startsWith("--host=")) {
+      options.host = argument.slice("--host=".length);
     }
   }
 
@@ -118,22 +101,22 @@ function toWebRequest(request: IncomingMessage): Request {
       continue;
     }
 
-    if (typeof value === 'string') {
+    if (typeof value === "string") {
       headers.set(key, value);
     }
   }
 
-  const url = new URL(request.url ?? '/', `http://${request.headers.host ?? DEFAULT_HOST}`);
-  const method = request.method ?? 'GET';
-  const hasBody = method !== 'GET' && method !== 'HEAD';
-  const init: RequestInit & { duplex?: 'half' } = {
+  const url = new URL(request.url ?? "/", `http://${request.headers.host ?? DEFAULT_HOST}`);
+  const method = request.method ?? "GET";
+  const hasBody = method !== "GET" && method !== "HEAD";
+  const init: RequestInit & { duplex?: "half" } = {
     headers,
     method,
   };
 
   if (hasBody) {
     init.body = Readable.toWeb(request) as ReadableStream;
-    init.duplex = 'half';
+    init.duplex = "half";
   }
 
   return new Request(url, init);
@@ -154,12 +137,15 @@ async function writeWebResponse(response: Response, nodeResponse: ServerResponse
 
   await new Promise<void>((resolve, reject) => {
     Readable.fromWeb(response.body as unknown as NodeReadableStream).pipe(nodeResponse);
-    nodeResponse.on('finish', resolve);
-    nodeResponse.on('error', reject);
+    nodeResponse.on("finish", resolve);
+    nodeResponse.on("error", reject);
   });
 }
 
-async function startHttpServer(server: McpServer, options: CliOptions): Promise<void> {
+async function startHttpServer(
+  server: Awaited<ReturnType<typeof createMcpServer>>["server"],
+  options: CliOptions,
+): Promise<void> {
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: () => crypto.randomUUID(),
   });
@@ -168,17 +154,17 @@ async function startHttpServer(server: McpServer, options: CliOptions): Promise<
 
   const httpServer = createServer(async (request, response) => {
     try {
-      const url = new URL(request.url ?? '/', `http://${request.headers.host ?? options.host}`);
+      const url = new URL(request.url ?? "/", `http://${request.headers.host ?? options.host}`);
 
-      if (url.pathname === '/health') {
-        response.setHeader('content-type', 'application/json');
-        response.end(JSON.stringify({ status: 'ok', transport: 'http' }));
+      if (url.pathname === "/health") {
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify({ status: "ok", transport: "http" }));
         return;
       }
 
-      if (url.pathname !== '/mcp') {
+      if (url.pathname !== "/mcp") {
         response.statusCode = 404;
-        response.end('Not Found');
+        response.end("Not Found");
         return;
       }
 
@@ -186,17 +172,17 @@ async function startHttpServer(server: McpServer, options: CliOptions): Promise<
       await writeWebResponse(webResponse, response);
     } catch (error) {
       response.statusCode = 500;
-      response.setHeader('content-type', 'application/json');
+      response.setHeader("content-type", "application/json");
       response.end(
         JSON.stringify({
-          error: error instanceof Error ? error.message : 'Unknown error',
+          error: error instanceof Error ? error.message : "Unknown error",
         }),
       );
     }
   });
 
   await new Promise<void>((resolve, reject) => {
-    httpServer.once('error', reject);
+    httpServer.once("error", reject);
     httpServer.listen(options.port, options.host, () => {
       console.error(`memora MCP HTTP server listening on http://${options.host}:${options.port}/mcp`);
       resolve();
@@ -206,9 +192,10 @@ async function startHttpServer(server: McpServer, options: CliOptions): Promise<
 
 async function main() {
   const options = parseCliOptions(process.argv.slice(2));
-  const server = createMcpServer();
+  const runtime = await createMcpServer();
+  const { server } = runtime;
 
-  if (options.mode === 'http') {
+  if (options.mode === "http") {
     await startHttpServer(server, options);
     return;
   }
@@ -217,7 +204,11 @@ async function main() {
   await server.connect(transport);
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+const isEntrypoint = typeof process.argv[1] === "string" && pathToFileURL(process.argv[1]).href === import.meta.url;
+
+if (isEntrypoint) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

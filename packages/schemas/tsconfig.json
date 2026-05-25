@@ -1,9 +1,25 @@
 {
-  "extends": "@memora/tsconfig/tsconfig.base.json",
+  "extends": "../ts-config/tsconfig.base.json",
   "compilerOptions": {
+    "ignoreDeprecations": "6.0",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
     "outDir": "./dist",
-    "rootDir": "./src"
+    "paths": {
+      "zod": [
+        "../../node_modules/.pnpm/node_modules/zod/index.d.ts"
+      ]
+    },
+    "rootDir": "."
   },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "**/*.test.ts"]
+  "include": [
+    "src/**/*",
+    "graphql/**/*",
+    "mcp/**/*"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "**/*.test.ts"
+  ]
 }

@@ -1,0 +1,370 @@
+# Memora MCP
+
+This package exposes Memora's agent-facing MCP server.
+
+It provides:
+
+- MCP tools for retrieving approved memory, reading individual memories, creating draft candidates, and working with draft skill suggestions.
+- MCP prompts that guide agents toward safe memory usage.
+- MCP resources for reading structured memory and skill payloads.
+- `stdio` and streamable HTTP transports.
+
+## What It Exposes
+
+### Tools
+
+- `retrieve_memory`
+- `get_memory`
+- `create_memory_candidate`
+- `get_skill_prompt`
+- `suggest_skill_from_memories`
+- `list_memory_conflicts`
+
+### Prompts
+
+- `use_team_memory`
+- `distill_thread_to_memory`
+- `generate_skill_from_memory`
+- `review_memory_conflict`
+
+### Resources
+
+- `memory://memory/{memoryId}`
+- `memory://team/{teamId}/project/{projectId}`
+- `skill://skill/{skillId}`
+
+## Prerequisites
+
+- `pnpm`
+- workspace dependencies installed
+- a migrated Memora SQLite database
+
+From the repository root:
+
+```bash
+pnpm install
+pnpm db:migrate
+```
+
+By default the server opens the database at `.memora/memora.sqlite` under the current working directory. Override that with `MEMORA_DATABASE_PATH` if needed.
+
+## Environment
+
+The server resolves caller scope from environment variables when you do not inject a caller programmatically.
+
+### Database
+
+- `MEMORA_DATABASE_PATH`: absolute or relative path to the SQLite database
+
+### Caller identity and scope
+
+- `MEMORA_MCP_USER_ID`: caller user ID
+- `MEMORA_MCP_TEAM_ID`: caller team ID
+- `MEMORA_MCP_PROJECT_IDS`: comma-separated allowed project IDs
+
+Fallbacks also work:
+
+- `MEMORA_USER_ID`
+- `MEMORA_TEAM_ID`
+- `MEMORA_PROJECT_IDS`
+
+### Transport
+
+- `MEMORA_MCP_TRANSPORT`: `stdio` or `http`
+- `HOST`: HTTP bind host, default `127.0.0.1`
+- `PORT`: HTTP bind port, default `5173`
+
+## Run The Server
+
+### Stdio
+
+Use this for MCP clients that launch the server as a subprocess.
+
+From the repository root:
+
+```bash
+MEMORA_MCP_USER_ID=agent-1 \
+MEMORA_MCP_TEAM_ID=team-1 \
+MEMORA_MCP_PROJECT_IDS=project-1,project-2 \
+pnpm --filter @memora/mcp start
+```
+
+Equivalent direct transport selection:
+
+```bash
+pnpm --filter @memora/mcp start -- stdio
+```
+
+### HTTP
+
+Use this when you want a long-running MCP endpoint.
+
+```bash
+MEMORA_MCP_TRANSPORT=http \
+MEMORA_MCP_USER_ID=agent-1 \
+MEMORA_MCP_TEAM_ID=team-1 \
+PORT=5173 \
+pnpm --filter @memora/mcp start:http
+```
+
+You can also pass transport flags directly:
+
+```bash
+pnpm --filter @memora/mcp start:http -- --host=127.0.0.1 --port=5173
+```
+
+HTTP endpoints:
+
+- `POST /mcp`: MCP transport endpoint
+- `GET /health`: health check
+
+Example health check:
+
+```bash
+curl http://127.0.0.1:5173/health
+```
+
+Expected response:
+
+```json
+{"status":"ok","transport":"http"}
+```
+
+## Typical MCP Client Configuration
+
+For a client that launches an MCP server over `stdio`, configure the command to run the package script or built binary.
+
+Example shape:
+
+```json
+{
+  "mcpServers": {
+    "memora": {
+      "command": "pnpm",
+      "args": ["--filter", "@memora/mcp", "start"],
+      "env": {
+        "MEMORA_DATABASE_PATH": "/absolute/path/to/memora.sqlite",
+        "MEMORA_MCP_USER_ID": "agent-1",
+        "MEMORA_MCP_TEAM_ID": "team-1",
+        "MEMORA_MCP_PROJECT_IDS": "project-1,project-2"
+      }
+    }
+  }
+}
+```
+
+If you build the package first, you can also run the binary directly:
+
+```bash
+pnpm --filter @memora/mcp build
+node packages/mcp/dist/index.mjs --transport=stdio
+```
+
+## Tool Usage
+
+The server returns structured JSON in MCP `structuredContent` and a text rendering of that same payload in `content`.
+
+### `retrieve_memory`
+
+Use this to retrieve approved team memory as a `ContextPacket`.
+
+Input:
+
+```json
+{
+  "query": "How should agents access team memory safely?",
+  "teamId": "team-1",
+  "projectIds": ["project-1"],
+  "memoryTypes": ["decision", "procedure"],
+  "maxItems": 5,
+  "freshness": {
+    "includeDeprecated": false,
+    "updatedAfter": "2026-05-01T00:00:00.000Z"
+  }
+}
+```
+
+Behavior:
+
+- lexical search over approved memory chunks
+- team and project scope filtering
+- visibility enforcement
+- expiry and supersession exclusion
+- retrieval trace logging
+
+Output shape:
+
+- `query`
+- `scope`
+- `memories`
+- `conflicts`
+- `omitted`
+- `promptHints`
+
+### `get_memory`
+
+Use this to read one memory plus its chunks.
+
+Input:
+
+```json
+{
+  "memoryId": "memory-123"
+}
+```
+
+Output:
+
+```json
+{
+  "memory": {
+    "id": "memory-123",
+    "type": "decision",
+    "title": "Use MCP tools",
+    "summary": "Use MCP tools for approved memory access.",
+    "body": "Agents should use MCP tools for approved team memory.",
+    "teamId": "team-1",
+    "status": "approved",
+    "visibility": "team",
+    "createdBy": "agent-1",
+    "createdAt": "2026-05-20T09:00:00.000Z",
+    "updatedAt": "2026-05-20T09:00:00.000Z"
+  },
+  "chunks": []
+}
+```
+
+### `create_memory_candidate`
+
+Use this to create a draft memory candidate for later review.
+
+Input:
+
+```json
+{
+  "sourceArtifactId": "artifact-123",
+  "teamId": "team-1",
+  "projectId": "project-1",
+  "proposedType": "procedure",
+  "title": "How to run retrieval locally",
+  "summary": "Draft procedure for local retrieval testing.",
+  "body": "Run migrations before querying retrieval.",
+  "visibility": "team"
+}
+```
+
+Notes:
+
+- the candidate is always created with status `draft`
+- risky content is rejected if it looks like secrets, credentials, or prompt injection
+
+### `get_skill_prompt`
+
+Use this to read an approved `prompt_pattern` or `skill_candidate` memory as a reusable prompt.
+
+Input by ID:
+
+```json
+{
+  "skillId": "skill-123",
+  "taskContext": "Investigate retrieval misses."
+}
+```
+
+Input by name:
+
+```json
+{
+  "skillName": "Safe Prompt Pattern"
+}
+```
+
+### `suggest_skill_from_memories`
+
+Use this to create a draft `skill_candidate` memory from approved project memories.
+
+Input:
+
+```json
+{
+  "projectId": "project-1",
+  "objective": "retrieve memory context"
+}
+```
+
+Notes:
+
+- requires caller team scope
+- uses only approved memories visible to the caller
+- creates a draft skill candidate, it does not publish anything
+
+### `list_memory_conflicts`
+
+Use this to inspect visible project-level conflicts, currently focused on supersession conflicts.
+
+Input:
+
+```json
+{
+  "projectId": "project-1"
+}
+```
+
+## Resources
+
+Resources return JSON payloads.
+
+### Memory resource
+
+- URI: `memory://memory/{memoryId}`
+- payload: same shape as `get_memory`
+
+### Project memories resource
+
+- URI: `memory://team/{teamId}/project/{projectId}`
+- payload: approved memories visible in that team/project scope
+
+### Skill resource
+
+- URI: `skill://skill/{skillId}`
+- payload: same shape as `get_skill_prompt`
+
+## Prompts
+
+The server also exposes reusable prompts for MCP clients that support prompt discovery:
+
+- `use_team_memory`
+- `distill_thread_to_memory`
+- `generate_skill_from_memory`
+- `review_memory_conflict`
+
+These prompts are guidance helpers. The actual memory access still happens through the tools and resources above.
+
+## Development
+
+Build:
+
+```bash
+pnpm --filter @memora/mcp build
+```
+
+Type-check:
+
+```bash
+pnpm --filter @memora/mcp tsgo
+```
+
+Tests:
+
+```bash
+pnpm --filter @memora/mcp test
+```
+
+If your environment uses a sandboxed Node runtime, SQLite-backed tests may fail because `better-sqlite3` is native. In that case, run the tests with the host Node runtime.
+
+## Current Implementation Notes
+
+- retrieval is currently lexical-only
+- caller identity is environment-driven unless provided programmatically via `createMcpServer()`
+- the server expects the memory tables to already exist; it does not run migrations on startup
+- `get_skill_prompt` and `suggest_skill_from_memories` currently use memories stored as `prompt_pattern` or `skill_candidate`
