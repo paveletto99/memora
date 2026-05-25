@@ -5,11 +5,14 @@ import { Readable } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { pathToFileURL } from "node:url";
 
+import { getLogger, initializeLogger } from "@memora/core/logger";
 import { StdioServerTransport, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 
 import { createMcpServer } from "./server.js";
 
 export * from "./server.js";
+
+const logger = getLogger(["runtime", "entrypoint"]);
 
 type TransportMode = "http" | "stdio";
 
@@ -184,13 +187,15 @@ async function startHttpServer(
   await new Promise<void>((resolve, reject) => {
     httpServer.once("error", reject);
     httpServer.listen(options.port, options.host, () => {
-      console.error(`memora MCP HTTP server listening on http://${options.host}:${options.port}/mcp`);
+      logger.info(`memora MCP HTTP server listening on http://${options.host}:${options.port}/mcp`);
       resolve();
     });
   });
 }
 
 async function main() {
+  await initializeLogger();
+
   const options = parseCliOptions(process.argv.slice(2));
   const runtime = await createMcpServer();
   const { server } = runtime;
@@ -207,8 +212,16 @@ async function main() {
 const isEntrypoint = typeof process.argv[1] === "string" && pathToFileURL(process.argv[1]).href === import.meta.url;
 
 if (isEntrypoint) {
-  main().catch((error) => {
-    console.error(error);
+  main().catch(async (error) => {
+    try {
+      await initializeLogger();
+      logger.error(error instanceof Error ? error.message : String(error), {
+        extra: error instanceof Error ? { errorName: error.name, stack: error.stack } : undefined,
+      });
+    } catch {
+      console.error(error);
+    }
+
     process.exitCode = 1;
   });
 }

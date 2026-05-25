@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 
-import {
-  DEFAULT_DATABASE_PATH,
-  applyMigrations,
-  validateMigrations,
-} from "./migrations.js";
+import { getLogger, initializeLogger } from "@memora/core/logger";
+import { applyMigrations, DEFAULT_DATABASE_PATH, validateMigrations } from "./migrations.js";
+
+const logger = getLogger(["db", "cli"]);
 
 type CliCommand = "migrate" | "validate";
 
@@ -58,18 +57,20 @@ function parseCliOptions(arguments_: string[]): CliOptions {
 }
 
 async function main(): Promise<void> {
+  await initializeLogger();
+
   const options = parseCliOptions(process.argv.slice(2));
 
   if (options.command === "validate") {
     const result = await validateMigrations({
       includeOptional: options.includeOptional,
-      log: line => console.log(line),
+      log: (line) => logger.info(line),
     });
 
-    console.log(`Validated ${result.validated.length} migration(s) against an in-memory database.`);
+    logger.info(`Validated ${result.validated.length} migration(s) against an in-memory database.`);
 
     if (result.skipped.length > 0) {
-      console.log(`Skipped optional migrations: ${result.skipped.join(", ")}`);
+      logger.info(`Skipped optional migrations: ${result.skipped.join(", ")}`);
     }
 
     return;
@@ -79,20 +80,24 @@ async function main(): Promise<void> {
     databasePath: options.databasePath,
     dryRun: options.dryRun,
     includeOptional: options.includeOptional,
-    log: line => console.log(line),
+    log: (line) => logger.info(line),
   });
 
   if (options.dryRun) {
-    console.log(
-      `Dry run complete for ${result.databasePath}. Default database path is ${DEFAULT_DATABASE_PATH}.`,
-    );
+    logger.info(`Dry run complete for ${result.databasePath}. Default database path is ${DEFAULT_DATABASE_PATH}.`);
     return;
   }
 
-  console.log(`Migration run complete for ${result.databasePath}. Applied ${result.applied.length} migration(s).`);
+  logger.info(`Migration run complete for ${result.databasePath}. Applied ${result.applied.length} migration(s).`);
 }
 
-main().catch(error => {
-  console.error(error instanceof Error ? error.message : String(error));
+main().catch(async (error) => {
+  try {
+    await initializeLogger();
+    logger.error(error instanceof Error ? error.message : String(error));
+  } catch {
+    console.error(error instanceof Error ? error.message : String(error));
+  }
+
   process.exitCode = 1;
 });

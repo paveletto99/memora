@@ -7,13 +7,11 @@
 
 // Re-export logging utilities
 
-// biome-ignore assist/source/organizeImports: ok
 export {
   getLogger,
+  initializeLogger,
   logDebug,
   logError,
   logInfo,
-  logIssue,
   logWarn,
-  type LogIssueOptions,
-} from "./logging";
+} from "./logging.js";

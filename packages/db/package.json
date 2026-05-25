@@ -28,6 +28,7 @@
     "validate:optional": "node --import tsx ./src/cli.ts validate --include-optional"
   },
   "dependencies": {
+    "@memora/core": "workspace:*",
     "better-sqlite3": "catalog:",
     "sqlite-vec": "catalog:"
   },

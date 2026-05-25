@@ -1,12 +1,11 @@
 /**
- * Logging and telemetry utilities for error reporting.
+ * Logging and telemetry utilities.
  *
- * Provides centralized error logging with Sentry integration. Handles both
- * console logging for development and structured error reporting for production
- * monitoring and debugging.
+ * Provides centralized LogTape configuration with JSON console output and OTEL
+ * export so callers can emit structured logs through a single interface.
  */
 import {
-  configureSync,
+  configure,
   getConfig,
   getConsoleSink,
   getJsonLinesFormatter,
@@ -40,6 +39,7 @@ const STDERR_CONSOLE_LEVEL_MAP = {
 } as const;
 
 let loggingConfigured = false;
+let loggingConfigurationPromise: Promise<void> | null = null;
 
 function resolveLowestLevel(): LogLevel {
   const envLevel = typeof process !== "undefined" ? process.env.LOG_LEVEL : undefined;
@@ -55,68 +55,13 @@ function resolveLowestLevel(): LogLevel {
   return typeof process !== "undefined" && process.env.NODE_ENV === "development" ? "debug" : "info";
 }
 
-/**
- * Creates a LogTape sink that sends logs to Sentry's Logs product using Sentry.logger.
- *
- * Unlike @logtape/sentry's getSentrySink which uses captureException/captureMessage
- * (creating Issues), this sink uses Sentry.logger.* methods to send data to the
- * Logs product.
- *
- * This uses @sentry/core logger API which works across all platforms (Node.js,
- * Cloudflare Workers, etc.) as long as Sentry is initialized with the appropriate SDK.
- */
-// function createOtelLogsSink(): Sink {
-//   return (record: LogRecord) => {
-//     // Check if otelLogger is available (may not be in all environments)
-//     const otelLogger = getOpenTelemetrySink();
-//     if (!otelLogger) {
-//       return;
-//     }
-
-//     // Extract message from LogRecord
-//     let message = "";
-//     for (let i = 0; i < record.message.length; i++) {
-//       if (i % 2 === 0) {
-//         message += record.message[i];
-//       } else {
-//         // Template values - convert to string safely
-//         const value = record.message[i];
-//         message += typeof value === "string" ? value : coerceMessage(value);
-//       }
-//     }
-
-//     // Extract attributes from properties
-//     const attributes = record.properties as Record<string, unknown>;
-
-//     // Map LogTape levels to otelLogger methods
-//     // Note: otelLogger methods are fire-and-forget and handle errors gracefully
-//     switch (record.level) {
-//       case "trace":
-//         otelLogger.trace(message, attributes);
-//         break;
-//       case "debug":
-//         otelLogger.debug(message, attributes);
-//         break;
-//       case "info":
-//         otelLogger.info(message, attributes);
-//         break;
-//       case "warning":
-//         otelLogger.warn(message, attributes);
-//         break;
-//       case "error":
-//         otelLogger.error(message, attributes);
-//         break;
-//       case "fatal":
-//         otelLogger.fatal(message, attributes);
-//         break;
-//       default:
-//         otelLogger.info(message, attributes);
-//     }
-//   };
-// }
-
-function ensureLoggingConfigured(): void {
+export async function initializeLogger(): Promise<void> {
   if (loggingConfigured) {
+    return;
+  }
+
+  if (loggingConfigurationPromise) {
+    await loggingConfigurationPromise;
     return;
   }
 
@@ -132,7 +77,7 @@ function ensureLoggingConfigured(): void {
     },
   });
 
-  configureSync<SinkId, never>({
+  loggingConfigurationPromise = configure<SinkId, never>({
     reset: getConfig() !== null,
     sinks: {
       console: consoleSink,
@@ -155,47 +100,42 @@ function ensureLoggingConfigured(): void {
         lowestLevel: "error",
       },
     ],
-  });
+  })
+    .then(() => {
+      loggingConfigured = true;
+    })
+    .catch((error) => {
+      loggingConfigurationPromise = null;
+      throw error;
+    });
 
-  loggingConfigured = true;
+  await loggingConfigurationPromise;
 }
 
 export type LogContext = Record<string, unknown>;
 
-export type SentryLogContexts = Record<string, Record<string, unknown>>;
-export type LogAttachments = Record<string, string | Uint8Array>;
+export type LogContexts = Record<string, Record<string, unknown>>;
 
 export interface BaseLogOptions {
-  contexts?: SentryLogContexts;
+  contexts?: LogContexts;
   extra?: LogContext;
   loggerScope?: string | readonly string[];
-}
-
-export interface LogIssueOptions extends BaseLogOptions {
-  attachments?: LogAttachments;
 }
 
 export interface LogOptions extends BaseLogOptions {}
 
 export function getLogger(scope: string | readonly string[], defaults?: LogContext): Logger {
-  ensureLoggingConfigured();
+  void initializeLogger();
 
   const category = Array.isArray(scope) ? scope : [scope];
   const logger = getLogTapeLogger([...ROOT_LOG_CATEGORY, ...category]);
 
   return defaults ? logger.with(defaults) : logger;
 }
-
-const ISSUE_LOGGER_SCOPE = ["runtime", "issues"] as const;
-
 interface ParsedBaseOptions {
-  contexts?: SentryLogContexts;
+  contexts?: LogContexts;
   extra?: LogContext;
   loggerScope?: string | readonly string[];
-}
-
-interface ParsedLogIssueOptions extends ParsedBaseOptions {
-  attachments?: LogAttachments;
 }
 
 interface SerializedError {
@@ -209,7 +149,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function isSentryContexts(value: unknown): value is SentryLogContexts {
+function isLogContexts(value: unknown): value is LogContexts {
   if (!isRecord(value)) {
     return false;
   }
@@ -228,17 +168,13 @@ function isBaseLogOptionsCandidate(value: unknown): value is BaseLogOptions {
 
   if ("contexts" in value) {
     const contexts = (value as { contexts?: unknown }).contexts;
-    return contexts === undefined || isSentryContexts(contexts);
+    return contexts === undefined || isLogContexts(contexts);
   }
 
   return false;
 }
 
-function isLogIssueOptionsCandidate(value: unknown): value is LogIssueOptions {
-  return isBaseLogOptionsCandidate(value) || (isRecord(value) && "attachments" in value);
-}
-
-function parseBaseOptions(contextsOrOptions?: SentryLogContexts | BaseLogOptions): ParsedBaseOptions {
+function parseBaseOptions(contextsOrOptions?: LogContexts | BaseLogOptions): ParsedBaseOptions {
   if (isBaseLogOptionsCandidate(contextsOrOptions)) {
     const { contexts, extra, loggerScope } = contextsOrOptions;
     return {
@@ -248,28 +184,14 @@ function parseBaseOptions(contextsOrOptions?: SentryLogContexts | BaseLogOptions
     };
   }
 
-  if (isSentryContexts(contextsOrOptions)) {
+  if (isLogContexts(contextsOrOptions)) {
     return { contexts: contextsOrOptions };
   }
 
   return {};
 }
 
-function parseLogIssueOptions(
-  contextsOrOptions?: SentryLogContexts | LogIssueOptions,
-  attachmentsArg?: LogAttachments,
-): ParsedLogIssueOptions {
-  const base = parseBaseOptions(contextsOrOptions);
-
-  const attachments = isLogIssueOptionsCandidate(contextsOrOptions) ? contextsOrOptions.attachments : undefined;
-
-  return {
-    ...base,
-    attachments: attachments ?? attachmentsArg,
-  };
-}
-
-function parseLogOptions(contextsOrOptions?: SentryLogContexts | LogOptions): LogOptions {
+function parseLogOptions(contextsOrOptions?: LogContexts | LogOptions): LogOptions {
   return parseBaseOptions(contextsOrOptions);
 }
 
@@ -369,14 +291,14 @@ function buildLogProperties(
   }
 
   if (options.contexts) {
-    properties.sentryContexts = options.contexts;
+    properties.contexts = options.contexts;
   }
 
   return properties;
 }
 
-function logWithLevel(level: LogLevel, value: unknown, contextsOrOptions?: SentryLogContexts | LogOptions): void {
-  ensureLoggingConfigured();
+function logWithLevel(level: LogLevel, value: unknown, contextsOrOptions?: LogContexts | LogOptions): void {
+  void initializeLogger();
 
   const options = parseLogOptions(contextsOrOptions);
   const serializedError = value instanceof Error ? serializeError(value) : undefined;
@@ -410,87 +332,18 @@ function logWithLevel(level: LogLevel, value: unknown, contextsOrOptions?: Sentr
   }
 }
 
-export function logDebug(value: unknown, contextsOrOptions?: SentryLogContexts | LogOptions): void {
+export function logDebug(value: unknown, contextsOrOptions?: LogContexts | LogOptions): void {
   logWithLevel("debug", value, contextsOrOptions);
 }
 
-export function logInfo(value: unknown, contextsOrOptions?: SentryLogContexts | LogOptions): void {
+export function logInfo(value: unknown, contextsOrOptions?: LogContexts | LogOptions): void {
   logWithLevel("info", value, contextsOrOptions);
 }
 
-export function logWarn(value: unknown, contextsOrOptions?: SentryLogContexts | LogOptions): void {
+export function logWarn(value: unknown, contextsOrOptions?: LogContexts | LogOptions): void {
   logWithLevel("warning", value, contextsOrOptions);
 }
 
-export function logError(value: unknown, contextsOrOptions?: SentryLogContexts | LogOptions): void {
+export function logError(value: unknown, contextsOrOptions?: LogContexts | LogOptions): void {
   logWithLevel("error", value, contextsOrOptions);
-}
-
-export function logIssue(
-  error: Error | unknown,
-  contexts?: SentryLogContexts,
-  attachments?: LogAttachments,
-): string | undefined;
-export function logIssue(error: Error | unknown, options: LogIssueOptions): string | undefined;
-export function logIssue(
-  message: string,
-  contexts?: SentryLogContexts,
-  attachments?: LogAttachments,
-): string | undefined;
-export function logIssue(message: string, options: LogIssueOptions): string | undefined;
-export function logIssue(
-  error: unknown,
-  contextsOrOptions?: SentryLogContexts | LogIssueOptions,
-  attachmentsArg?: LogAttachments,
-): string | undefined {
-  ensureLoggingConfigured();
-
-  const options = parseLogIssueOptions(contextsOrOptions, attachmentsArg);
-  const eventId = withScope((scopeInstance) => {
-    if (options.contexts) {
-      for (const [key, context] of Object.entries(options.contexts)) {
-        scopeInstance.setContext(key, context);
-      }
-    }
-
-    if (options.extra) {
-      scopeInstance.setContext("log", options.extra);
-    }
-
-    if (options.attachments) {
-      for (const [key, data] of Object.entries(options.attachments)) {
-        scopeInstance.addAttachment({
-          data,
-          filename: key,
-        });
-      }
-    }
-
-    const captureLevel = "error" as const;
-
-    return typeof error === "string"
-      ? captureMessage(error, {
-          contexts: options.contexts,
-          level: captureLevel,
-        })
-      : captureException(error, {
-          contexts: options.contexts,
-          level: captureLevel,
-        });
-  });
-
-  const { attachments, ...baseOptions } = options;
-  const extra: LogContext = {
-    ...(baseOptions.extra ?? {}),
-    ...(attachments && Object.keys(attachments).length > 0 ? { attachments: Object.keys(attachments) } : {}),
-    ...(eventId ? { eventId } : {}),
-  };
-
-  logError(error, {
-    ...baseOptions,
-    extra,
-    loggerScope: baseOptions.loggerScope ?? ISSUE_LOGGER_SCOPE,
-  });
-
-  return eventId;
 }

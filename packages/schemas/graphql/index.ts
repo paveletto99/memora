@@ -11,6 +11,8 @@ import {
   nonEmptyStringSchema,
 } from "../src/index.js";
 
+export type { MemoryConfidence, MemoryStatus, MemoryType, MemoryVisibility } from "../src/index.js";
+
 export {
   memoryConfidenceSchema,
   memoryIdentifierSchema,
@@ -18,7 +20,6 @@ export {
   memoryTypeSchema,
   memoryVisibilitySchema,
 } from "../src/index.js";
-export type { MemoryConfidence, MemoryStatus, MemoryType, MemoryVisibility } from "../src/index.js";
 
 export const searchMemoriesInputSchema = z.object({
   limit: z.number().int().min(1).max(100).optional(),

@@ -16,26 +16,24 @@
       "outputs": []
     },
     "migrate": {
+      "dependsOn": ["^build"],
       "cache": false
     },
     "migrate:optional": {
+      "dependsOn": ["^build"],
       "cache": false
     },
     "migrate:dry-run": {
+      "dependsOn": ["^build"],
       "cache": false
     },
     "migrate:dry-run:optional": {
+      "dependsOn": ["^build"],
       "cache": false
     },
     "test": {
       "dependsOn": ["^build"],
-      "inputs": [
-        "src/**/*.ts",
-        "**/*.test.ts",
-        "**/*.spec.ts",
-        "vitest.config.ts",
-        "package.json"
-      ],
+      "inputs": ["src/**/*.ts", "**/*.test.ts", "**/*.spec.ts", "vitest.config.ts", "package.json"],
       "outputs": ["coverage/**", "*.junit.xml"],
       "cache": true
     },
@@ -44,10 +42,12 @@
       "cache": false
     },
     "validate": {
+      "dependsOn": ["^build"],
       "outputs": []
     },
     "validate:optional": {
+      "dependsOn": ["^build"],
       "outputs": []
-    },
+    }
   }
 }
