@@ -1,0 +1,42 @@
+{
+  "name": "@memora/api",
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@11.0.9",
+  "private": true,
+  "bin": {
+    "memora-api": "./dist/index.mjs"
+  },
+  "files": [
+    "./dist/*"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "lint": "biome check .",
+    "start": "pnpm run tsgo && pnpm run build && node dist/index.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "tsgo": "tsgo --noEmit"
+  },
+  "dependencies": {
+    "@memora/db": "workspace:*",
+    "@memora/retrieval": "workspace:*",
+    "@memora/schemas": "workspace:*",
+    "graphql": "^16.11.0"
+  },
+  "devDependencies": {
+    "@memora/tsconfig": "workspace:*",
+    "@types/node": "catalog:",
+    "tsdown": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

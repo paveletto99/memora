@@ -36,3 +36,5 @@ temp/
 
 # Turborepo outputs
 .turbo/
+
+.memora/

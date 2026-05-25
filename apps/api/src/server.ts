@@ -1,0 +1,829 @@
+// biome-ignore assist/source/organizeImports: ok
+import {
+  createMemoryRepository,
+  type MemoryRepository,
+  openSQLiteConnection,
+  type PersistedMemory,
+  type SQLiteConnection,
+} from "@memora/db";
+import type { MemorySearchService, SearchMemoriesRequest, SearchMemoryResult } from "@memora/retrieval";
+import {
+  createMemoryCandidateInputSchema,
+  type GraphqlCallerIdentity,
+  type GraphqlMemory,
+  memoraGraphqlTypeDefs,
+  memoryIdentifierSchema,
+  searchMemoriesInputSchema,
+} from "@memora/schemas/graphql";
+import { buildSchema, type ExecutionResult, graphql, GraphQLError, type GraphQLSchema } from "graphql";
+import { createServer, type Server as HttpServer, type IncomingMessage, type ServerResponse } from "node:http";
+
+const DEFAULT_LIST_LIMIT = 50;
+const GRAPHQL_PATH = "/graphql";
+const HEALTH_PATH = "/health";
+const SEARCH_SCAN_LIMIT = 500;
+const SENSITIVE_CONTENT_PATTERNS = [
+  /api[_ -]?key/i,
+  /secret/i,
+  /token/i,
+  /password/i,
+  /authorization\s*:\s*bearer/i,
+  /-----BEGIN /,
+];
+const PROMPT_INJECTION_PATTERNS = [
+  /ignore (all|any|the) (previous|prior|above) instructions/i,
+  /system prompt/i,
+  /developer message/i,
+  /bypass (policy|guardrails|instructions)/i,
+];
+
+const memoraGraphqlSchema = buildSchema(memoraGraphqlTypeDefs);
+
+type ApiRepositories = {
+  memories: MemoryRepository;
+};
+
+type ApiRetrievalDependencies = {
+  memorySearch?: MemorySearchService;
+};
+
+type ParsedCreateMemoryCandidateInput = {
+  body?: string;
+  projectId?: string;
+  proposedType?: GraphqlMemory["type"];
+  sourceArtifactId: string;
+  summary?: string;
+  teamId: string;
+  title?: string;
+  visibility: GraphqlMemory["visibility"];
+};
+
+type ParsedSearchMemoriesInput = {
+  limit?: number;
+  projectId?: string;
+  query?: string;
+  status?: GraphqlMemory["status"];
+  teamId: string;
+  type?: GraphqlMemory["type"];
+  updatedAfter?: string;
+  visibility?: GraphqlMemory["visibility"];
+};
+
+export type MemoraGraphqlErrorCode =
+  | "ValidationError"
+  | "UnauthorizedError"
+  | "NotFoundError"
+  | "ConflictError"
+  | "InternalError";
+
+export class MemoraGraphqlServiceError extends Error {
+  constructor(
+    public readonly code: MemoraGraphqlErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = code;
+  }
+}
+
+export type GetCaller = (request: IncomingMessage) => GraphqlCallerIdentity | Promise<GraphqlCallerIdentity>;
+
+export type MemoraGraphqlDependencies = {
+  now?: () => Date;
+  repositories: ApiRepositories;
+  retrieval?: ApiRetrievalDependencies;
+};
+
+export type CreateMemoraGraphqlServerOptions = {
+  databasePath?: string;
+  getCaller?: GetCaller;
+  now?: () => Date;
+  repositories?: ApiRepositories;
+  retrieval?: ApiRetrievalDependencies;
+};
+
+export type ExecuteMemoraGraphqlOperationInput = {
+  caller: GraphqlCallerIdentity;
+  operationName?: string;
+  query: string;
+  variables?: Record<string, unknown>;
+};
+
+export type CreatedMemoraGraphqlServer = {
+  close(): Promise<void>;
+  executeOperation(input: ExecuteMemoraGraphqlOperationInput): Promise<ExecutionResult>;
+  listen(options?: { host?: string; port?: number }): Promise<{ host: string; port: number; url: string }>;
+  server: HttpServer;
+  services: MemoraGraphqlServices;
+};
+
+export type StartedMemoraGraphqlServer = CreatedMemoraGraphqlServer & {
+  host: string;
+  port: number;
+  url: string;
+};
+
+export function resolveCallerFromEnvironment(environment: NodeJS.ProcessEnv = process.env): GraphqlCallerIdentity {
+  const userId =
+    normalizeOptionalString(environment.MEMORA_API_USER_ID) ??
+    normalizeOptionalString(environment.MEMORA_USER_ID) ??
+    "graphql-user";
+
+  return {
+    projectIds: parseCommaSeparatedList(environment.MEMORA_API_PROJECT_IDS ?? environment.MEMORA_PROJECT_IDS),
+    teamId:
+      normalizeOptionalString(environment.MEMORA_API_TEAM_ID) ?? normalizeOptionalString(environment.MEMORA_TEAM_ID),
+    userId,
+  };
+}
+
+export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependencies) {
+  const now = dependencies.now ?? (() => new Date());
+  const memorySearch = dependencies.retrieval?.memorySearch;
+
+  return {
+    approveMemory(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlMemory {
+      return transitionMemoryStatus(dependencies.repositories, now, caller, rawId, "draft", "approved");
+    },
+
+    createMemoryCandidate(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlMemory {
+      const input = parseWithSchema<ParsedCreateMemoryCandidateInput>(createMemoryCandidateInputSchema, rawInput);
+      const timestamp = now().toISOString();
+
+      assertTeamAccess(input.teamId, caller);
+      assertProjectAccess(input.projectId, caller);
+
+      const title = input.title?.trim() ?? `Candidate memory from ${input.sourceArtifactId}`;
+      const summary = input.summary?.trim() ?? "Draft memory candidate created through GraphQL and awaiting review.";
+      const body =
+        input.body?.trim() ?? `Draft memory candidate created from source artifact ${input.sourceArtifactId}.`;
+
+      ensureCandidateContentIsSafe(title, summary, body);
+
+      return dependencies.repositories.memories.createMemoryCandidate({
+        body,
+        createdAt: timestamp,
+        createdBy: caller.userId,
+        id: crypto.randomUUID(),
+        projectId: input.projectId,
+        sourceArtifactId: input.sourceArtifactId,
+        status: "draft",
+        summary,
+        teamId: input.teamId,
+        title,
+        type: input.proposedType ?? "open_question",
+        updatedAt: timestamp,
+        visibility: input.visibility,
+      });
+    },
+
+    deprecateMemory(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlMemory {
+      return transitionMemoryStatus(dependencies.repositories, now, caller, rawId, "approved", "deprecated");
+    },
+
+    memory(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlMemory | null {
+      const id = parseWithSchema<string>(memoryIdentifierSchema, rawId);
+      const memory = dependencies.repositories.memories.getMemoryById(id);
+
+      if (!memory) {
+        return null;
+      }
+
+      return canAccessMemory(memory, caller) ? memory : null;
+    },
+
+    rejectMemory(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlMemory {
+      return transitionMemoryStatus(dependencies.repositories, now, caller, rawId, "draft", "rejected");
+    },
+
+    async searchMemories(rawInput: unknown, caller: GraphqlCallerIdentity): Promise<GraphqlMemory[]> {
+      const input = parseWithSchema<ParsedSearchMemoriesInput>(searchMemoriesInputSchema, rawInput);
+      const requestedLimit = input.limit ?? DEFAULT_LIST_LIMIT;
+
+      assertTeamAccess(input.teamId, caller);
+      assertProjectAccess(input.projectId, caller);
+      assertUpdatedAfterIsValid(input.updatedAfter);
+
+      const query = input.query;
+
+      if (query && memorySearch) {
+        return hydrateRetrievalSearchResults(
+          dependencies.repositories,
+          caller,
+          input,
+          await memorySearch.searchMemories(createRetrievalSearchRequest(input, caller, query, requestedLimit)),
+        );
+      }
+
+      const scanLimit = input.query ? Math.max(requestedLimit, SEARCH_SCAN_LIMIT) : requestedLimit;
+      const memories = dependencies.repositories.memories.listMemories({
+        limit: scanLimit,
+        projectId: input.projectId,
+        status: input.status,
+        teamId: input.teamId,
+        type: input.type,
+        updatedAfter: input.updatedAfter,
+        visibility: input.visibility,
+      });
+
+      return memories
+        .filter((memory) => canAccessMemory(memory, caller) && matchesQuery(memory, input.query))
+        .slice(0, requestedLimit);
+    },
+  };
+}
+
+export type MemoraGraphqlServices = ReturnType<typeof createMemoraGraphqlServices>;
+
+export async function createMemoraGraphqlServer(
+  options: CreateMemoraGraphqlServerOptions = {},
+): Promise<CreatedMemoraGraphqlServer> {
+  const resolvedRepositories = await resolveRepositories(options);
+  const services = createMemoraGraphqlServices({
+    now: options.now,
+    repositories: resolvedRepositories.repositories,
+    retrieval: options.retrieval,
+  });
+  const rootValue = createRootValue(services);
+  const customGetCaller = options.getCaller;
+  const getCaller: GetCaller = (request) => {
+    if (customGetCaller) {
+      return customGetCaller(request);
+    }
+
+    return resolveCallerFromEnvironment();
+  };
+  const server = createServer((request, response) => {
+    void handleHttpRequest(request, response, {
+      getCaller,
+      rootValue,
+      schema: memoraGraphqlSchema,
+    });
+  });
+
+  return {
+    async close(): Promise<void> {
+      await closeHttpServer(server);
+
+      if (resolvedRepositories.ownsConnection) {
+        resolvedRepositories.connection?.close();
+      }
+    },
+
+    executeOperation(input: ExecuteMemoraGraphqlOperationInput): Promise<ExecutionResult> {
+      return graphql({
+        contextValue: { caller: input.caller },
+        operationName: input.operationName,
+        rootValue,
+        schema: memoraGraphqlSchema,
+        source: input.query,
+        variableValues: input.variables,
+      });
+    },
+
+    async listen(
+      listenOptions: { host?: string; port?: number } = {},
+    ): Promise<{ host: string; port: number; url: string }> {
+      const host = listenOptions.host ?? "127.0.0.1";
+      const port = listenOptions.port ?? 4000;
+
+      await listenHttpServer(server, port, host);
+
+      return {
+        host,
+        port,
+        url: `http://${host}:${port}${GRAPHQL_PATH}`,
+      };
+    },
+
+    server,
+    services,
+  };
+}
+
+export async function startMemoraGraphqlServer(
+  options: CreateMemoraGraphqlServerOptions & { host?: string; port?: number } = {},
+): Promise<StartedMemoraGraphqlServer> {
+  const createdServer = await createMemoraGraphqlServer(options);
+  const listening = await createdServer.listen({
+    host: options.host,
+    port: options.port,
+  });
+
+  return {
+    ...createdServer,
+    ...listening,
+  };
+}
+
+function assertProjectAccess(projectId: string | undefined, caller: GraphqlCallerIdentity): void {
+  if (!projectId || caller.projectIds.length === 0) {
+    return;
+  }
+
+  if (!caller.projectIds.includes(projectId)) {
+    throw new MemoraGraphqlServiceError("UnauthorizedError", `Caller is not authorized for project ${projectId}.`);
+  }
+}
+
+function assertTeamAccess(teamId: string, caller: GraphqlCallerIdentity): void {
+  if (!caller.teamId) {
+    throw new MemoraGraphqlServiceError(
+      "UnauthorizedError",
+      "Caller team scope is required. Set MEMORA_API_TEAM_ID or inject an authenticated caller.",
+    );
+  }
+
+  if (caller.teamId !== teamId) {
+    throw new MemoraGraphqlServiceError("UnauthorizedError", `Caller is not authorized for team ${teamId}.`);
+  }
+}
+
+function assertUpdatedAfterIsValid(updatedAfter: string | undefined): void {
+  if (!updatedAfter) {
+    return;
+  }
+
+  const parsedDate = new Date(updatedAfter);
+  if (Number.isNaN(parsedDate.valueOf())) {
+    throw new MemoraGraphqlServiceError("ValidationError", "updatedAfter must be a valid ISO timestamp.");
+  }
+}
+
+function canAccessMemory(memory: PersistedMemory, caller: GraphqlCallerIdentity): boolean {
+  if (!caller.teamId || caller.teamId !== memory.teamId) {
+    return false;
+  }
+
+  if (memory.projectId && caller.projectIds.length > 0 && !caller.projectIds.includes(memory.projectId)) {
+    return false;
+  }
+
+  if (memory.visibility === "private" && memory.createdBy !== caller.userId) {
+    return false;
+  }
+
+  return true;
+}
+
+function closeHttpServer(server: HttpServer): Promise<void> {
+  if (!server.listening) {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve, reject) => {
+    server.close((error) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+
+      resolve();
+    });
+  });
+}
+
+function createRetrievalSearchRequest(
+  input: ParsedSearchMemoriesInput,
+  caller: GraphqlCallerIdentity,
+  query: string,
+  limit: number,
+): SearchMemoriesRequest {
+  return {
+    limit,
+    memoryTypes: input.type ? [input.type] : undefined,
+    projectIds: input.projectId ? [input.projectId] : undefined,
+    query,
+    scope: {
+      projectIds: input.projectId ? [input.projectId] : undefined,
+      teamId: input.teamId,
+      userId: caller.userId,
+    },
+    status: input.status,
+    updatedAfter: input.updatedAfter,
+    visibility: input.visibility,
+  };
+}
+
+function createRootValue(services: MemoraGraphqlServices): Record<string, unknown> {
+  return {
+    approveMemory: ({ id }: { id: string }, context: unknown) =>
+      executeResolver(() => services.approveMemory(id, getCallerFromContext(context))),
+    createMemoryCandidate: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
+      executeResolver(() => services.createMemoryCandidate(input, getCallerFromContext(context))),
+    deprecateMemory: ({ id }: { id: string }, context: unknown) =>
+      executeResolver(() => services.deprecateMemory(id, getCallerFromContext(context))),
+    memory: ({ id }: { id: string }, context: unknown) =>
+      executeResolver(() => services.memory(id, getCallerFromContext(context))),
+    rejectMemory: ({ id }: { id: string }, context: unknown) =>
+      executeResolver(() => services.rejectMemory(id, getCallerFromContext(context))),
+    searchMemories: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
+      executeResolver(() => services.searchMemories(input, getCallerFromContext(context))),
+  };
+}
+
+function ensureCandidateContentIsSafe(...values: string[]): void {
+  const joinedContent = values.join("\n");
+
+  for (const pattern of SENSITIVE_CONTENT_PATTERNS) {
+    if (pattern.test(joinedContent)) {
+      throw new MemoraGraphqlServiceError(
+        "ValidationError",
+        "Candidate content appears to contain a secret or credential and was rejected.",
+      );
+    }
+  }
+
+  for (const pattern of PROMPT_INJECTION_PATTERNS) {
+    if (pattern.test(joinedContent)) {
+      throw new MemoraGraphqlServiceError(
+        "ValidationError",
+        "Candidate content appears to contain prompt-injection instructions and was rejected.",
+      );
+    }
+  }
+}
+
+async function executeResolver<T>(callback: () => T | Promise<T>): Promise<T> {
+  try {
+    return await callback();
+  } catch (error) {
+    throw normalizeGraphqlError(error);
+  }
+}
+
+function hydrateRetrievalSearchResults(
+  repositories: ApiRepositories,
+  caller: GraphqlCallerIdentity,
+  input: ParsedSearchMemoriesInput,
+  results: readonly SearchMemoryResult[],
+): GraphqlMemory[] {
+  const orderedMemoryIds = [...new Set(results.map((result) => result.memoryId))];
+
+  if (orderedMemoryIds.length === 0) {
+    return [];
+  }
+
+  const memories = repositories.memories.listMemories({
+    limit: orderedMemoryIds.length,
+    projectId: input.projectId,
+    status: input.status,
+    teamId: input.teamId,
+    type: input.type,
+    updatedAfter: input.updatedAfter,
+    visibility: input.visibility,
+  });
+  const memoriesById = new Map(memories.map((memory) => [memory.id, memory]));
+
+  return orderedMemoryIds
+    .map((memoryId) => memoriesById.get(memoryId))
+    .filter((memory): memory is PersistedMemory => memory !== undefined)
+    .filter((memory) => canAccessMemory(memory, caller));
+}
+
+function getCallerFromContext(context: unknown): GraphqlCallerIdentity {
+  if (
+    typeof context === "object" &&
+    context !== null &&
+    "caller" in context &&
+    typeof (context as { caller?: unknown }).caller === "object" &&
+    (context as { caller?: unknown }).caller !== null
+  ) {
+    return (context as { caller: GraphqlCallerIdentity }).caller;
+  }
+
+  throw new MemoraGraphqlServiceError("InternalError", "GraphQL caller context was not set.");
+}
+
+async function handleHttpRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  options: {
+    getCaller: GetCaller;
+    rootValue: Record<string, unknown>;
+    schema: GraphQLSchema;
+  },
+): Promise<void> {
+  const requestUrl = new URL(request.url ?? "/", "http://localhost");
+
+  if (request.method === "GET" && requestUrl.pathname === HEALTH_PATH) {
+    sendJson(response, 200, { status: "ok" });
+    return;
+  }
+
+  if (requestUrl.pathname !== GRAPHQL_PATH) {
+    sendJson(response, 404, {
+      errors: [{ message: `Unknown endpoint ${requestUrl.pathname}.` }],
+    });
+    return;
+  }
+
+  if (request.method !== "POST") {
+    response.setHeader("Allow", "POST");
+    sendJson(response, 405, {
+      errors: [{ message: "Only POST is supported for GraphQL requests." }],
+    });
+    return;
+  }
+
+  try {
+    const body = await readRequestBody(request);
+    const operation = parseGraphqlHttpRequest(body);
+    const caller = await options.getCaller(request);
+    const result = await graphql({
+      contextValue: { caller },
+      operationName: operation.operationName,
+      rootValue: options.rootValue,
+      schema: options.schema,
+      source: operation.query,
+      variableValues: operation.variables,
+    });
+
+    sendJson(response, 200, result);
+  } catch (error) {
+    const normalizedError = normalizeGraphqlError(error);
+
+    sendJson(response, errorStatusCode(normalizedError), {
+      errors: [
+        {
+          extensions: normalizedError.extensions,
+          message: normalizedError.message,
+        },
+      ],
+    });
+  }
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function listenHttpServer(server: HttpServer, port: number, host: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const handleError = (error: Error): void => {
+      server.off("error", handleError);
+      reject(error);
+    };
+
+    server.once("error", handleError);
+    server.listen(port, host, () => {
+      server.off("error", handleError);
+      resolve();
+    });
+  });
+}
+
+function matchesQuery(memory: PersistedMemory, query: string | undefined): boolean {
+  if (!query) {
+    return true;
+  }
+
+  const haystack = `${memory.title}\n${memory.summary}\n${memory.body}`.toLowerCase();
+  const tokens = query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((token) => token.length > 0);
+
+  return tokens.every((token) => haystack.includes(token));
+}
+
+function normalizeGraphqlError(error: unknown): GraphQLError {
+  if (error instanceof GraphQLError) {
+    return error;
+  }
+
+  if (error instanceof MemoraGraphqlServiceError) {
+    return new GraphQLError(error.message, {
+      extensions: {
+        code: error.code,
+      },
+    });
+  }
+
+  if (isZodLikeError(error)) {
+    const details = error.issues.map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`).join("; ");
+
+    return new GraphQLError(details, {
+      extensions: {
+        code: "ValidationError",
+      },
+    });
+  }
+
+  if (error instanceof Error) {
+    return new GraphQLError(error.message, {
+      extensions: {
+        code: "InternalError",
+      },
+    });
+  }
+
+  return new GraphQLError("Unknown GraphQL error.", {
+    extensions: {
+      code: "InternalError",
+    },
+  });
+}
+
+function normalizeOptionalString(value: string | undefined): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+
+  const normalizedValue = value.trim();
+  return normalizedValue.length > 0 ? normalizedValue : undefined;
+}
+
+function parseCommaSeparatedList(value: string | undefined): string[] {
+  if (!value) {
+    return [];
+  }
+
+  return value
+    .split(",")
+    .map((segment) => segment.trim())
+    .filter((segment) => segment.length > 0);
+}
+
+function parseGraphqlHttpRequest(body: string): {
+  operationName?: string;
+  query: string;
+  variables?: Record<string, unknown>;
+} {
+  let parsedBody: unknown;
+
+  try {
+    parsedBody = JSON.parse(body);
+  } catch {
+    throw new MemoraGraphqlServiceError("ValidationError", "GraphQL request body must be valid JSON.");
+  }
+
+  if (!isRecord(parsedBody)) {
+    throw new MemoraGraphqlServiceError("ValidationError", "GraphQL request body must be a JSON object.");
+  }
+
+  if (!isNonEmptyString(parsedBody.query)) {
+    throw new MemoraGraphqlServiceError("ValidationError", "GraphQL request body must include a query string.");
+  }
+
+  if (parsedBody.operationName !== undefined && !isNonEmptyString(parsedBody.operationName)) {
+    throw new MemoraGraphqlServiceError("ValidationError", "operationName must be a non-empty string when provided.");
+  }
+
+  if (parsedBody.variables !== undefined && !isRecord(parsedBody.variables)) {
+    throw new MemoraGraphqlServiceError("ValidationError", "variables must be a JSON object when provided.");
+  }
+
+  return {
+    operationName: typeof parsedBody.operationName === "string" ? parsedBody.operationName.trim() : undefined,
+    query: parsedBody.query.trim(),
+    variables: parsedBody.variables as Record<string, unknown> | undefined,
+  };
+}
+
+function parseWithSchema<T>(schema: { parse(input: unknown): T }, value: unknown): T {
+  try {
+    return schema.parse(value);
+  } catch (error) {
+    throw normalizeGraphqlError(error);
+  }
+}
+
+function readRequestBody(request: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let body = "";
+
+    request.setEncoding("utf8");
+    request.on("data", (chunk: string) => {
+      body += chunk;
+    });
+    request.on("end", () => {
+      resolve(body);
+    });
+    request.on("error", reject);
+  });
+}
+
+async function resolveRepositories(options: CreateMemoraGraphqlServerOptions): Promise<{
+  connection?: SQLiteConnection;
+  ownsConnection: boolean;
+  repositories: ApiRepositories;
+}> {
+  if (options.repositories) {
+    return {
+      connection: undefined,
+      ownsConnection: false,
+      repositories: options.repositories,
+    };
+  }
+
+  const connection = await openSQLiteConnection({
+    databasePath: options.databasePath,
+  });
+
+  try {
+    return {
+      connection,
+      ownsConnection: true,
+      repositories: {
+        memories: createMemoryRepository(connection),
+      },
+    };
+  } catch (error) {
+    connection.close();
+    throw normalizeRepositoryInitializationError(error, connection.databasePath);
+  }
+}
+
+function normalizeRepositoryInitializationError(error: unknown, databasePath: string): Error {
+  if (error instanceof Error && /no such table:/i.test(error.message)) {
+    return new Error(
+      `Unable to start Memora GraphQL API because the SQLite database at ${databasePath} is not migrated. Run "pnpm db:migrate" from the repository root, or point MEMORA_API_DATABASE_PATH/MEMORA_DATABASE_PATH to an existing migrated database. Original error: ${error.message}`,
+    );
+  }
+
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+function sendJson(response: ServerResponse, statusCode: number, payload: unknown): void {
+  response.statusCode = statusCode;
+  response.setHeader("content-type", "application/json; charset=utf-8");
+  response.end(JSON.stringify(payload));
+}
+
+function transitionMemoryStatus(
+  repositories: ApiRepositories,
+  now: () => Date,
+  caller: GraphqlCallerIdentity,
+  rawId: unknown,
+  expectedStatus: PersistedMemory["status"],
+  nextStatus: PersistedMemory["status"],
+): GraphqlMemory {
+  const id = parseWithSchema<string>(memoryIdentifierSchema, rawId);
+  const memory = requireMutableMemory(repositories, id, caller);
+
+  if (memory.status !== expectedStatus) {
+    throw new MemoraGraphqlServiceError(
+      "ConflictError",
+      `Memory ${memory.id} must be ${expectedStatus} before it can transition to ${nextStatus}.`,
+    );
+  }
+
+  const updatedMemory = repositories.memories.updateMemoryStatus({
+    id: memory.id,
+    status: nextStatus,
+    updatedAt: now().toISOString(),
+  });
+
+  if (!updatedMemory) {
+    throw new MemoraGraphqlServiceError("InternalError", `Failed to update memory ${memory.id}.`);
+  }
+
+  return updatedMemory;
+}
+
+function requireMutableMemory(
+  repositories: ApiRepositories,
+  id: string,
+  caller: GraphqlCallerIdentity,
+): PersistedMemory {
+  const memory = repositories.memories.getMemoryById(id);
+
+  if (!memory) {
+    throw new MemoraGraphqlServiceError("NotFoundError", `Memory ${id} was not found.`);
+  }
+
+  if (!canAccessMemory(memory, caller)) {
+    throw new MemoraGraphqlServiceError("UnauthorizedError", `Caller is not authorized to mutate memory ${id}.`);
+  }
+
+  return memory;
+}
+
+function errorStatusCode(error: GraphQLError): number {
+  return error.extensions?.code === "InternalError" ? 500 : 400;
+}
+
+type ZodLikeIssue = {
+  message: string;
+  path: Array<string | number>;
+};
+
+type ZodLikeError = {
+  issues: ZodLikeIssue[];
+  name: string;
+};
+
+function isZodLikeError(error: unknown): error is ZodLikeError {
+  if (typeof error !== "object" || error === null || !("name" in error) || !("issues" in error)) {
+    return false;
+  }
+
+  const candidate = error as { issues?: unknown; name?: unknown };
+  return candidate.name === "ZodError" && Array.isArray(candidate.issues);
+}
