@@ -96,6 +96,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@memora/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@memora/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -161,6 +164,9 @@ importers:
       better-sqlite3:
         specifier: 'catalog:'
         version: 12.10.0
+      dotenv:
+        specifier: 'catalog:'
+        version: 17.4.2
       sqlite-vec:
         specifier: 'catalog:'
         version: 0.1.9

@@ -26,6 +26,7 @@
     "tsgo": "tsgo --noEmit"
   },
   "dependencies": {
+    "@memora/core": "workspace:*",
     "@memora/db": "workspace:*",
     "@memora/retrieval": "workspace:*",
     "@memora/schemas": "workspace:*",

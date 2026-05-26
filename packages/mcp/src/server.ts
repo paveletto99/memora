@@ -67,7 +67,7 @@ import {
   openSQLiteConnection,
   type PersistedMemory,
   type SQLiteConnection,
-} from "../../db/dist/index.mjs";
+} from "@memora/db";
 
 const MCP_SERVER_NAME = "memora";
 const DEFAULT_SERVER_VERSION = process.env.npm_package_version ?? "0.0.0";
@@ -184,22 +184,18 @@ export class MemoraMcpError extends Error {
   }
 }
 
-export function resolveCallerFromEnvironment(environment: NodeJS.ProcessEnv = process.env): CallerIdentity {
-  const userId =
-    normalizeOptionalString(environment.MEMORA_MCP_USER_ID) ??
-    normalizeOptionalString(environment.MEMORA_USER_ID) ??
-    "mcp-agent";
-
-  return {
-    projectIds: parseCommaSeparatedList(environment.MEMORA_MCP_PROJECT_IDS ?? environment.MEMORA_PROJECT_IDS),
-    teamId:
-      normalizeOptionalString(environment.MEMORA_MCP_TEAM_ID) ?? normalizeOptionalString(environment.MEMORA_TEAM_ID),
-    userId,
-  };
-}
-
 export function createMemoraMcpServices(dependencies: MemoraMcpDependencies) {
-  const getCaller = dependencies.getCaller ?? resolveCallerFromEnvironment;
+  const getCaller =
+    dependencies.getCaller ??
+    (() => {
+      const userId = process.env.MEMORA_MCP_USER_ID;
+      const teamId = process.env.MEMORA_MCP_TEAM_ID;
+      const projectIds = process.env.MEMORA_MCP_PROJECT_IDS?.split(",") ?? [];
+      if (!userId) {
+        throw new Error("MEMORA_MCP_USER_ID is not set");
+      }
+      return { userId, teamId, projectIds };
+    });
   const now = dependencies.now ?? (() => new Date());
   const logRetrievalTrace = dependencies.logRetrievalTrace ?? defaultRetrievalTraceLogger;
 
@@ -803,7 +799,12 @@ export async function createMcpServer(options: CreateMcpServerOptions = {}): Pro
     options.repositories ??
     (await (async () => {
       connection = await openSQLiteConnection({
-        databasePath: options.databasePath ?? process.env.MEMORA_DATABASE_PATH,
+        databasePath:
+          options.databasePath ??
+          process.env.MEMORA_MCP_DATABASE_PATH ??
+          (() => {
+            throw new Error("MEMORA_MCP_DATABASE_PATH is not set");
+          })(),
       });
       ownsConnection = true;
       return {
@@ -1117,26 +1118,6 @@ function normalizeMaxItems(maxItems: number | undefined): number {
   }
 
   return Math.min(maxItems, MAX_CONTEXT_ITEMS);
-}
-
-function normalizeOptionalString(value: string | undefined): string | undefined {
-  if (!value) {
-    return undefined;
-  }
-
-  const normalizedValue = value.trim();
-  return normalizedValue.length > 0 ? normalizedValue : undefined;
-}
-
-function parseCommaSeparatedList(value: string | undefined): string[] {
-  if (!value) {
-    return [];
-  }
-
-  return value
-    .split(",")
-    .map((segment) => segment.trim())
-    .filter((segment) => segment.length > 0);
 }
 
 function parseSourceMemoryIdsFromSkillCandidateBody(body: string): string[] {

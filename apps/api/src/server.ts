@@ -1,4 +1,4 @@
-// biome-ignore assist/source/organizeImports: ok
+import { getLogger, initializeLogger } from "@memora/core/logger";
 import {
   createMemoryRepository,
   type MemoryRepository,
@@ -36,6 +36,9 @@ const PROMPT_INJECTION_PATTERNS = [
   /developer message/i,
   /bypass (policy|guardrails|instructions)/i,
 ];
+export const MEMORA_API_SERVICE_NAME = "memora-api";
+
+const logger = getLogger(["api", "http"]);
 
 const memoraGraphqlSchema = buildSchema(memoraGraphqlTypeDefs);
 
@@ -304,11 +307,15 @@ export async function createMemoraGraphqlServer(
 export async function startMemoraGraphqlServer(
   options: CreateMemoraGraphqlServerOptions & { host?: string; port?: number } = {},
 ): Promise<StartedMemoraGraphqlServer> {
+  await initializeLogger({ serviceName: MEMORA_API_SERVICE_NAME });
+
   const createdServer = await createMemoraGraphqlServer(options);
   const listening = await createdServer.listen({
     host: options.host,
     port: options.port,
   });
+
+  logger.info(`Memora GraphQL API listening on ${listening.url}`);
 
   return {
     ...createdServer,

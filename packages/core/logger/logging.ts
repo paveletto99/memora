@@ -16,9 +16,13 @@ import {
 } from "@logtape/logtape";
 import { getOpenTelemetrySink } from "@logtape/otel";
 
-const ROOT_LOG_CATEGORY = ["otel", "mcp"] as const;
+const ROOT_LOG_CATEGORY = ["memora"] as const;
 
 type SinkId = "console" | "otel";
+
+export interface LoggerInitializationOptions {
+  serviceName?: string;
+}
 
 // Invariant: every log level routes through `console.error` so LogTape's
 // console sink writes to stderr, never stdout. The MCP stdio transport
@@ -40,6 +44,7 @@ const STDERR_CONSOLE_LEVEL_MAP = {
 
 let loggingConfigured = false;
 let loggingConfigurationPromise: Promise<void> | null = null;
+let configuredServiceName: string | null = null;
 
 function resolveLowestLevel(): LogLevel {
   const envLevel = typeof process !== "undefined" ? process.env.LOG_LEVEL : undefined;
@@ -55,7 +60,30 @@ function resolveLowestLevel(): LogLevel {
   return typeof process !== "undefined" && process.env.NODE_ENV === "development" ? "debug" : "info";
 }
 
-export async function initializeLogger(): Promise<void> {
+function resolveServiceName(options: LoggerInitializationOptions): string {
+  const explicitServiceName = options.serviceName?.trim();
+
+  if (explicitServiceName) {
+    return explicitServiceName;
+  }
+
+  const envServiceName =
+    typeof process !== "undefined"
+      ? process.env.OTEL_SERVICE_NAME?.trim() || process.env.MEMORA_SERVICE_NAME?.trim()
+      : undefined;
+
+  return envServiceName && envServiceName.length > 0 ? envServiceName : "memora";
+}
+
+export async function initializeLogger(options: LoggerInitializationOptions = {}): Promise<void> {
+  const serviceName = resolveServiceName(options);
+
+  if (configuredServiceName && configuredServiceName !== serviceName) {
+    throw new Error(
+      `Logger already initialized for OTEL service ${configuredServiceName}; cannot reinitialize for ${serviceName}.`,
+    );
+  }
+
   if (loggingConfigured) {
     return;
   }
@@ -65,12 +93,14 @@ export async function initializeLogger(): Promise<void> {
     return;
   }
 
+  configuredServiceName = serviceName;
+
   const consoleSink = getConsoleSink({
     formatter: getJsonLinesFormatter(),
     levelMap: STDERR_CONSOLE_LEVEL_MAP,
   });
   const otelSink = getOpenTelemetrySink({
-    serviceName: "memora-mcp-server",
+    serviceName,
     otlpExporterConfig: {
       url: process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ?? "http://localhost:4317",
       headers: { "x-api-key": process.env.OTEL_EXPORTER_OTLP_LOGS_API_KEY ?? "" },
@@ -105,6 +135,7 @@ export async function initializeLogger(): Promise<void> {
       loggingConfigured = true;
     })
     .catch((error) => {
+      configuredServiceName = null;
       loggingConfigurationPromise = null;
       throw error;
     });
@@ -125,8 +156,6 @@ export interface BaseLogOptions {
 export interface LogOptions extends BaseLogOptions {}
 
 export function getLogger(scope: string | readonly string[], defaults?: LogContext): Logger {
-  void initializeLogger();
-
   const category = Array.isArray(scope) ? scope : [scope];
   const logger = getLogTapeLogger([...ROOT_LOG_CATEGORY, ...category]);
 
@@ -298,8 +327,6 @@ function buildLogProperties(
 }
 
 function logWithLevel(level: LogLevel, value: unknown, contextsOrOptions?: LogContexts | LogOptions): void {
-  void initializeLogger();
-
   const options = parseLogOptions(contextsOrOptions);
   const serializedError = value instanceof Error ? serializeError(value) : undefined;
   const message = serializedError ? serializedError.message : coerceMessage(value);

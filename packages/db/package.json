@@ -30,6 +30,7 @@
   "dependencies": {
     "@memora/core": "workspace:*",
     "better-sqlite3": "catalog:",
+    "dotenv": "catalog:",
     "sqlite-vec": "catalog:"
   },
   "devDependencies": {

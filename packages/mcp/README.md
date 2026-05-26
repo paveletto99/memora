@@ -54,6 +54,7 @@ The server resolves caller scope from environment variables when you do not inje
 
 ### Database
 
+- `MEMORA_MCP_DATABASE_PATH`: package-specific SQLite path override
 - `MEMORA_DATABASE_PATH`: absolute or relative path to the SQLite database
 
 ### Caller identity and scope
@@ -71,6 +72,8 @@ Fallbacks also work:
 ### Transport
 
 - `MEMORA_MCP_TRANSPORT`: `stdio` or `http`
+- `MEMORA_MCP_HOST`: HTTP bind host override
+- `MEMORA_MCP_PORT`: HTTP bind port override
 - `HOST`: HTTP bind host, default `127.0.0.1`
 - `PORT`: HTTP bind port, default `5173`
 
