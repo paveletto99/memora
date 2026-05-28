@@ -42,7 +42,14 @@ much shorter, like a Copilot hint file that points to the local `AGENTS.md`.
 
 
 ## II - explain the general idea and architecture
+
+
+### Refs
+https://arxiv.org/abs/2603.26524
+
+
 ## III - about retrieaval approach in general and in this project
 ## IV - talk about security microvm and observability
 ## V - show the project and show how to run the memory engine in small projects using the custom prompts
 ## VI - tips and tricks
+

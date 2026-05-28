@@ -14,6 +14,34 @@ export type MemoryStatus = "draft" | "approved" | "deprecated" | "rejected";
 
 export type MemoryConfidence = "low" | "medium" | "high";
 
+export type MemoryArtifactSourceType = "llm_thread" | "markdown" | "document" | "manual_note";
+
+export type PersistedMemoryArtifact = {
+  contentHash?: string;
+  createdAt: string;
+  createdBy: string;
+  id: string;
+  projectId?: string;
+  rawTextPath: string;
+  sourceType: MemoryArtifactSourceType;
+  suggestedVisibility: MemoryVisibility;
+  teamId: string;
+  title: string;
+  updatedAt: string;
+};
+
+export type CreateMemoryArtifactInput = PersistedMemoryArtifact;
+
+export type ListMemoryArtifactsOptions = {
+  createdAfter?: string;
+  createdBy?: string;
+  limit?: number;
+  projectId?: string;
+  sourceType?: MemoryArtifactSourceType;
+  suggestedVisibility?: MemoryVisibility;
+  teamId?: string;
+};
+
 export type PersistedMemory = {
   body: string;
   confidence?: MemoryConfidence;
