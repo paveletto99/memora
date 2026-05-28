@@ -74,7 +74,7 @@ export function createJobRunRepository(connection: SQLiteConnection): JobRunRepo
   const selectJobRunById = connection.prepare(`SELECT ${JOB_RUN_COLUMNS} FROM job_runs WHERE id = ? LIMIT 1;`);
   const updateJobRunStatus = connection.prepare(`
     UPDATE job_runs
-    SET status = ?, started_at = ?, finished_at = ?, attempts = COALESCE(?, attempts), error_message = ?, metadata_json = ?
+    SET status = ?, started_at = ?, finished_at = ?, attempts = COALESCE(?, attempts), error_message = ?, metadata_json = COALESCE(?, metadata_json)
     WHERE id = ?
     RETURNING ${JOB_RUN_COLUMNS};
   `);

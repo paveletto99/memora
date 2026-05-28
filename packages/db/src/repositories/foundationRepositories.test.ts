@@ -156,6 +156,9 @@ describe("foundation repositories", () => {
         createdBy: "user-1",
         id: "job-1",
         maxAttempts: 3,
+        metadata: {
+          payloadId: "artifact-payload-1",
+        },
         projectId: "project-1",
         queuedAt: TIMESTAMP,
         sourceArtifactId: "artifact-1",
@@ -166,7 +169,25 @@ describe("foundation repositories", () => {
       expect(repositories.jobRuns.updateJobRunStatus({ attempts: 1, id: "job-1", status: "running" })).toMatchObject({
         attempts: 1,
         id: "job-1",
+        metadata: {
+          payloadId: "artifact-payload-1",
+        },
         status: "running",
+      });
+      expect(
+        repositories.jobRuns.updateJobRunStatus({
+          id: "job-1",
+          metadata: {
+            outputId: "memory-1",
+          },
+          status: "succeeded",
+        }),
+      ).toMatchObject({
+        id: "job-1",
+        metadata: {
+          outputId: "memory-1",
+        },
+        status: "succeeded",
       });
     } finally {
       connection.close();

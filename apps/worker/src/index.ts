@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getLogger, initializeLogger } from "@memora/core/logger";
@@ -9,7 +9,9 @@ import {
   createMemoryArtifactRepository,
   createMemoryChunkRepository,
   createMemoryChunkVectorRepository,
+  createMemoryConflictRepository,
   createMemoryRepository,
+  createSkillRepository,
   openSQLiteConnection,
 } from "@memora/db";
 import { config } from "dotenv";
@@ -41,10 +43,8 @@ if (isMainModule(import.meta.url)) {
 async function runWorkerCli(): Promise<void> {
   await initializeLogger({ serviceName: MEMORA_WORKER_SERVICE_NAME });
 
-  const jobId = process.argv[2] ?? process.env.MEMORA_WORKER_JOB_ID;
-  if (!jobId) {
-    throw new Error("Provide a job ID as the first argument or set MEMORA_WORKER_JOB_ID.");
-  }
+  const jobId = resolveJobId(process.argv, process.env);
+  const jobLimit = resolveJobLimit(process.env);
 
   const enableVectorSearch = process.env.MEMORA_WORKER_ENABLE_VECTOR_SEARCH === "true";
   const connection = await openSQLiteConnection({
@@ -61,11 +61,19 @@ async function runWorkerCli(): Promise<void> {
         memoryArtifacts: createMemoryArtifactRepository(connection),
         memoryChunks: createMemoryChunkRepository(connection),
         memoryChunkVectors: enableVectorSearch ? createMemoryChunkVectorRepository(connection) : undefined,
+        memoryConflicts: createMemoryConflictRepository(connection),
+        skills: createSkillRepository(connection),
       },
     });
-    const result = await services.runJob(jobId);
 
-    logger.info(`Worker job ${result.job.id} finished with status ${result.job.status}`);
+    if (jobId) {
+      const result = await services.runJob(jobId);
+      logger.info(`Worker job ${result.job.id} finished with status ${result.job.status}`);
+      return;
+    }
+
+    const result = await services.runQueuedJobs({ limit: jobLimit });
+    logger.info(`Worker processed ${result.jobsRun} queued job(s).`);
   } finally {
     connection.close();
   }
@@ -80,7 +88,34 @@ function createFileArtifactTextStore(rootDirectory: string): ArtifactTextStore {
 
       return readFile(artifactPath, "utf8");
     },
+    async writeArtifactText(input) {
+      const artifactPath = path.isAbsolute(input.rawTextPath)
+        ? input.rawTextPath
+        : path.resolve(rootDirectory, input.rawTextPath);
+
+      await mkdir(path.dirname(artifactPath), { recursive: true });
+      await writeFile(artifactPath, input.text, "utf8");
+    },
   };
+}
+
+function resolveJobId(argv: string[], environment: NodeJS.ProcessEnv): string | undefined {
+  const positionalJobId = argv[2] && argv[2] !== "--queue" ? argv[2] : undefined;
+  return positionalJobId ?? environment.MEMORA_WORKER_JOB_ID;
+}
+
+function resolveJobLimit(environment: NodeJS.ProcessEnv): number {
+  const rawLimit = environment.MEMORA_WORKER_JOB_LIMIT;
+  if (!rawLimit) {
+    return 1;
+  }
+
+  const limit = Number(rawLimit);
+  if (!Number.isInteger(limit) || limit <= 0) {
+    throw new Error("MEMORA_WORKER_JOB_LIMIT must be a positive integer.");
+  }
+
+  return limit;
 }
 
 function isMainModule(moduleUrl: string): boolean {
