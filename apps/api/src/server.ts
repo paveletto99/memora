@@ -1,22 +1,28 @@
+import { createServer, type Server as HttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { getLogger, initializeLogger } from "@memora/core/logger";
 import {
+  createMemoryArtifactRepository,
   createMemoryRepository,
+  type MemoryArtifactRepository,
   type MemoryRepository,
   openSQLiteConnection,
   type PersistedMemory,
+  type PersistedMemoryArtifact,
   type SQLiteConnection,
 } from "@memora/db";
 import type { MemorySearchService, SearchMemoriesRequest, SearchMemoryResult } from "@memora/retrieval";
 import {
+  createMemoryArtifactInputSchema,
   createMemoryCandidateInputSchema,
   type GraphqlCallerIdentity,
   type GraphqlMemory,
+  type GraphqlMemoryArtifact,
+  listMemoryArtifactsInputSchema,
   memoraGraphqlTypeDefs,
   memoryIdentifierSchema,
   searchMemoriesInputSchema,
 } from "@memora/schemas/graphql";
-import { buildSchema, type ExecutionResult, graphql, GraphQLError, type GraphQLSchema } from "graphql";
-import { createServer, type Server as HttpServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { buildSchema, type ExecutionResult, GraphQLError, type GraphQLSchema, graphql } from "graphql";
 
 const DEFAULT_LIST_LIMIT = 50;
 const GRAPHQL_PATH = "/graphql";
@@ -43,6 +49,7 @@ const logger = getLogger(["api", "http"]);
 const memoraGraphqlSchema = buildSchema(memoraGraphqlTypeDefs);
 
 type ApiRepositories = {
+  memoryArtifacts: MemoryArtifactRepository;
   memories: MemoryRepository;
 };
 
@@ -59,6 +66,26 @@ type ParsedCreateMemoryCandidateInput = {
   teamId: string;
   title?: string;
   visibility: GraphqlMemory["visibility"];
+};
+
+type ParsedCreateMemoryArtifactInput = {
+  contentHash?: string;
+  projectId?: string;
+  rawTextPath: string;
+  sourceType: GraphqlMemoryArtifact["sourceType"];
+  suggestedVisibility: GraphqlMemoryArtifact["suggestedVisibility"];
+  teamId: string;
+  title: string;
+};
+
+type ParsedListMemoryArtifactsInput = {
+  createdAfter?: string;
+  createdBy?: string;
+  limit?: number;
+  projectId?: string;
+  sourceType?: GraphqlMemoryArtifact["sourceType"];
+  suggestedVisibility?: GraphqlMemoryArtifact["suggestedVisibility"];
+  teamId: string;
 };
 
 type ParsedSearchMemoriesInput = {
@@ -145,8 +172,30 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
   const memorySearch = dependencies.retrieval?.memorySearch;
 
   return {
-    approveMemory(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlMemory {
-      return transitionMemoryStatus(dependencies.repositories, now, caller, rawId, "draft", "approved");
+    approveMemory(rawId: unknown, caller: GraphqlCallerIdentity, rawReviewNotes?: unknown): GraphqlMemory {
+      return transitionMemoryStatus(dependencies.repositories, now, caller, rawId, "draft", "approved", rawReviewNotes);
+    },
+
+    createMemoryArtifact(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlMemoryArtifact {
+      const input = parseWithSchema<ParsedCreateMemoryArtifactInput>(createMemoryArtifactInputSchema, rawInput);
+      const timestamp = now().toISOString();
+
+      assertTeamAccess(input.teamId, caller);
+      assertProjectAccess(input.projectId, caller);
+
+      return dependencies.repositories.memoryArtifacts.createMemoryArtifact({
+        contentHash: input.contentHash,
+        createdAt: timestamp,
+        createdBy: caller.userId,
+        id: crypto.randomUUID(),
+        projectId: input.projectId,
+        rawTextPath: input.rawTextPath,
+        sourceType: input.sourceType,
+        suggestedVisibility: input.suggestedVisibility,
+        teamId: input.teamId,
+        title: input.title,
+        updatedAt: timestamp,
+      });
     },
 
     createMemoryCandidate(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlMemory {
@@ -195,8 +244,40 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
       return canAccessMemory(memory, caller) ? memory : null;
     },
 
-    rejectMemory(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlMemory {
-      return transitionMemoryStatus(dependencies.repositories, now, caller, rawId, "draft", "rejected");
+    memoryArtifact(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlMemoryArtifact | null {
+      const id = parseWithSchema<string>(memoryIdentifierSchema, rawId);
+      const artifact = dependencies.repositories.memoryArtifacts.getMemoryArtifactById(id);
+
+      if (!artifact) {
+        return null;
+      }
+
+      return canAccessMemoryArtifact(artifact, caller) ? artifact : null;
+    },
+
+    memoryArtifacts(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlMemoryArtifact[] {
+      const input = parseWithSchema<ParsedListMemoryArtifactsInput>(listMemoryArtifactsInputSchema, rawInput);
+      const requestedLimit = input.limit ?? DEFAULT_LIST_LIMIT;
+
+      assertTeamAccess(input.teamId, caller);
+      assertProjectAccess(input.projectId, caller);
+      assertIsoTimestamp(input.createdAfter, "createdAfter");
+
+      return dependencies.repositories.memoryArtifacts
+        .listMemoryArtifacts({
+          createdAfter: input.createdAfter,
+          createdBy: input.createdBy,
+          limit: requestedLimit,
+          projectId: input.projectId,
+          sourceType: input.sourceType,
+          suggestedVisibility: input.suggestedVisibility,
+          teamId: input.teamId,
+        })
+        .filter((artifact) => canAccessMemoryArtifact(artifact, caller));
+    },
+
+    rejectMemory(rawId: unknown, caller: GraphqlCallerIdentity, rawReviewNotes?: unknown): GraphqlMemory {
+      return transitionMemoryStatus(dependencies.repositories, now, caller, rawId, "draft", "rejected", rawReviewNotes);
     },
 
     async searchMemories(rawInput: unknown, caller: GraphqlCallerIdentity): Promise<GraphqlMemory[]> {
@@ -347,14 +428,34 @@ function assertTeamAccess(teamId: string, caller: GraphqlCallerIdentity): void {
 }
 
 function assertUpdatedAfterIsValid(updatedAfter: string | undefined): void {
-  if (!updatedAfter) {
+  assertIsoTimestamp(updatedAfter, "updatedAfter");
+}
+
+function assertIsoTimestamp(value: string | undefined, fieldName: string): void {
+  if (!value) {
     return;
   }
 
-  const parsedDate = new Date(updatedAfter);
+  const parsedDate = new Date(value);
   if (Number.isNaN(parsedDate.valueOf())) {
-    throw new MemoraGraphqlServiceError("ValidationError", "updatedAfter must be a valid ISO timestamp.");
+    throw new MemoraGraphqlServiceError("ValidationError", `${fieldName} must be a valid ISO timestamp.`);
   }
+}
+
+function canAccessMemoryArtifact(artifact: PersistedMemoryArtifact, caller: GraphqlCallerIdentity): boolean {
+  if (!caller.teamId || caller.teamId !== artifact.teamId) {
+    return false;
+  }
+
+  if (artifact.projectId && caller.projectIds.length > 0 && !caller.projectIds.includes(artifact.projectId)) {
+    return false;
+  }
+
+  if (artifact.suggestedVisibility === "private" && artifact.createdBy !== caller.userId) {
+    return false;
+  }
+
+  return true;
 }
 
 function canAccessMemory(memory: PersistedMemory, caller: GraphqlCallerIdentity): boolean {
@@ -414,16 +515,22 @@ function createRetrievalSearchRequest(
 
 function createRootValue(services: MemoraGraphqlServices): Record<string, unknown> {
   return {
-    approveMemory: ({ id }: { id: string }, context: unknown) =>
-      executeResolver(() => services.approveMemory(id, getCallerFromContext(context))),
+    approveMemory: ({ id, reviewNotes }: { id: string; reviewNotes?: string }, context: unknown) =>
+      executeResolver(() => services.approveMemory(id, getCallerFromContext(context), reviewNotes)),
+    createMemoryArtifact: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
+      executeResolver(() => services.createMemoryArtifact(input, getCallerFromContext(context))),
     createMemoryCandidate: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
       executeResolver(() => services.createMemoryCandidate(input, getCallerFromContext(context))),
     deprecateMemory: ({ id }: { id: string }, context: unknown) =>
       executeResolver(() => services.deprecateMemory(id, getCallerFromContext(context))),
     memory: ({ id }: { id: string }, context: unknown) =>
       executeResolver(() => services.memory(id, getCallerFromContext(context))),
-    rejectMemory: ({ id }: { id: string }, context: unknown) =>
-      executeResolver(() => services.rejectMemory(id, getCallerFromContext(context))),
+    memoryArtifact: ({ id }: { id: string }, context: unknown) =>
+      executeResolver(() => services.memoryArtifact(id, getCallerFromContext(context))),
+    memoryArtifacts: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
+      executeResolver(() => services.memoryArtifacts(input, getCallerFromContext(context))),
+    rejectMemory: ({ id, reviewNotes }: { id: string; reviewNotes?: string }, context: unknown) =>
+      executeResolver(() => services.rejectMemory(id, getCallerFromContext(context), reviewNotes)),
     searchMemories: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
       executeResolver(() => services.searchMemories(input, getCallerFromContext(context))),
   };
@@ -646,6 +753,19 @@ function normalizeOptionalString(value: string | undefined): string | undefined 
   return normalizedValue.length > 0 ? normalizedValue : undefined;
 }
 
+function parseOptionalReviewNotes(value: unknown): string | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+
+  if (typeof value !== "string") {
+    throw new MemoraGraphqlServiceError("ValidationError", "reviewNotes must be a string when provided.");
+  }
+
+  const trimmedValue = value.trim();
+  return trimmedValue.length > 0 ? trimmedValue : undefined;
+}
+
 function parseCommaSeparatedList(value: string | undefined): string[] {
   if (!value) {
     return [];
@@ -739,6 +859,7 @@ async function resolveRepositories(options: CreateMemoraGraphqlServerOptions): P
       ownsConnection: true,
       repositories: {
         memories: createMemoryRepository(connection),
+        memoryArtifacts: createMemoryArtifactRepository(connection),
       },
     };
   } catch (error) {
@@ -770,9 +891,11 @@ function transitionMemoryStatus(
   rawId: unknown,
   expectedStatus: PersistedMemory["status"],
   nextStatus: PersistedMemory["status"],
+  rawReviewNotes?: unknown,
 ): GraphqlMemory {
   const id = parseWithSchema<string>(memoryIdentifierSchema, rawId);
   const memory = requireMutableMemory(repositories, id, caller);
+  const timestamp = now().toISOString();
 
   if (memory.status !== expectedStatus) {
     throw new MemoraGraphqlServiceError(
@@ -783,8 +906,11 @@ function transitionMemoryStatus(
 
   const updatedMemory = repositories.memories.updateMemoryStatus({
     id: memory.id,
+    reviewedAt: timestamp,
+    reviewedBy: caller.userId,
+    reviewNotes: parseOptionalReviewNotes(rawReviewNotes),
     status: nextStatus,
-    updatedAt: now().toISOString(),
+    updatedAt: timestamp,
   });
 
   if (!updatedMemory) {

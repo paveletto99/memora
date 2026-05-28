@@ -244,12 +244,18 @@ importers:
       '@cfworker/json-schema':
         specifier: 'catalog:'
         version: 4.1.1
+      '@memora/context':
+        specifier: workspace:*
+        version: link:../context
       '@memora/core':
         specifier: workspace:*
         version: link:../core
       '@memora/db':
         specifier: workspace:*
         version: link:../db
+      '@memora/retrieval':
+        specifier: workspace:*
+        version: link:../retrieval
       '@memora/schemas':
         specifier: workspace:*
         version: link:../schemas

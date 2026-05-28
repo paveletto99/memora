@@ -3,6 +3,7 @@ export * from "./const.js";
 export * from "./dedupe.js";
 export * from "./dense.js";
 export * from "./diagnostics.js";
+export * from "./embeddings.js";
 export * from "./evaluation.js";
 export * from "./fusion.js";
 export * from "./hydration.js";

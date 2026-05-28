@@ -12,9 +12,11 @@ import type {
 type AccumulatedFusionHit = {
   chunkId?: string;
   denseRank?: number;
+  denseScore?: number;
   firstSeen: number;
   id: string;
   lexicalRank?: number;
+  lexicalScore?: number;
   memoryId?: string;
   minRank: number;
   score: number;
@@ -81,8 +83,10 @@ export function weightedRRF(rankedLists: readonly RankedList[], k = DEFAULT_RRF_
 
       if (list.name === "lexical") {
         accumulated.lexicalRank ??= rank;
+        accumulated.lexicalScore ??= item.score;
       } else {
         accumulated.denseRank ??= rank;
+        accumulated.denseScore ??= item.score;
       }
 
       scores.set(item.id, accumulated);
@@ -91,11 +95,13 @@ export function weightedRRF(rankedLists: readonly RankedList[], k = DEFAULT_RRF_
 
   return [...scores.values()]
     .sort((left, right) => right.score - left.score || left.minRank - right.minRank || left.firstSeen - right.firstSeen)
-    .map(({ chunkId, denseRank, id, lexicalRank, memoryId, score }) => ({
+    .map(({ chunkId, denseRank, denseScore, id, lexicalRank, lexicalScore, memoryId, score }) => ({
       chunkId,
       denseRank,
+      denseScore,
       id,
       lexicalRank,
+      lexicalScore,
       memoryId,
       score,
     }));

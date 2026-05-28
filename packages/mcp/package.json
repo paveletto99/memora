@@ -29,7 +29,9 @@
   "dependencies": {
     "@cfworker/json-schema": "catalog:",
     "@memora/core": "workspace:*",
+    "@memora/context": "workspace:*",
     "@memora/db": "workspace:*",
+    "@memora/retrieval": "workspace:*",
     "@memora/schemas": "workspace:*",
     "@modelcontextprotocol/sdk": "catalog:",
     "@modelcontextprotocol/server": "catalog:",

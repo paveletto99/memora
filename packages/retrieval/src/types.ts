@@ -140,6 +140,7 @@ export type RankedItem = {
   chunkId?: string;
   id: string;
   memoryId?: string;
+  score?: number;
 };
 
 export type RankedListName = "lexical" | "dense";
@@ -247,8 +248,10 @@ export type DenseRetrieverOptions = {
 export type FusedSearchHit = {
   chunkId?: string;
   denseRank?: number;
+  denseScore?: number;
   id: string;
   lexicalRank?: number;
+  lexicalScore?: number;
   memoryId?: string;
   score: number;
 };
@@ -349,6 +352,7 @@ export type RetrievalContextBuilderInput = {
   conflicts: readonly MemoryConflict[];
   diagnostics: RetrievalDiagnostics;
   features: QueryFeatures;
+  includeDeprecated?: boolean;
   query: string;
   scope: RetrievalScope;
 };
@@ -358,6 +362,7 @@ export type RetrievalContextBuilder = (
 ) => RetrievalResult | Promise<RetrievalResult>;
 
 export type MemoryRetrievalServiceDependencies = {
+  candidateFilter?: RetrievalCandidateFilter;
   conflictDetector: MemoryConflictDetector;
   contextBuilder: RetrievalContextBuilder;
   deduper: MemoryDeduper;
@@ -368,6 +373,7 @@ export type MemoryRetrievalServiceDependencies = {
   queryAnalyzer: QueryAnalyzer;
   reranker: CandidateReranker;
   weightChooser: RetrievalWeightChooser;
+  traceRecorder?: RetrievalTraceRecorder;
 };
 
 export type MemoryRetrievalServiceOptions = {
@@ -412,6 +418,38 @@ export interface CandidateHydrator {
     input: readonly FusedSearchHit[],
     options?: { limit?: number },
   ): Promise<readonly HydratedRetrievalCandidate[]>;
+}
+
+export type RetrievalCandidateFilterInput = {
+  includeDeprecated?: boolean;
+  memoryTypes?: readonly MemoryType[];
+  query: string;
+  scope: RetrievalScope;
+  updatedAfter?: string;
+};
+
+export type RetrievalCandidateFilterResult = {
+  candidates: readonly HydratedRetrievalCandidate[];
+  omitted?: Partial<ContextPacket["omitted"]>;
+};
+
+export interface RetrievalCandidateFilter {
+  filterCandidates(
+    candidates: readonly HydratedRetrievalCandidate[],
+    input: RetrievalCandidateFilterInput,
+  ): Promise<RetrievalCandidateFilterResult> | RetrievalCandidateFilterResult;
+}
+
+export type RetrievalTraceRecorderInput = {
+  diagnostics: RetrievalDiagnostics;
+  features: QueryFeatures;
+  query: string;
+  result: RetrievalResult;
+  scope: RetrievalScope;
+};
+
+export interface RetrievalTraceRecorder {
+  recordRetrievalTrace(input: RetrievalTraceRecorderInput): Promise<void> | void;
 }
 
 export interface CandidateReranker {

@@ -1,4 +1,5 @@
 import type { ContextPacket, MemoryConflict, RetrievedMemory } from "@memora/core";
+import type { RetrievalContextBuilder, RetrievalContextBuilderInput } from "@memora/retrieval";
 import {
   deduplicateCandidates,
   filterCandidates,
@@ -133,6 +134,31 @@ export function buildContextPacket(input: ContextPacketInput, options?: ContextP
   return builder.build(input);
 }
 
+export function createRetrievalContextBuilder(options: ContextPackingOptions = {}): RetrievalContextBuilder {
+  return (input: RetrievalContextBuilderInput): ContextPacket => {
+    const { packet } = buildContextPacket(
+      {
+        candidates: [...input.candidates],
+        conflicts: [...input.conflicts],
+        query: input.query,
+        scope: {
+          projectIds: input.scope.projectIds,
+          teamId: input.scope.teamId,
+        },
+      },
+      {
+        ...options,
+        includeDeprecated: input.includeDeprecated ?? options.includeDeprecated,
+      },
+    );
+
+    return {
+      ...packet,
+      omitted: mergeOmittedCounts(input.diagnostics.omitted, packet.omitted),
+    };
+  };
+}
+
 /**
  * Create an empty ContextPacket for queries with no results.
  */
@@ -152,5 +178,17 @@ export function createEmptyContextPacket(
       duplicate: 0,
     },
     promptHints: [...DEFAULT_PROMPT_HINTS],
+  };
+}
+
+function mergeOmittedCounts(
+  retrievalOmitted: ContextPacket["omitted"],
+  contextOmitted: ContextPacket["omitted"],
+): ContextPacket["omitted"] {
+  return {
+    duplicate: retrievalOmitted.duplicate + contextOmitted.duplicate,
+    lowScore: retrievalOmitted.lowScore + contextOmitted.lowScore,
+    stale: retrievalOmitted.stale + contextOmitted.stale,
+    unauthorized: retrievalOmitted.unauthorized + contextOmitted.unauthorized,
   };
 }

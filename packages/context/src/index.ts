@@ -7,6 +7,7 @@ export {
   buildContextPacket,
   ContextPacketBuilder,
   createEmptyContextPacket,
+  createRetrievalContextBuilder,
 } from "./builder.js";
 
 export {
@@ -20,10 +21,10 @@ export {
 } from "./packing.js";
 
 export {
-  DEFAULT_MEMORY_TYPE_PRIORITY,
-  DEFAULT_PROMPT_HINTS,
   type ContextPacketInput,
   type ContextPacketResult,
   type ContextPackingOptions,
+  DEFAULT_MEMORY_TYPE_PRIORITY,
+  DEFAULT_PROMPT_HINTS,
   type PackingStats,
 } from "./types.js";

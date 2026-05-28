@@ -3,10 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createMemoryChunkRepository,
   createMemoryRepository,
+  createRetrievalTraceRepository,
   loadMigrations,
   type MemoryChunkRepository,
+  type MemoryChunkVectorRepository,
   type MemoryRepository,
   openSQLiteConnection,
+  type RetrievalTraceRepository,
   type SQLiteConnection,
 } from "../../db/dist/index.mjs";
 import { createMemoraMcpServices, MemoraMcpError } from "./server.js";
@@ -19,10 +22,16 @@ type TestHarness = {
   connection: SQLiteConnection;
   repositories: {
     memoryChunks: MemoryChunkRepository;
+    memoryChunkVectors?: MemoryChunkVectorRepository;
     memories: MemoryRepository;
+    retrievalTraces: RetrievalTraceRepository;
   };
   services: ReturnType<typeof createMemoraMcpServices>;
   traceLogger: ReturnType<typeof vi.fn>;
+};
+
+type CreateHarnessOptions = {
+  memoryChunkVectors?: MemoryChunkVectorRepository;
 };
 
 describe("createMemoraMcpServices", () => {
@@ -124,7 +133,7 @@ describe("createMemoraMcpServices", () => {
         },
       ]);
 
-      const packet = harness.services.retrieveMemory({
+      const packet = await harness.services.retrieveMemory({
         maxItems: 2,
         query: "MCP team memory",
         teamId: "team-1",
@@ -158,6 +167,107 @@ describe("createMemoraMcpServices", () => {
           userId: "agent-1",
         }),
       );
+      expect(harness.repositories.retrievalTraces.listRetrievalTraces({ teamId: "team-1" })).toEqual([
+        expect.objectContaining({
+          finalMemoryIds: ["memory-approved"],
+          lexicalResultIds: expect.arrayContaining([
+            "chunk-approved-0",
+            "chunk-approved-1",
+            "chunk-private-0",
+            "chunk-expired-0",
+          ]),
+          query: "MCP team memory",
+          teamId: "team-1",
+        }),
+      ]);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("uses dense vector results when a vector repository is configured", async () => {
+    const vectorSearch = vi.fn<MemoryChunkVectorRepository["searchMemoryChunksVector"]>(() => [
+      {
+        chunkId: "chunk-dense-0",
+        chunkIndex: 0,
+        chunkText: "Agents should retrieve approved memory before answering.",
+        createdAt: TIMESTAMP,
+        distance: 0.1,
+        embeddingDimension: 1536,
+        embeddingModel: "text-embedding-3-small",
+        id: "chunk-dense-0",
+        memoryId: "memory-dense",
+        memoryStatus: "approved",
+        memoryType: "procedure",
+        teamId: "team-1",
+        updatedAt: TIMESTAMP,
+        vectorCreatedAt: TIMESTAMP,
+      },
+    ]);
+    const memoryChunkVectors: MemoryChunkVectorRepository = {
+      deleteMemoryChunkVectorsByChunkIds() {},
+      searchMemoryChunksVector: vectorSearch,
+      upsertMemoryChunkVectors() {
+        return [];
+      },
+    };
+    const harness = await createHarness({ memoryChunkVectors });
+
+    try {
+      harness.repositories.memories.createMemory({
+        body: "Agents should retrieve approved memory before answering.",
+        confidence: "high",
+        createdAt: TIMESTAMP,
+        createdBy: "agent-1",
+        id: "memory-dense",
+        status: "approved",
+        summary: "Retrieve approved memory before answering.",
+        teamId: "team-1",
+        title: "Retrieve approved memory",
+        type: "procedure",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+      harness.repositories.memoryChunks.createMemoryChunks([
+        {
+          chunkIndex: 0,
+          chunkText: "Agents should retrieve approved memory before answering.",
+          createdAt: TIMESTAMP,
+          id: "chunk-dense-0",
+          memoryId: "memory-dense",
+          memoryStatus: "approved",
+          memoryType: "procedure",
+          teamId: "team-1",
+          updatedAt: TIMESTAMP,
+        },
+      ]);
+
+      const packet = await harness.services.retrieveMemory({
+        maxItems: 1,
+        query: "semantic retrieval guidance",
+        teamId: "team-1",
+      });
+
+      expect(vectorSearch).toHaveBeenCalledWith(
+        expect.any(Float32Array),
+        expect.objectContaining({ teamId: "team-1" }),
+      );
+      expect(packet.memories).toEqual([
+        expect.objectContaining({
+          chunkId: "chunk-dense-0",
+          memoryId: "memory-dense",
+          retrievalSignals: expect.objectContaining({
+            denseRank: 1,
+            denseScore: expect.closeTo(0.909091, 6),
+          }),
+        }),
+      ]);
+      expect(harness.repositories.retrievalTraces.listRetrievalTraces({ teamId: "team-1" })).toEqual([
+        expect.objectContaining({
+          denseResultIds: ["chunk-dense-0"],
+          finalMemoryIds: ["memory-dense"],
+        }),
+      ]);
     } finally {
       await harness.cleanup();
     }
@@ -395,7 +505,7 @@ describe("createMemoraMcpServices", () => {
   });
 });
 
-async function createHarness(): Promise<TestHarness> {
+async function createHarness(options: CreateHarnessOptions = {}): Promise<TestHarness> {
   const traceLogger = vi.fn();
   const connection = await openSQLiteConnection({ databasePath: ":memory:" });
   const migrations = await loadMigrations();
@@ -406,7 +516,9 @@ async function createHarness(): Promise<TestHarness> {
 
   const repositories = {
     memoryChunks: createMemoryChunkRepository(connection),
+    memoryChunkVectors: options.memoryChunkVectors,
     memories: createMemoryRepository(connection),
+    retrievalTraces: createRetrievalTraceRepository(connection),
   };
   const services = createMemoraMcpServices({
     getCaller: () => ({

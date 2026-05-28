@@ -15,6 +15,9 @@ type MemoryRow = {
   expires_at: string | null;
   id: string;
   project_id: string | null;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+  review_notes: string | null;
   source_artifact_id: string | null;
   source_span: string | null;
   status: PersistedMemory["status"];
@@ -37,6 +40,9 @@ const MEMORY_COLUMNS = `
   body,
   team_id,
   project_id,
+  reviewed_by,
+  reviewed_at,
+  review_notes,
   source_artifact_id,
   source_span,
   visibility,
@@ -91,7 +97,7 @@ export function createMemoryRepository(connection: SQLiteConnection): MemoryRepo
 
   const updateMemoryStatus = connection.prepare(`
     UPDATE memories
-    SET status = ?, updated_at = ?
+    SET status = ?, updated_at = ?, reviewed_by = ?, reviewed_at = ?, review_notes = ?
     WHERE id = ?
     RETURNING ${MEMORY_COLUMNS};
   `);
@@ -194,7 +200,26 @@ export function createMemoryRepository(connection: SQLiteConnection): MemoryRepo
       assertNonEmptyString(input.id, "id");
       assertNonEmptyString(input.updatedAt, "updatedAt");
 
-      const row = updateMemoryStatus.get<MemoryRow>(input.status, input.updatedAt, input.id);
+      if (input.reviewedBy) {
+        assertNonEmptyString(input.reviewedBy, "reviewedBy");
+      }
+
+      if (input.reviewedAt) {
+        assertNonEmptyString(input.reviewedAt, "reviewedAt");
+      }
+
+      if (input.reviewNotes) {
+        assertNonEmptyString(input.reviewNotes, "reviewNotes");
+      }
+
+      const row = updateMemoryStatus.get<MemoryRow>(
+        input.status,
+        input.updatedAt,
+        input.reviewedBy ?? null,
+        input.reviewedAt ?? null,
+        input.reviewNotes ?? null,
+        input.id,
+      );
 
       return row ? mapMemoryRow(row) : null;
     },
@@ -210,6 +235,9 @@ function mapMemoryRow(row: MemoryRow): PersistedMemory {
     expiresAt: row.expires_at ?? undefined,
     id: row.id,
     projectId: row.project_id ?? undefined,
+    reviewedAt: row.reviewed_at ?? undefined,
+    reviewedBy: row.reviewed_by ?? undefined,
+    reviewNotes: row.review_notes ?? undefined,
     sourceArtifactId: row.source_artifact_id ?? undefined,
     sourceSpan: row.source_span ?? undefined,
     status: row.status,

@@ -60,7 +60,9 @@ export async function hydrateCandidates(
       relevantExcerpt: chunk.chunkText,
       retrievalSignals: {
         denseRank: hit.denseRank,
+        denseScore: hit.denseScore,
         lexicalRank: hit.lexicalRank,
+        lexicalScore: hit.lexicalScore,
         rrfScore: hit.score,
       },
     });

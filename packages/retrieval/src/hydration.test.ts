@@ -14,8 +14,10 @@ describe("hydrateCandidates", () => {
         {
           chunkId: "chunk-a",
           denseRank: 2,
+          denseScore: 0.88,
           id: "chunk-a",
           lexicalRank: 1,
+          lexicalScore: -2.3,
           memoryId: "memory-a",
           score: 0.042,
         },
@@ -30,7 +32,9 @@ describe("hydrateCandidates", () => {
         relevantExcerpt: "Use MCP for agent memory retrieval.",
         retrievalSignals: {
           denseRank: 2,
+          denseScore: 0.88,
           lexicalRank: 1,
+          lexicalScore: -2.3,
           rrfScore: 0.042,
         },
       }),

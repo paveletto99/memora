@@ -1,19 +1,28 @@
 import { z } from "zod";
 
 import {
+  type MemoryArtifactSourceType,
   type MemoryConfidence,
   type MemoryStatus,
   type MemoryType,
   type MemoryVisibility,
+  memoryArtifactSourceTypeSchema,
   memoryStatusSchema,
   memoryTypeSchema,
   memoryVisibilitySchema,
   nonEmptyStringSchema,
 } from "../src/index.js";
 
-export type { MemoryConfidence, MemoryStatus, MemoryType, MemoryVisibility } from "../src/index.js";
+export type {
+  MemoryArtifactSourceType,
+  MemoryConfidence,
+  MemoryStatus,
+  MemoryType,
+  MemoryVisibility,
+} from "../src/index.js";
 
 export {
+  memoryArtifactSourceTypeSchema,
   memoryConfidenceSchema,
   memoryIdentifierSchema,
   memoryStatusSchema,
@@ -43,6 +52,26 @@ export const createMemoryCandidateInputSchema = z.object({
   visibility: memoryVisibilitySchema,
 });
 
+export const createMemoryArtifactInputSchema = z.object({
+  contentHash: nonEmptyStringSchema.optional(),
+  projectId: nonEmptyStringSchema.optional(),
+  rawTextPath: nonEmptyStringSchema,
+  sourceType: memoryArtifactSourceTypeSchema,
+  suggestedVisibility: memoryVisibilitySchema,
+  teamId: nonEmptyStringSchema,
+  title: nonEmptyStringSchema,
+});
+
+export const listMemoryArtifactsInputSchema = z.object({
+  createdAfter: nonEmptyStringSchema.optional(),
+  createdBy: nonEmptyStringSchema.optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+  projectId: nonEmptyStringSchema.optional(),
+  sourceType: memoryArtifactSourceTypeSchema.optional(),
+  suggestedVisibility: memoryVisibilitySchema.optional(),
+  teamId: nonEmptyStringSchema,
+});
+
 export type GraphqlCallerIdentity = {
   projectIds: readonly string[];
   teamId?: string;
@@ -57,6 +86,9 @@ export type GraphqlMemory = {
   expiresAt?: string;
   id: string;
   projectId?: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  reviewNotes?: string;
   sourceArtifactId?: string;
   sourceSpan?: string;
   status: MemoryStatus;
@@ -69,8 +101,24 @@ export type GraphqlMemory = {
   visibility: MemoryVisibility;
 };
 
+export type GraphqlMemoryArtifact = {
+  contentHash?: string;
+  createdAt: string;
+  createdBy: string;
+  id: string;
+  projectId?: string;
+  rawTextPath: string;
+  sourceType: MemoryArtifactSourceType;
+  suggestedVisibility: MemoryVisibility;
+  teamId: string;
+  title: string;
+  updatedAt: string;
+};
+
 export type SearchMemoriesInput = z.infer<typeof searchMemoriesInputSchema>;
 export type CreateMemoryCandidateInput = z.infer<typeof createMemoryCandidateInputSchema>;
+export type CreateMemoryArtifactInput = z.infer<typeof createMemoryArtifactInputSchema>;
+export type ListMemoryArtifactsInput = z.infer<typeof listMemoryArtifactsInputSchema>;
 
 export const memoraGraphqlTypeDefs = /* GraphQL */ `
 	enum MemoryType {
@@ -103,6 +151,27 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 		high
 	}
 
+	enum MemoryArtifactSourceType {
+		llm_thread
+		markdown
+		document
+		manual_note
+	}
+
+	type MemoryArtifact {
+		contentHash: String
+		createdAt: String!
+		createdBy: String!
+		id: ID!
+		projectId: ID
+		rawTextPath: String!
+		sourceType: MemoryArtifactSourceType!
+		suggestedVisibility: MemoryVisibility!
+		teamId: ID!
+		title: String!
+		updatedAt: String!
+	}
+
 	type Memory {
 		body: String!
 		confidence: MemoryConfidence
@@ -111,6 +180,9 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 		expiresAt: String
 		id: ID!
 		projectId: ID
+		reviewedAt: String
+		reviewedBy: ID
+		reviewNotes: String
 		sourceArtifactId: ID
 		sourceSpan: String
 		status: MemoryStatus!
@@ -145,15 +217,38 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 		visibility: MemoryVisibility!
 	}
 
+	input CreateMemoryArtifactInput {
+		contentHash: String
+		projectId: ID
+		rawTextPath: String!
+		sourceType: MemoryArtifactSourceType!
+		suggestedVisibility: MemoryVisibility!
+		teamId: ID!
+		title: String!
+	}
+
+	input ListMemoryArtifactsInput {
+		createdAfter: String
+		createdBy: ID
+		limit: Int
+		projectId: ID
+		sourceType: MemoryArtifactSourceType
+		suggestedVisibility: MemoryVisibility
+		teamId: ID!
+	}
+
 	type Query {
 		memory(id: ID!): Memory
+		memoryArtifact(id: ID!): MemoryArtifact
+		memoryArtifacts(input: ListMemoryArtifactsInput!): [MemoryArtifact!]!
 		searchMemories(input: SearchMemoriesInput!): [Memory!]!
 	}
 
 	type Mutation {
-		approveMemory(id: ID!): Memory!
+		approveMemory(id: ID!, reviewNotes: String): Memory!
+		createMemoryArtifact(input: CreateMemoryArtifactInput!): MemoryArtifact!
 		createMemoryCandidate(input: CreateMemoryCandidateInput!): Memory!
 		deprecateMemory(id: ID!): Memory!
-		rejectMemory(id: ID!): Memory!
+		rejectMemory(id: ID!, reviewNotes: String): Memory!
 	}
 `;

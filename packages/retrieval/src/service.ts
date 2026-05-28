@@ -2,11 +2,11 @@ import { DEFAULT_DENSE_LIMIT, DEFAULT_HYDRATION_LIMIT, DEFAULT_LEXICAL_LIMIT, DE
 import { createRetrievalDiagnostics } from "./diagnostics.js";
 import type {
   DenseSearchHit,
-  FusedSearchHit,
   LexicalSearchHit,
   MemoryRetrievalService,
   MemoryRetrievalServiceDependencies,
   MemoryRetrievalServiceOptions,
+  RankedItem,
   RankedList,
   RetrievalRequest,
   RetrievalResult,
@@ -53,7 +53,16 @@ export function createMemoryRetrievalService(
       const candidates = await dependencies.hydrator.hydrateCandidates(fusedResults, {
         limit: options.hydrationLimit ?? DEFAULT_HYDRATION_LIMIT,
       });
-      const reranked = await dependencies.reranker.rerank(input.query, candidates, features);
+      const filtered = dependencies.candidateFilter
+        ? await dependencies.candidateFilter.filterCandidates(candidates, {
+            includeDeprecated: input.freshness?.includeDeprecated,
+            memoryTypes: input.memoryTypes,
+            query: input.query,
+            scope,
+            updatedAfter: input.freshness?.updatedAfter,
+          })
+        : { candidates };
+      const reranked = await dependencies.reranker.rerank(input.query, filtered.candidates, features);
       const deduped = await dependencies.deduper.dedupeByMemory(reranked, {
         maxTotalChunks: input.maxItems,
       });
@@ -63,18 +72,30 @@ export function createMemoryRetrievalService(
         fusedResults,
         lexicalResults,
         omitted: {
-          duplicate: reranked.length - deduped.length,
+          ...filtered.omitted,
+          duplicate: (filtered.omitted?.duplicate ?? 0) + reranked.length - deduped.length,
         },
       });
 
-      return dependencies.contextBuilder({
+      const result = await dependencies.contextBuilder({
         candidates: deduped,
         conflicts,
         diagnostics,
         features,
+        includeDeprecated: input.freshness?.includeDeprecated,
         query: input.query,
         scope,
       });
+
+      await dependencies.traceRecorder?.recordRetrievalTrace({
+        diagnostics,
+        features,
+        query: input.query,
+        result,
+        scope,
+      });
+
+      return result;
     },
   };
 }
@@ -117,7 +138,7 @@ function createRankedLists(
   ];
 }
 
-function toRankedItem(result: LexicalSearchHit | DenseSearchHit): FusedSearchHit {
+function toRankedItem(result: LexicalSearchHit | DenseSearchHit): RankedItem {
   return {
     chunkId: result.chunkId,
     id: result.chunkId,

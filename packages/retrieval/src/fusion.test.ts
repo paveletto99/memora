@@ -9,16 +9,16 @@ describe("weightedRRF", () => {
       [
         {
           items: [
-            { chunkId: "chunk-a", id: "chunk-a", memoryId: "memory-a" },
-            { chunkId: "chunk-b", id: "chunk-b", memoryId: "memory-b" },
+            { chunkId: "chunk-a", id: "chunk-a", memoryId: "memory-a", score: -1.8 },
+            { chunkId: "chunk-b", id: "chunk-b", memoryId: "memory-b", score: -1.6 },
           ],
           name: "lexical",
           weight: 2,
         },
         {
           items: [
-            { chunkId: "chunk-b", id: "chunk-b", memoryId: "memory-b" },
-            { chunkId: "chunk-c", id: "chunk-c", memoryId: "memory-c" },
+            { chunkId: "chunk-b", id: "chunk-b", memoryId: "memory-b", score: 0.92 },
+            { chunkId: "chunk-c", id: "chunk-c", memoryId: "memory-c", score: 0.83 },
           ],
           name: "dense",
           weight: 1,
@@ -31,8 +31,10 @@ describe("weightedRRF", () => {
     expect(fused[0]).toMatchObject({
       chunkId: "chunk-b",
       denseRank: 1,
+      denseScore: 0.92,
       id: "chunk-b",
       lexicalRank: 2,
+      lexicalScore: -1.6,
       memoryId: "memory-b",
     });
     expect(fused[0]?.score).toBeCloseTo(2 / 12 + 1 / 11, 8);
@@ -55,16 +57,20 @@ describe("weightedRRF", () => {
       {
         chunkId: undefined,
         denseRank: undefined,
+        denseScore: undefined,
         id: "chunk-a",
         lexicalRank: 1,
+        lexicalScore: undefined,
         memoryId: undefined,
         score: 1 / 11,
       },
       {
         chunkId: undefined,
         denseRank: undefined,
+        denseScore: undefined,
         id: "chunk-b",
         lexicalRank: 3,
+        lexicalScore: undefined,
         memoryId: undefined,
         score: 1 / 13,
       },
@@ -89,8 +95,10 @@ describe("weightedRRF", () => {
       {
         chunkId: undefined,
         denseRank: 1,
+        denseScore: undefined,
         id: "chunk-a",
         lexicalRank: undefined,
+        lexicalScore: undefined,
         memoryId: undefined,
         score: 1 / 11,
       },

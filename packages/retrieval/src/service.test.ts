@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { createMemoryRetrievalService } from "./service.js";
 import type {
-    ContextPacket,
-    HydratedRetrievalCandidate,
-    Memory,
-    MemoryRetrievalServiceDependencies,
-    RankedList,
-    RetrievalContextBuilderInput,
+  ContextPacket,
+  HydratedRetrievalCandidate,
+  Memory,
+  MemoryRetrievalServiceDependencies,
+  RankedList,
+  RetrievalContextBuilderInput,
 } from "./types.js";
 
 const BASE_TIMESTAMP = "2026-05-20T09:00:00.000Z";
@@ -16,6 +16,7 @@ describe("createMemoryRetrievalService", () => {
   it("orchestrates hybrid retrieval through context building", async () => {
     const contextBuilderInputs: RetrievalContextBuilderInput[] = [];
     let fusedRankedLists: readonly RankedList[] = [];
+    const traceRecords: Array<{ diagnostics: { fusedResultIds: string[]; lexicalResultIds: string[] } }> = [];
 
     const candidate = createCandidate("chunk-a", "memory-a", 0.04);
     const dependencies: MemoryRetrievalServiceDependencies = {
@@ -110,6 +111,11 @@ describe("createMemoryRetrievalService", () => {
           return { dense: 1, lexical: 2 };
         },
       },
+      traceRecorder: {
+        recordRetrievalTrace(input) {
+          traceRecords.push(input);
+        },
+      },
     };
 
     const service = createMemoryRetrievalService(dependencies, { denseLimit: 11, hydrationLimit: 5, lexicalLimit: 10 });
@@ -128,6 +134,11 @@ describe("createMemoryRetrievalService", () => {
       { items: [{ chunkId: "chunk-b", id: "chunk-b", memoryId: "memory-b", score: 0.9 }], name: "dense", weight: 1 },
     ]);
     expect(contextBuilderInputs[0]?.candidates.map((inputCandidate) => inputCandidate.chunkId)).toEqual(["chunk-a"]);
+    expect(contextBuilderInputs[0]?.includeDeprecated).toBe(true);
+    expect(traceRecords[0]?.diagnostics).toMatchObject({
+      fusedResultIds: ["chunk-a"],
+      lexicalResultIds: ["chunk-a"],
+    });
     expect(result).toEqual(
       expect.objectContaining({
         conflicts: [expect.objectContaining({ id: "conflict-1" })],

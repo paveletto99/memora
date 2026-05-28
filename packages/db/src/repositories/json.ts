@@ -1,0 +1,54 @@
+export function parseJsonArray(value: string | null, fieldName: string): string[] {
+  if (!value) {
+    return [];
+  }
+
+  const parsed = JSON.parse(value) as unknown;
+  if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== "string")) {
+    throw new Error(`${fieldName} must be a JSON array of strings.`);
+  }
+
+  return parsed;
+}
+
+export function parseJsonRecord(value: string | null, fieldName: string): Record<string, unknown> | undefined {
+  if (!value) {
+    return undefined;
+  }
+
+  const parsed = JSON.parse(value) as unknown;
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`${fieldName} must be a JSON object.`);
+  }
+
+  return parsed as Record<string, unknown>;
+}
+
+export function stringifyJsonArray(values: readonly string[], fieldName: string): string {
+  values.forEach((value) => {
+    assertNonEmptyString(value, fieldName);
+  });
+  return JSON.stringify([...values]);
+}
+
+export function stringifyJsonRecord(value: Record<string, unknown> | undefined): string | null {
+  return value ? JSON.stringify(value) : null;
+}
+
+export function assertNonEmptyString(value: string, fieldName: string): void {
+  if (value.trim().length === 0) {
+    throw new Error(`${fieldName} must be a non-empty string.`);
+  }
+}
+
+export function normalizeLimit(limit: number | undefined, fallback: number): number {
+  if (limit === undefined) {
+    return fallback;
+  }
+
+  if (!Number.isInteger(limit) || limit <= 0) {
+    throw new Error("limit must be a positive integer.");
+  }
+
+  return limit;
+}
