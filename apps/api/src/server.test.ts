@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   applyMigrations,
+  createJobRunRepository,
   createMemoryArtifactRepository,
   createMemoryRepository,
+  type JobRunRepository,
   type MemoryArtifactRepository,
   type MemoryRepository,
   openSQLiteConnection,
@@ -24,6 +26,7 @@ const TIMESTAMP = "2026-05-20T09:00:00.000Z";
 type TestHarness = {
   cleanup(): Promise<void>;
   repositories: {
+    jobRuns: JobRunRepository;
     memoryArtifacts: MemoryArtifactRepository;
     memories: MemoryRepository;
   };
@@ -457,6 +460,320 @@ describe("createMemoraGraphqlServer", () => {
     }
   });
 
+  it("enqueues, reads, and lists artifact extraction jobs", async () => {
+    const harness = await createHarness();
+
+    try {
+      const artifact = harness.repositories.memoryArtifacts.createMemoryArtifact({
+        createdAt: TIMESTAMP,
+        createdBy: CALLER.userId,
+        id: "artifact-extract-1",
+        projectId: "project-1",
+        rawTextPath: "artifacts/team-1/project-1/extract.md",
+        sourceType: "llm_thread",
+        suggestedVisibility: "team",
+        teamId: "team-1",
+        title: "Extraction source",
+        updatedAt: TIMESTAMP,
+      });
+
+      const createResult = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          mutation EnqueueExtraction($input: EnqueueMemoryCandidateExtractionJobInput!) {
+            enqueueMemoryCandidateExtractionJob(input: $input) {
+              id
+              type
+              status
+              sourceArtifactId
+              teamId
+              projectId
+              createdBy
+              queuedAt
+              attempts
+              maxAttempts
+            }
+          }
+        `,
+        variables: {
+          input: {
+            maxAttempts: 5,
+            sourceArtifactId: artifact.id,
+            teamId: "team-1",
+          },
+        },
+      });
+
+      expect(createResult.errors).toBeUndefined();
+
+      const createdJob = (
+        createResult.data as {
+          enqueueMemoryCandidateExtractionJob: {
+            id: string;
+          };
+        }
+      ).enqueueMemoryCandidateExtractionJob;
+
+      expect(createResult.data).toMatchObject({
+        enqueueMemoryCandidateExtractionJob: {
+          attempts: 0,
+          createdBy: CALLER.userId,
+          maxAttempts: 5,
+          projectId: "project-1",
+          queuedAt: NOW,
+          sourceArtifactId: artifact.id,
+          status: "queued",
+          teamId: "team-1",
+          type: "memory_candidate_extraction",
+        },
+      });
+
+      const duplicateResult = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          mutation EnqueueExtraction($input: EnqueueMemoryCandidateExtractionJobInput!) {
+            enqueueMemoryCandidateExtractionJob(input: $input) {
+              id
+            }
+          }
+        `,
+        variables: {
+          input: {
+            sourceArtifactId: artifact.id,
+            teamId: "team-1",
+          },
+        },
+      });
+
+      expect(duplicateResult.errors).toBeUndefined();
+      expect(duplicateResult.data).toEqual({
+        enqueueMemoryCandidateExtractionJob: {
+          id: createdJob.id,
+        },
+      });
+
+      const detailResult = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          query JobRun($id: ID!) {
+            jobRun(id: $id) {
+              id
+              type
+              status
+            }
+          }
+        `,
+        variables: {
+          id: createdJob.id,
+        },
+      });
+
+      const listResult = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          query JobRuns($input: ListJobRunsInput!) {
+            jobRuns(input: $input) {
+              id
+              type
+            }
+          }
+        `,
+        variables: {
+          input: {
+            teamId: "team-1",
+            type: "memory_candidate_extraction",
+          },
+        },
+      });
+
+      expect(detailResult.errors).toBeUndefined();
+      expect(detailResult.data).toEqual({
+        jobRun: {
+          id: createdJob.id,
+          status: "queued",
+          type: "memory_candidate_extraction",
+        },
+      });
+      expect(listResult.errors).toBeUndefined();
+      expect(listResult.data).toEqual({
+        jobRuns: [
+          {
+            id: createdJob.id,
+            type: "memory_candidate_extraction",
+          },
+        ],
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("does not enqueue extraction jobs for inaccessible private artifacts", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.memoryArtifacts.createMemoryArtifact({
+        createdAt: TIMESTAMP,
+        createdBy: "another-user",
+        id: "artifact-private-extraction",
+        projectId: "project-1",
+        rawTextPath: "artifacts/team-1/project-1/private-extraction.md",
+        sourceType: "manual_note",
+        suggestedVisibility: "private",
+        teamId: "team-1",
+        title: "Private extraction source",
+        updatedAt: TIMESTAMP,
+      });
+
+      const result = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          mutation EnqueueExtraction($input: EnqueueMemoryCandidateExtractionJobInput!) {
+            enqueueMemoryCandidateExtractionJob(input: $input) {
+              id
+            }
+          }
+        `,
+        variables: {
+          input: {
+            sourceArtifactId: "artifact-private-extraction",
+            teamId: "team-1",
+          },
+        },
+      });
+
+      expect(result.errors?.[0]?.extensions?.code).toBe("UnauthorizedError");
+      expect(harness.repositories.jobRuns.listJobRuns({ teamId: "team-1" })).toEqual([]);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("enqueues approved memory indexing jobs in worker execution order", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.memories.createMemory({
+        body: "Approved memory should be chunked and vector indexed by background workers.",
+        createdAt: TIMESTAMP,
+        createdBy: CALLER.userId,
+        id: "memory-approved-indexing",
+        projectId: "project-1",
+        status: "approved",
+        summary: "Approved indexing source.",
+        teamId: "team-1",
+        title: "Approved indexing memory",
+        type: "procedure",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+
+      const result = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          mutation EnqueueIndexing($input: EnqueueMemoryIndexingJobsInput!) {
+            enqueueMemoryIndexingJobs(input: $input) {
+              id
+              type
+              status
+              memoryId
+              teamId
+              projectId
+              createdBy
+              queuedAt
+            }
+          }
+        `,
+        variables: {
+          input: {
+            memoryId: "memory-approved-indexing",
+            teamId: "team-1",
+          },
+        },
+      });
+
+      expect(result.errors).toBeUndefined();
+
+      const jobs = (
+        result.data as {
+          enqueueMemoryIndexingJobs: Array<{ id: string; type: string }>;
+        }
+      ).enqueueMemoryIndexingJobs;
+
+      expect(result.data).toMatchObject({
+        enqueueMemoryIndexingJobs: [
+          {
+            createdBy: CALLER.userId,
+            memoryId: "memory-approved-indexing",
+            projectId: "project-1",
+            queuedAt: NOW,
+            status: "queued",
+            teamId: "team-1",
+            type: "memory_chunking",
+          },
+          {
+            createdBy: CALLER.userId,
+            memoryId: "memory-approved-indexing",
+            projectId: "project-1",
+            queuedAt: NOW,
+            status: "queued",
+            teamId: "team-1",
+            type: "vector_indexing",
+          },
+        ],
+      });
+
+      const vectorJob = harness.repositories.jobRuns.getJobRunById(jobs[1].id);
+      expect(vectorJob?.metadata).toEqual({
+        dependsOnJobId: jobs[0].id,
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("rejects indexing job enqueue requests for draft memory", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.memories.createMemoryCandidate({
+        body: "Draft memory should not be indexed.",
+        createdAt: TIMESTAMP,
+        createdBy: CALLER.userId,
+        id: "memory-draft-indexing",
+        projectId: "project-1",
+        summary: "Draft indexing source.",
+        teamId: "team-1",
+        title: "Draft indexing memory",
+        type: "open_question",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+
+      const result = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          mutation EnqueueIndexing($input: EnqueueMemoryIndexingJobsInput!) {
+            enqueueMemoryIndexingJobs(input: $input) {
+              id
+            }
+          }
+        `,
+        variables: {
+          input: {
+            memoryId: "memory-draft-indexing",
+            teamId: "team-1",
+          },
+        },
+      });
+
+      expect(result.errors?.[0]?.extensions?.code).toBe("ConflictError");
+      expect(harness.repositories.jobRuns.listJobRuns({ teamId: "team-1" })).toEqual([]);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
   it("creates and approves a memory candidate", async () => {
     const harness = await createHarness();
 
@@ -631,12 +948,14 @@ async function createHarness(options: CreateHarnessOptions = {}): Promise<TestHa
     databasePath,
   });
   const repositories = {
+    jobRuns: createJobRunRepository(connection),
     memoryArtifacts: createMemoryArtifactRepository(connection),
     memories: createMemoryRepository(connection),
   };
   const server = await createMemoraGraphqlServer({
     now: () => new Date(NOW),
     repositories: {
+      jobRuns: repositories.jobRuns,
       memoryArtifacts: repositories.memoryArtifacts,
       memories: repositories.memories,
     },
@@ -650,6 +969,7 @@ async function createHarness(options: CreateHarnessOptions = {}): Promise<TestHa
       await rm(tempDirectory, { force: true, recursive: true });
     },
     repositories: {
+      jobRuns: repositories.jobRuns,
       memoryArtifacts: repositories.memoryArtifacts,
       memories: repositories.memories,
     },

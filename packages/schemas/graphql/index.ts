@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 import {
+  type JobRunStatus,
+  type JobRunType,
+  jobRunStatusSchema,
+  jobRunTypeSchema,
   type MemoryArtifactSourceType,
   type MemoryConfidence,
   type MemoryStatus,
@@ -22,6 +26,8 @@ export type {
 } from "../src/index.js";
 
 export {
+  jobRunStatusSchema,
+  jobRunTypeSchema,
   memoryArtifactSourceTypeSchema,
   memoryConfidenceSchema,
   memoryIdentifierSchema,
@@ -72,6 +78,29 @@ export const listMemoryArtifactsInputSchema = z.object({
   teamId: nonEmptyStringSchema,
 });
 
+export const listJobRunsInputSchema = z.object({
+  limit: z.number().int().min(1).max(100).optional(),
+  memoryId: nonEmptyStringSchema.optional(),
+  projectId: nonEmptyStringSchema.optional(),
+  sourceArtifactId: nonEmptyStringSchema.optional(),
+  status: jobRunStatusSchema.optional(),
+  teamId: nonEmptyStringSchema,
+  type: jobRunTypeSchema.optional(),
+});
+
+export const enqueueMemoryCandidateExtractionJobInputSchema = z.object({
+  maxAttempts: z.number().int().min(1).max(10).optional(),
+  sourceArtifactId: nonEmptyStringSchema,
+  teamId: nonEmptyStringSchema,
+});
+
+export const enqueueMemoryIndexingJobsInputSchema = z.object({
+  includeVectorIndexing: z.boolean().optional(),
+  maxAttempts: z.number().int().min(1).max(10).optional(),
+  memoryId: nonEmptyStringSchema,
+  teamId: nonEmptyStringSchema,
+});
+
 export type GraphqlCallerIdentity = {
   projectIds: readonly string[];
   teamId?: string;
@@ -115,10 +144,31 @@ export type GraphqlMemoryArtifact = {
   updatedAt: string;
 };
 
+export type GraphqlJobRun = {
+  attempts: number;
+  createdBy?: string;
+  errorMessage?: string;
+  finishedAt?: string;
+  id: string;
+  maxAttempts: number;
+  memoryId?: string;
+  projectId?: string;
+  queuedAt: string;
+  skillId?: string;
+  sourceArtifactId?: string;
+  startedAt?: string;
+  status: JobRunStatus;
+  teamId: string;
+  type: JobRunType;
+};
+
 export type SearchMemoriesInput = z.infer<typeof searchMemoriesInputSchema>;
 export type CreateMemoryCandidateInput = z.infer<typeof createMemoryCandidateInputSchema>;
 export type CreateMemoryArtifactInput = z.infer<typeof createMemoryArtifactInputSchema>;
 export type ListMemoryArtifactsInput = z.infer<typeof listMemoryArtifactsInputSchema>;
+export type ListJobRunsInput = z.infer<typeof listJobRunsInputSchema>;
+export type EnqueueMemoryCandidateExtractionJobInput = z.infer<typeof enqueueMemoryCandidateExtractionJobInputSchema>;
+export type EnqueueMemoryIndexingJobsInput = z.infer<typeof enqueueMemoryIndexingJobsInputSchema>;
 
 export const memoraGraphqlTypeDefs = /* GraphQL */ `
 	enum MemoryType {
@@ -158,6 +208,26 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 		manual_note
 	}
 
+	enum JobRunType {
+		artifact_ingestion
+		memory_candidate_extraction
+		memory_chunking
+		embedding_generation
+		lexical_indexing
+		vector_indexing
+		conflict_detection
+		retrieval_evaluation
+		skill_candidate_generation
+	}
+
+	enum JobRunStatus {
+		queued
+		running
+		succeeded
+		failed
+		canceled
+	}
+
 	type MemoryArtifact {
 		contentHash: String
 		createdAt: String!
@@ -193,6 +263,24 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 		type: MemoryType!
 		updatedAt: String!
 		visibility: MemoryVisibility!
+	}
+
+	type JobRun {
+		attempts: Int!
+		createdBy: ID
+		errorMessage: String
+		finishedAt: String
+		id: ID!
+		maxAttempts: Int!
+		memoryId: ID
+		projectId: ID
+		queuedAt: String!
+		skillId: ID
+		sourceArtifactId: ID
+		startedAt: String
+		status: JobRunStatus!
+		teamId: ID!
+		type: JobRunType!
 	}
 
 	input SearchMemoriesInput {
@@ -237,7 +325,32 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 		teamId: ID!
 	}
 
+	input ListJobRunsInput {
+		limit: Int
+		memoryId: ID
+		projectId: ID
+		sourceArtifactId: ID
+		status: JobRunStatus
+		teamId: ID!
+		type: JobRunType
+	}
+
+	input EnqueueMemoryCandidateExtractionJobInput {
+		maxAttempts: Int
+		sourceArtifactId: ID!
+		teamId: ID!
+	}
+
+	input EnqueueMemoryIndexingJobsInput {
+		includeVectorIndexing: Boolean
+		maxAttempts: Int
+		memoryId: ID!
+		teamId: ID!
+	}
+
 	type Query {
+		jobRun(id: ID!): JobRun
+		jobRuns(input: ListJobRunsInput!): [JobRun!]!
 		memory(id: ID!): Memory
 		memoryArtifact(id: ID!): MemoryArtifact
 		memoryArtifacts(input: ListMemoryArtifactsInput!): [MemoryArtifact!]!
@@ -249,6 +362,8 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 		createMemoryArtifact(input: CreateMemoryArtifactInput!): MemoryArtifact!
 		createMemoryCandidate(input: CreateMemoryCandidateInput!): Memory!
 		deprecateMemory(id: ID!): Memory!
+		enqueueMemoryCandidateExtractionJob(input: EnqueueMemoryCandidateExtractionJobInput!): JobRun!
+		enqueueMemoryIndexingJobs(input: EnqueueMemoryIndexingJobsInput!): [JobRun!]!
 		rejectMemory(id: ID!, reviewNotes: String): Memory!
 	}
 `;

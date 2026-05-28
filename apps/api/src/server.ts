@@ -1,11 +1,16 @@
 import { createServer, type Server as HttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { getLogger, initializeLogger } from "@memora/core/logger";
 import {
+  createJobRunRepository,
   createMemoryArtifactRepository,
   createMemoryRepository,
+  type JobRunRepository,
+  type JobRunStatus,
+  type JobRunType,
   type MemoryArtifactRepository,
   type MemoryRepository,
   openSQLiteConnection,
+  type PersistedJobRun,
   type PersistedMemory,
   type PersistedMemoryArtifact,
   type SQLiteConnection,
@@ -14,9 +19,13 @@ import type { MemorySearchService, SearchMemoriesRequest, SearchMemoryResult } f
 import {
   createMemoryArtifactInputSchema,
   createMemoryCandidateInputSchema,
+  enqueueMemoryCandidateExtractionJobInputSchema,
+  enqueueMemoryIndexingJobsInputSchema,
   type GraphqlCallerIdentity,
+  type GraphqlJobRun,
   type GraphqlMemory,
   type GraphqlMemoryArtifact,
+  listJobRunsInputSchema,
   listMemoryArtifactsInputSchema,
   memoraGraphqlTypeDefs,
   memoryIdentifierSchema,
@@ -25,9 +34,11 @@ import {
 import { buildSchema, type ExecutionResult, GraphQLError, type GraphQLSchema, graphql } from "graphql";
 
 const DEFAULT_LIST_LIMIT = 50;
+const DEFAULT_JOB_MAX_ATTEMPTS = 3;
 const GRAPHQL_PATH = "/graphql";
 const HEALTH_PATH = "/health";
 const SEARCH_SCAN_LIMIT = 500;
+const ACTIVE_JOB_STATUSES: readonly JobRunStatus[] = ["queued", "running"];
 const SENSITIVE_CONTENT_PATTERNS = [
   /api[_ -]?key/i,
   /secret/i,
@@ -49,6 +60,7 @@ const logger = getLogger(["api", "http"]);
 const memoraGraphqlSchema = buildSchema(memoraGraphqlTypeDefs);
 
 type ApiRepositories = {
+  jobRuns: JobRunRepository;
   memoryArtifacts: MemoryArtifactRepository;
   memories: MemoryRepository;
 };
@@ -85,6 +97,29 @@ type ParsedListMemoryArtifactsInput = {
   projectId?: string;
   sourceType?: GraphqlMemoryArtifact["sourceType"];
   suggestedVisibility?: GraphqlMemoryArtifact["suggestedVisibility"];
+  teamId: string;
+};
+
+type ParsedListJobRunsInput = {
+  limit?: number;
+  memoryId?: string;
+  projectId?: string;
+  sourceArtifactId?: string;
+  status?: GraphqlJobRun["status"];
+  teamId: string;
+  type?: GraphqlJobRun["type"];
+};
+
+type ParsedEnqueueMemoryCandidateExtractionJobInput = {
+  maxAttempts?: number;
+  sourceArtifactId: string;
+  teamId: string;
+};
+
+type ParsedEnqueueMemoryIndexingJobsInput = {
+  includeVectorIndexing?: boolean;
+  maxAttempts?: number;
+  memoryId: string;
   teamId: string;
 };
 
@@ -231,6 +266,121 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
 
     deprecateMemory(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlMemory {
       return transitionMemoryStatus(dependencies.repositories, now, caller, rawId, "approved", "deprecated");
+    },
+
+    enqueueMemoryCandidateExtractionJob(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlJobRun {
+      const input = parseWithSchema<ParsedEnqueueMemoryCandidateExtractionJobInput>(
+        enqueueMemoryCandidateExtractionJobInputSchema,
+        rawInput,
+      );
+
+      assertTeamAccess(input.teamId, caller);
+
+      const artifact = requireAccessibleMemoryArtifact(
+        dependencies.repositories,
+        input.sourceArtifactId,
+        caller,
+        "enqueue extraction for",
+      );
+
+      if (artifact.teamId !== input.teamId) {
+        throw new MemoraGraphqlServiceError(
+          "UnauthorizedError",
+          `Memory artifact ${artifact.id} does not belong to team ${input.teamId}.`,
+        );
+      }
+
+      return createOrReuseActiveJobRun(dependencies.repositories.jobRuns, now, {
+        createdBy: caller.userId,
+        maxAttempts: input.maxAttempts,
+        projectId: artifact.projectId,
+        sourceArtifactId: artifact.id,
+        teamId: artifact.teamId,
+        type: "memory_candidate_extraction",
+      });
+    },
+
+    enqueueMemoryIndexingJobs(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlJobRun[] {
+      const input = parseWithSchema<ParsedEnqueueMemoryIndexingJobsInput>(
+        enqueueMemoryIndexingJobsInputSchema,
+        rawInput,
+      );
+
+      assertTeamAccess(input.teamId, caller);
+
+      const memory = requireAccessibleMemory(dependencies.repositories, input.memoryId, caller, "enqueue indexing for");
+
+      if (memory.teamId !== input.teamId) {
+        throw new MemoraGraphqlServiceError(
+          "UnauthorizedError",
+          `Memory ${memory.id} does not belong to team ${input.teamId}.`,
+        );
+      }
+
+      if (memory.status !== "approved") {
+        throw new MemoraGraphqlServiceError(
+          "ConflictError",
+          `Memory ${memory.id} must be approved before indexing jobs can be queued.`,
+        );
+      }
+
+      const chunkingJob = createOrReuseActiveJobRun(dependencies.repositories.jobRuns, now, {
+        createdBy: caller.userId,
+        maxAttempts: input.maxAttempts,
+        memoryId: memory.id,
+        projectId: memory.projectId,
+        teamId: memory.teamId,
+        type: "memory_chunking",
+      });
+
+      if (input.includeVectorIndexing === false) {
+        return [chunkingJob];
+      }
+
+      const vectorIndexingJob = createOrReuseActiveJobRun(dependencies.repositories.jobRuns, now, {
+        createdBy: caller.userId,
+        maxAttempts: input.maxAttempts,
+        memoryId: memory.id,
+        metadata: {
+          dependsOnJobId: chunkingJob.id,
+        },
+        projectId: memory.projectId,
+        teamId: memory.teamId,
+        type: "vector_indexing",
+      });
+
+      return [chunkingJob, vectorIndexingJob];
+    },
+
+    jobRun(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlJobRun | null {
+      const id = parseWithSchema<string>(memoryIdentifierSchema, rawId);
+      const job = dependencies.repositories.jobRuns.getJobRunById(id);
+
+      if (!job) {
+        return null;
+      }
+
+      return canAccessJobRun(job, dependencies.repositories, caller) ? job : null;
+    },
+
+    jobRuns(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlJobRun[] {
+      const input = parseWithSchema<ParsedListJobRunsInput>(listJobRunsInputSchema, rawInput);
+      const requestedLimit = input.limit ?? DEFAULT_LIST_LIMIT;
+
+      assertTeamAccess(input.teamId, caller);
+      assertProjectAccess(input.projectId, caller);
+
+      return dependencies.repositories.jobRuns
+        .listJobRuns({
+          limit: requestedLimit,
+          memoryId: input.memoryId,
+          projectId: input.projectId,
+          sourceArtifactId: input.sourceArtifactId,
+          status: input.status,
+          teamId: input.teamId,
+          type: input.type,
+        })
+        .filter((job) => canAccessJobRun(job, dependencies.repositories, caller));
     },
 
     memory(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlMemory | null {
@@ -474,6 +624,28 @@ function canAccessMemory(memory: PersistedMemory, caller: GraphqlCallerIdentity)
   return true;
 }
 
+function canAccessJobRun(job: PersistedJobRun, repositories: ApiRepositories, caller: GraphqlCallerIdentity): boolean {
+  if (!caller.teamId || caller.teamId !== job.teamId) {
+    return false;
+  }
+
+  if (job.projectId && caller.projectIds.length > 0 && !caller.projectIds.includes(job.projectId)) {
+    return false;
+  }
+
+  if (job.sourceArtifactId) {
+    const artifact = repositories.memoryArtifacts.getMemoryArtifactById(job.sourceArtifactId);
+    return artifact ? canAccessMemoryArtifact(artifact, caller) : job.createdBy === caller.userId;
+  }
+
+  if (job.memoryId) {
+    const memory = repositories.memories.getMemoryById(job.memoryId);
+    return memory ? canAccessMemory(memory, caller) : job.createdBy === caller.userId;
+  }
+
+  return job.createdBy === caller.userId;
+}
+
 function closeHttpServer(server: HttpServer): Promise<void> {
   if (!server.listening) {
     return Promise.resolve();
@@ -523,6 +695,14 @@ function createRootValue(services: MemoraGraphqlServices): Record<string, unknow
       executeResolver(() => services.createMemoryCandidate(input, getCallerFromContext(context))),
     deprecateMemory: ({ id }: { id: string }, context: unknown) =>
       executeResolver(() => services.deprecateMemory(id, getCallerFromContext(context))),
+    enqueueMemoryCandidateExtractionJob: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
+      executeResolver(() => services.enqueueMemoryCandidateExtractionJob(input, getCallerFromContext(context))),
+    enqueueMemoryIndexingJobs: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
+      executeResolver(() => services.enqueueMemoryIndexingJobs(input, getCallerFromContext(context))),
+    jobRun: ({ id }: { id: string }, context: unknown) =>
+      executeResolver(() => services.jobRun(id, getCallerFromContext(context))),
+    jobRuns: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
+      executeResolver(() => services.jobRuns(input, getCallerFromContext(context))),
     memory: ({ id }: { id: string }, context: unknown) =>
       executeResolver(() => services.memory(id, getCallerFromContext(context))),
     memoryArtifact: ({ id }: { id: string }, context: unknown) =>
@@ -836,6 +1016,82 @@ function readRequestBody(request: IncomingMessage): Promise<string> {
   });
 }
 
+function createOrReuseActiveJobRun(
+  repository: JobRunRepository,
+  now: () => Date,
+  input: {
+    createdBy: string;
+    maxAttempts?: number;
+    memoryId?: string;
+    metadata?: Record<string, unknown>;
+    projectId?: string;
+    sourceArtifactId?: string;
+    teamId: string;
+    type: JobRunType;
+  },
+): PersistedJobRun {
+  const existingJob = findActiveJobRun(repository, input);
+  if (existingJob) {
+    return existingJob;
+  }
+
+  const jobRun: Parameters<JobRunRepository["createJobRun"]>[0] = {
+    attempts: 0,
+    createdBy: input.createdBy,
+    id: crypto.randomUUID(),
+    maxAttempts: input.maxAttempts ?? DEFAULT_JOB_MAX_ATTEMPTS,
+    queuedAt: now().toISOString(),
+    status: "queued",
+    teamId: input.teamId,
+    type: input.type,
+  };
+
+  if (input.memoryId) {
+    jobRun.memoryId = input.memoryId;
+  }
+
+  if (input.metadata) {
+    jobRun.metadata = input.metadata;
+  }
+
+  if (input.projectId) {
+    jobRun.projectId = input.projectId;
+  }
+
+  if (input.sourceArtifactId) {
+    jobRun.sourceArtifactId = input.sourceArtifactId;
+  }
+
+  return repository.createJobRun(jobRun);
+}
+
+function findActiveJobRun(
+  repository: JobRunRepository,
+  input: {
+    memoryId?: string;
+    sourceArtifactId?: string;
+    teamId: string;
+    type: JobRunType;
+  },
+): PersistedJobRun | undefined {
+  for (const status of ACTIVE_JOB_STATUSES) {
+    const [job] = repository.listJobRuns({
+      limit: 1,
+      memoryId: input.memoryId,
+      sourceArtifactId: input.sourceArtifactId,
+      status,
+      teamId: input.teamId,
+      type: input.type,
+    });
+
+    if (job) {
+      return job;
+    }
+  }
+
+  return undefined;
+}
+
 async function resolveRepositories(options: CreateMemoraGraphqlServerOptions): Promise<{
   connection?: SQLiteConnection;
   ownsConnection: boolean;
@@ -858,6 +1114,7 @@ async function resolveRepositories(options: CreateMemoraGraphqlServerOptions): P
       connection,
       ownsConnection: true,
       repositories: {
+        jobRuns: createJobRunRepository(connection),
         memories: createMemoryRepository(connection),
         memoryArtifacts: createMemoryArtifactRepository(connection),
       },
@@ -920,10 +1177,11 @@ function transitionMemoryStatus(
   return updatedMemory;
 }
 
-function requireMutableMemory(
+function requireAccessibleMemory(
   repositories: ApiRepositories,
   id: string,
   caller: GraphqlCallerIdentity,
+  actionDescription: string,
 ): PersistedMemory {
   const memory = repositories.memories.getMemoryById(id);
 
@@ -932,10 +1190,43 @@ function requireMutableMemory(
   }
 
   if (!canAccessMemory(memory, caller)) {
-    throw new MemoraGraphqlServiceError("UnauthorizedError", `Caller is not authorized to mutate memory ${id}.`);
+    throw new MemoraGraphqlServiceError(
+      "UnauthorizedError",
+      `Caller is not authorized to ${actionDescription} memory ${id}.`,
+    );
   }
 
   return memory;
+}
+
+function requireAccessibleMemoryArtifact(
+  repositories: ApiRepositories,
+  id: string,
+  caller: GraphqlCallerIdentity,
+  actionDescription: string,
+): PersistedMemoryArtifact {
+  const artifact = repositories.memoryArtifacts.getMemoryArtifactById(id);
+
+  if (!artifact) {
+    throw new MemoraGraphqlServiceError("NotFoundError", `Memory artifact ${id} was not found.`);
+  }
+
+  if (!canAccessMemoryArtifact(artifact, caller)) {
+    throw new MemoraGraphqlServiceError(
+      "UnauthorizedError",
+      `Caller is not authorized to ${actionDescription} memory artifact ${id}.`,
+    );
+  }
+
+  return artifact;
+}
+
+function requireMutableMemory(
+  repositories: ApiRepositories,
+  id: string,
+  caller: GraphqlCallerIdentity,
+): PersistedMemory {
+  return requireAccessibleMemory(repositories, id, caller, "mutate");
 }
 
 function errorStatusCode(error: GraphQLError): number {

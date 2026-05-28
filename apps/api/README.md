@@ -11,6 +11,8 @@ It is intended for human-facing workflows. Agent-facing memory access should go 
 - `memory(id: ID!)`
 - `memoryArtifact(id: ID!)`
 - `memoryArtifacts(input: ListMemoryArtifactsInput!)`
+- `jobRun(id: ID!)`
+- `jobRuns(input: ListJobRunsInput!)`
 - `searchMemories(input: SearchMemoriesInput!)`
 
 ### Mutations
@@ -20,6 +22,8 @@ It is intended for human-facing workflows. Agent-facing memory access should go 
 - `approveMemory(id: ID!, reviewNotes: String)`
 - `rejectMemory(id: ID!, reviewNotes: String)`
 - `deprecateMemory(id: ID!)`
+- `enqueueMemoryCandidateExtractionJob(input: EnqueueMemoryCandidateExtractionJobInput!)`
+- `enqueueMemoryIndexingJobs(input: EnqueueMemoryIndexingJobsInput!)`
 
 ### HTTP Endpoints
 
@@ -37,6 +41,7 @@ It provides:
 - artifact creation, detail, and scoped list queries for raw source provenance
 - draft memory candidate creation with conservative validation
 - approval, rejection, and deprecation transitions with reviewer metadata for memory review workflows
+- scoped worker job enqueue, detail, and list workflows for admin orchestration
 - an optional retrieval-backed search seam for `searchMemories`
 
 It does not currently provide:
@@ -277,6 +282,52 @@ Supported `SearchMemoriesInput` fields:
 - `updatedAfter`
 - `visibility`
 
+### List Worker Jobs
+
+```graphql
+query JobRuns($input: ListJobRunsInput!) {
+  jobRuns(input: $input) {
+    id
+    type
+    status
+    sourceArtifactId
+    memoryId
+    queuedAt
+    startedAt
+    finishedAt
+    attempts
+    maxAttempts
+    errorMessage
+  }
+}
+```
+
+Supported `ListJobRunsInput` fields:
+
+- `teamId`
+- `limit`
+- `projectId`
+- `sourceArtifactId`
+- `memoryId`
+- `type`
+- `status`
+
+### Read One Worker Job
+
+```graphql
+query JobRun($id: ID!) {
+  jobRun(id: $id) {
+    id
+    type
+    status
+    sourceArtifactId
+    memoryId
+    queuedAt
+    errorMessage
+  }
+}
+```
+
 ### Create A Draft Candidate
 
 ```graphql
@@ -346,6 +397,61 @@ mutation DeprecateMemory($id: ID!) {
 }
 ```
 
+### Enqueue Memory Candidate Extraction
+
+Use this after creating or selecting a memory artifact. The queued worker job creates draft memory candidates only; it does not approve memory.
+
+```graphql
+mutation EnqueueExtraction($input: EnqueueMemoryCandidateExtractionJobInput!) {
+  enqueueMemoryCandidateExtractionJob(input: $input) {
+    id
+    type
+    status
+    sourceArtifactId
+    queuedAt
+  }
+}
+```
+
+Example variables:
+
+```json
+{
+  "input": {
+    "teamId": "team-1",
+    "sourceArtifactId": "artifact-123"
+  }
+}
+```
+
+### Enqueue Approved Memory Indexing
+
+Use this after a candidate has been reviewed and approved. The mutation queues `memory_chunking` first, then `vector_indexing` when vector indexing is included.
+
+```graphql
+mutation EnqueueIndexing($input: EnqueueMemoryIndexingJobsInput!) {
+  enqueueMemoryIndexingJobs(input: $input) {
+    id
+    type
+    status
+    memoryId
+    queuedAt
+  }
+}
+```
+
+Example variables:
+
+```json
+{
+  "input": {
+    "teamId": "team-1",
+    "memoryId": "memory-123",
+    "includeVectorIndexing": true
+  }
+}
+```
+
 ## Behavior Notes
 
 ### Authorization
@@ -361,6 +467,8 @@ The current service enforces:
 `memory(id)` returns `null` when the memory does not exist or is not visible to the caller.
 
 `memoryArtifact(id)` follows the same scoping pattern. Private artifacts are only visible to the artifact creator.
+
+Job-run queries and enqueue mutations apply the same team, project, and private source checks through the linked artifact or memory when one exists.
 
 ### Candidate Safety
 
@@ -392,6 +500,15 @@ The current mutations enforce these transitions:
 `approveMemory` and `rejectMemory` record `reviewedBy`, `reviewedAt`, and optional `reviewNotes` for UI review history.
 
 Invalid transitions return GraphQL errors with structured error codes.
+
+### Worker Job Enqueue Behavior
+
+The enqueue mutations create `queued` records in `job_runs` for background workers to process later.
+
+- extraction jobs require a visible source artifact
+- indexing jobs require a visible, `approved` memory
+- repeated enqueue requests return an existing `queued` or `running` job for the same source and job type
+- vector indexing jobs are returned after chunking jobs so admin runners can process them in order
 
 ## Programmatic Usage
 
