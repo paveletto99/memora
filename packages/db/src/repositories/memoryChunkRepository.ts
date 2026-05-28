@@ -53,21 +53,12 @@ const QUALIFIED_MEMORY_CHUNK_COLUMNS = `
 `;
 
 export type MemoryChunkRepository = {
-  createMemoryChunks(
-    input: readonly CreateMemoryChunkInput[],
-  ): PersistedMemoryChunk[];
-  listMemoryChunksByMemoryId(
-    options: ListMemoryChunksOptions,
-  ): PersistedMemoryChunk[];
-  searchMemoryChunksLexical(
-    query: string,
-    options: SearchMemoryChunksLexicalOptions,
-  ): LexicalMemoryChunkResult[];
+  createMemoryChunks(input: readonly CreateMemoryChunkInput[]): PersistedMemoryChunk[];
+  listMemoryChunksByMemoryId(options: ListMemoryChunksOptions): PersistedMemoryChunk[];
+  searchMemoryChunksLexical(query: string, options: SearchMemoryChunksLexicalOptions): LexicalMemoryChunkResult[];
 };
 
-export function createMemoryChunkRepository(
-  connection: SQLiteConnection,
-): MemoryChunkRepository {
+export function createMemoryChunkRepository(connection: SQLiteConnection): MemoryChunkRepository {
   const insertMemoryChunk = connection.prepare(`
     INSERT INTO memory_chunks (
       id,
@@ -94,9 +85,7 @@ export function createMemoryChunkRepository(
   `);
 
   return {
-    createMemoryChunks(
-      input: readonly CreateMemoryChunkInput[],
-    ): PersistedMemoryChunk[] {
+    createMemoryChunks(input: readonly CreateMemoryChunkInput[]): PersistedMemoryChunk[] {
       if (input.length === 0) {
         return [];
       }
@@ -127,19 +116,14 @@ export function createMemoryChunkRepository(
         });
       });
     },
-    listMemoryChunksByMemoryId(
-      options: ListMemoryChunksOptions,
-    ): PersistedMemoryChunk[] {
+    listMemoryChunksByMemoryId(options: ListMemoryChunksOptions): PersistedMemoryChunk[] {
       assertNonEmptyString(options.memoryId, "memoryId");
 
       const rows = selectChunksByMemoryId.all<MemoryChunkRow>(options.memoryId);
 
       return rows.map(mapMemoryChunkRow);
     },
-    searchMemoryChunksLexical(
-      query: string,
-      options: SearchMemoryChunksLexicalOptions,
-    ): LexicalMemoryChunkResult[] {
+    searchMemoryChunksLexical(query: string, options: SearchMemoryChunksLexicalOptions): LexicalMemoryChunkResult[] {
       assertNonEmptyString(query, "query");
       assertNonEmptyString(options.teamId, "teamId");
 
@@ -147,20 +131,34 @@ export function createMemoryChunkRepository(
         assertNonEmptyString(options.projectId, "projectId");
       }
 
-      const filters = [
-        "memory_chunks_fts MATCH ?",
-        "memory_chunks.team_id = ?",
-        "memory_chunks.memory_status = ?",
-      ];
-      const parameters: SQLiteParameter[] = [
-        query,
-        options.teamId,
-        options.memoryStatus ?? "approved",
-      ];
+      const filters = ["memory_chunks_fts MATCH ?", "memory_chunks.team_id = ?"];
+      const parameters: SQLiteParameter[] = [query, options.teamId];
 
-      if (options.projectId) {
-        filters.push("memory_chunks.project_id = ?");
-        parameters.push(options.projectId);
+      const memoryStatuses = normalizeNonEmptyValues(
+        options.memoryStatuses ?? [options.memoryStatus ?? "approved"],
+        "memoryStatuses",
+      );
+      filters.push(`memory_chunks.memory_status IN (${createPlaceholders(memoryStatuses.length)})`);
+      parameters.push(...memoryStatuses);
+
+      const projectIds = normalizeProjectIds(options);
+      if (projectIds.length > 0) {
+        filters.push(
+          `(memory_chunks.project_id IN (${createPlaceholders(projectIds.length)}) OR memory_chunks.project_id IS NULL)`,
+        );
+        parameters.push(...projectIds);
+      }
+
+      if (options.memoryTypes && options.memoryTypes.length > 0) {
+        const memoryTypes = normalizeNonEmptyValues(options.memoryTypes, "memoryTypes");
+        filters.push(`memory_chunks.memory_type IN (${createPlaceholders(memoryTypes.length)})`);
+        parameters.push(...memoryTypes);
+      }
+
+      if (options.updatedAfter) {
+        assertNonEmptyString(options.updatedAfter, "updatedAfter");
+        filters.push("memory_chunks.updated_at >= ?");
+        parameters.push(options.updatedAfter);
       }
 
       const limit = normalizeLimit(options.limit, DEFAULT_LEXICAL_LIMIT);
@@ -213,6 +211,34 @@ function normalizeLimit(limit: number | undefined, fallback: number): number {
   return limit;
 }
 
+function normalizeNonEmptyValues<T extends string>(values: readonly T[], fieldName: string): T[] {
+  if (values.length === 0) {
+    throw new Error(`${fieldName} must contain at least one value when provided.`);
+  }
+
+  const normalizedValues = [...new Set(values)];
+
+  normalizedValues.forEach((value) => {
+    assertNonEmptyString(value, fieldName);
+  });
+
+  return normalizedValues;
+}
+
+function normalizeProjectIds(options: SearchMemoryChunksLexicalOptions): string[] {
+  const projectIds = [...(options.projectIds ?? []), ...(options.projectId ? [options.projectId] : [])];
+
+  if (projectIds.length === 0) {
+    return [];
+  }
+
+  return normalizeNonEmptyValues(projectIds, "projectIds");
+}
+
+function createPlaceholders(count: number): string {
+  return Array.from({ length: count }, () => "?").join(", ");
+}
+
 function validateMemoryChunkInput(input: CreateMemoryChunkInput): void {
   assertNonEmptyString(input.id, "id");
   assertNonEmptyString(input.memoryId, "memoryId");
@@ -231,10 +257,7 @@ function validateMemoryChunkInput(input: CreateMemoryChunkInput): void {
     throw new Error("chunkIndex must be a non-negative integer.");
   }
 
-  if (
-    input.tokenCount !== undefined &&
-    (!Number.isInteger(input.tokenCount) || input.tokenCount < 0)
-  ) {
+  if (input.tokenCount !== undefined && (!Number.isInteger(input.tokenCount) || input.tokenCount < 0)) {
     throw new Error("tokenCount must be a non-negative integer when provided.");
   }
 }

@@ -69,14 +69,10 @@ export type MemoryChunkVectorRepository = {
     queryEmbedding: MemoryChunkVectorEmbedding,
     options: SearchMemoryChunksVectorOptions,
   ): VectorMemoryChunkResult[];
-  upsertMemoryChunkVectors(
-    input: readonly CreateMemoryChunkVectorInput[],
-  ): PersistedMemoryChunkVector[];
+  upsertMemoryChunkVectors(input: readonly CreateMemoryChunkVectorInput[]): PersistedMemoryChunkVector[];
 };
 
-export function createMemoryChunkVectorRepository(
-  connection: SQLiteConnection,
-): MemoryChunkVectorRepository {
+export function createMemoryChunkVectorRepository(connection: SQLiteConnection): MemoryChunkVectorRepository {
   const upsertMemoryChunkVector = connection.prepare(`
     INSERT OR REPLACE INTO memory_chunk_vectors (
       chunk_id,
@@ -134,7 +130,6 @@ export function createMemoryChunkVectorRepository(
         "memory_chunk_vectors.team_id = ?",
         "memory_chunk_vectors.embedding_model = ?",
         "memory_chunk_vectors.embedding_dimension = CAST(? AS INTEGER)",
-        "memory_chunks.memory_status = ?",
       ];
       const parameters: SQLiteParameter[] = [
         serializedEmbedding,
@@ -142,12 +137,33 @@ export function createMemoryChunkVectorRepository(
         options.teamId,
         options.embeddingModel,
         embeddingDimension,
-        options.memoryStatus ?? "approved",
       ];
 
-      if (options.projectId) {
-        filters.push("memory_chunk_vectors.project_id = ?");
-        parameters.push(options.projectId);
+      const memoryStatuses = normalizeNonEmptyValues(
+        options.memoryStatuses ?? [options.memoryStatus ?? "approved"],
+        "memoryStatuses",
+      );
+      filters.push(`memory_chunks.memory_status IN (${createPlaceholders(memoryStatuses.length)})`);
+      parameters.push(...memoryStatuses);
+
+      const projectIds = normalizeProjectIds(options);
+      if (projectIds.length > 0) {
+        filters.push(
+          `(memory_chunks.project_id IN (${createPlaceholders(projectIds.length)}) OR memory_chunks.project_id IS NULL)`,
+        );
+        parameters.push(...projectIds);
+      }
+
+      if (options.memoryTypes && options.memoryTypes.length > 0) {
+        const memoryTypes = normalizeNonEmptyValues(options.memoryTypes, "memoryTypes");
+        filters.push(`memory_chunks.memory_type IN (${createPlaceholders(memoryTypes.length)})`);
+        parameters.push(...memoryTypes);
+      }
+
+      if (options.updatedAfter) {
+        assertNonEmptyString(options.updatedAfter, "updatedAfter");
+        filters.push("memory_chunks.updated_at >= ?");
+        parameters.push(options.updatedAfter);
       }
 
       const statement = connection.prepare(`
@@ -168,15 +184,13 @@ export function createMemoryChunkVectorRepository(
 
       return rows.map(mapSearchMemoryChunkVectorRow);
     },
-    upsertMemoryChunkVectors(
-      input: readonly CreateMemoryChunkVectorInput[],
-    ): PersistedMemoryChunkVector[] {
+    upsertMemoryChunkVectors(input: readonly CreateMemoryChunkVectorInput[]): PersistedMemoryChunkVector[] {
       if (input.length === 0) {
         return [];
       }
 
       return connection.transaction(() => {
-        return input.map(vector => {
+        return input.map((vector) => {
           validateCreateMemoryChunkVectorInput(vector);
 
           upsertMemoryChunkVector.run(
@@ -274,6 +288,34 @@ function normalizeLimit(limit: number | undefined, fallback: number): number {
   }
 
   return limit;
+}
+
+function normalizeNonEmptyValues<T extends string>(values: readonly T[], fieldName: string): T[] {
+  if (values.length === 0) {
+    throw new Error(`${fieldName} must contain at least one value when provided.`);
+  }
+
+  const normalizedValues = [...new Set(values)];
+
+  normalizedValues.forEach((value) => {
+    assertNonEmptyString(value, fieldName);
+  });
+
+  return normalizedValues;
+}
+
+function normalizeProjectIds(options: SearchMemoryChunksVectorOptions): string[] {
+  const projectIds = [...(options.projectIds ?? []), ...(options.projectId ? [options.projectId] : [])];
+
+  if (projectIds.length === 0) {
+    return [];
+  }
+
+  return normalizeNonEmptyValues(projectIds, "projectIds");
+}
+
+function createPlaceholders(count: number): string {
+  return Array.from({ length: count }, () => "?").join(", ");
 }
 
 function validateCreateMemoryChunkVectorInput(input: CreateMemoryChunkVectorInput): void {

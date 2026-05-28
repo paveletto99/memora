@@ -79,8 +79,12 @@ export type ListMemoryChunksOptions = {
 export type SearchMemoryChunksLexicalOptions = {
   limit?: number;
   memoryStatus?: MemoryStatus;
+  memoryStatuses?: readonly MemoryStatus[];
+  memoryTypes?: readonly MemoryType[];
   projectId?: string;
+  projectIds?: readonly string[];
   teamId: string;
+  updatedAfter?: string;
 };
 
 export type LexicalMemoryChunkResult = PersistedMemoryChunk & {
@@ -106,10 +110,15 @@ export type SearchMemoryChunksVectorOptions = {
   embeddingModel: string;
   limit?: number;
   memoryStatus?: MemoryStatus;
+  memoryStatuses?: readonly MemoryStatus[];
+  memoryTypes?: readonly MemoryType[];
   projectId?: string;
+  projectIds?: readonly string[];
   teamId: string;
+  updatedAfter?: string;
 };
 
-export type VectorMemoryChunkResult = PersistedMemoryChunk & PersistedMemoryChunkVector & {
-  distance: number;
-};
+export type VectorMemoryChunkResult = PersistedMemoryChunk &
+  PersistedMemoryChunkVector & {
+    distance: number;
+  };
