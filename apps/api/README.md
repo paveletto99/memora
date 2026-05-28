@@ -9,13 +9,16 @@ It is intended for human-facing workflows. Agent-facing memory access should go 
 ### Queries
 
 - `memory(id: ID!)`
+- `memoryArtifact(id: ID!)`
+- `memoryArtifacts(input: ListMemoryArtifactsInput!)`
 - `searchMemories(input: SearchMemoriesInput!)`
 
 ### Mutations
 
+- `createMemoryArtifact(input: CreateMemoryArtifactInput!)`
 - `createMemoryCandidate(input: CreateMemoryCandidateInput!)`
-- `approveMemory(id: ID!)`
-- `rejectMemory(id: ID!)`
+- `approveMemory(id: ID!, reviewNotes: String)`
+- `rejectMemory(id: ID!, reviewNotes: String)`
 - `deprecateMemory(id: ID!)`
 
 ### HTTP Endpoints
@@ -31,13 +34,13 @@ It provides:
 
 - a thin GraphQL transport over memory repository operations
 - caller-scope enforcement for team, project, and private visibility checks
+- artifact creation, detail, and scoped list queries for raw source provenance
 - draft memory candidate creation with conservative validation
-- approval, rejection, and deprecation transitions for memory review workflows
+- approval, rejection, and deprecation transitions with reviewer metadata for memory review workflows
 - an optional retrieval-backed search seam for `searchMemories`
 
 It does not currently provide:
 
-- artifact browsing
 - skill review workflows
 - retrieval trace inspection
 - a browser-based GraphQL IDE
@@ -159,6 +162,77 @@ curl http://127.0.0.1:4000/graphql \
 
 ## GraphQL Examples
 
+### Create A Memory Artifact
+
+```graphql
+mutation CreateMemoryArtifact($input: CreateMemoryArtifactInput!) {
+  createMemoryArtifact(input: $input) {
+    id
+    title
+    sourceType
+    rawTextPath
+    suggestedVisibility
+    createdBy
+    createdAt
+  }
+}
+```
+
+Example variables:
+
+```json
+{
+  "input": {
+    "sourceType": "llm_thread",
+    "title": "Retrieval design thread",
+    "rawTextPath": "artifacts/team-1/project-1/artifact-123.md",
+    "contentHash": "sha256:artifact-123",
+    "teamId": "team-1",
+    "projectId": "project-1",
+    "suggestedVisibility": "team"
+  }
+}
+```
+
+### List Memory Artifacts
+
+```graphql
+query MemoryArtifacts($input: ListMemoryArtifactsInput!) {
+  memoryArtifacts(input: $input) {
+    id
+    title
+    sourceType
+    projectId
+    suggestedVisibility
+    createdAt
+  }
+}
+```
+
+Supported `ListMemoryArtifactsInput` fields:
+
+- `teamId`
+- `limit`
+- `projectId`
+- `sourceType`
+- `suggestedVisibility`
+- `createdBy`
+- `createdAfter`
+
+### Read One Memory Artifact
+
+```graphql
+query MemoryArtifact($id: ID!) {
+  memoryArtifact(id: $id) {
+    id
+    title
+    sourceType
+    rawTextPath
+    contentHash
+  }
+}
+```
+
 ### Read One Memory
 
 ```graphql
@@ -238,9 +312,12 @@ Example variables:
 
 ```graphql
 mutation ApproveMemory($id: ID!) {
-  approveMemory(id: $id) {
+  approveMemory(id: $id, reviewNotes: "Verified provenance and scope.") {
     id
     status
+    reviewedBy
+    reviewedAt
+    reviewNotes
     updatedAt
   }
 }
@@ -248,9 +325,12 @@ mutation ApproveMemory($id: ID!) {
 
 ```graphql
 mutation RejectMemory($id: ID!) {
-  rejectMemory(id: $id) {
+  rejectMemory(id: $id, reviewNotes: "Unsupported claim in source artifact.") {
     id
     status
+    reviewedBy
+    reviewedAt
+    reviewNotes
     updatedAt
   }
 }
@@ -280,6 +360,8 @@ The current service enforces:
 
 `memory(id)` returns `null` when the memory does not exist or is not visible to the caller.
 
+`memoryArtifact(id)` follows the same scoping pattern. Private artifacts are only visible to the artifact creator.
+
 ### Candidate Safety
 
 `createMemoryCandidate` always creates a memory with status `draft`.
@@ -306,6 +388,8 @@ The current mutations enforce these transitions:
 - `approveMemory` moves `draft` to `approved`
 - `rejectMemory` moves `draft` to `rejected`
 - `deprecateMemory` moves `approved` to `deprecated`
+
+`approveMemory` and `rejectMemory` record `reviewedBy`, `reviewedAt`, and optional `reviewNotes` for UI review history.
 
 Invalid transitions return GraphQL errors with structured error codes.
 

@@ -14,6 +14,49 @@ export type MemoryStatus = "draft" | "approved" | "deprecated" | "rejected";
 
 export type MemoryConfidence = "low" | "medium" | "high";
 
+export type SkillStatus = "draft" | "approved" | "deprecated" | "rejected";
+
+export type AuditAction =
+  | "memory_artifact_created"
+  | "memory_candidate_created"
+  | "memory_candidate_approved"
+  | "memory_candidate_rejected"
+  | "memory_deprecated"
+  | "memory_visibility_changed"
+  | "skill_candidate_created"
+  | "skill_approved"
+  | "skill_rejected"
+  | "skill_deprecated"
+  | "retrieval_trace_created"
+  | "job_run_created"
+  | "job_run_updated";
+
+export type AuditTargetType = "memory_artifact" | "memory" | "skill" | "retrieval_trace" | "job_run";
+
+export type MemoryConflictType =
+  | "contradictory_decision"
+  | "superseded_memory"
+  | "scope_mismatch"
+  | "stale_memory"
+  | "ambiguous_guidance";
+
+export type MemoryConflictSeverity = "low" | "medium" | "high";
+
+export type MemoryConflictStatus = "open" | "resolved" | "dismissed";
+
+export type JobRunType =
+  | "artifact_ingestion"
+  | "memory_candidate_extraction"
+  | "memory_chunking"
+  | "embedding_generation"
+  | "lexical_indexing"
+  | "vector_indexing"
+  | "conflict_detection"
+  | "retrieval_evaluation"
+  | "skill_candidate_generation";
+
+export type JobRunStatus = "queued" | "running" | "succeeded" | "failed" | "canceled";
+
 export type MemoryArtifactSourceType = "llm_thread" | "markdown" | "document" | "manual_note";
 
 export type PersistedMemoryArtifact = {
@@ -42,6 +85,175 @@ export type ListMemoryArtifactsOptions = {
   teamId?: string;
 };
 
+export type PersistedSkill = {
+  approvedAt?: string;
+  approvedBy?: string;
+  createdAt: string;
+  createdBy: string;
+  deprecatedAt?: string;
+  description: string;
+  id: string;
+  name: string;
+  ownerTeamId: string;
+  projectId?: string;
+  promptTemplate: string;
+  requiredTools: string[];
+  sourceMemoryIds: string[];
+  status: SkillStatus;
+  updatedAt: string;
+  version: string;
+};
+
+export type CreateSkillInput = PersistedSkill;
+
+export type ListSkillsOptions = {
+  limit?: number;
+  name?: string;
+  ownerTeamId?: string;
+  projectId?: string;
+  status?: SkillStatus;
+};
+
+export type UpdateSkillStatusInput = {
+  approvedAt?: string;
+  approvedBy?: string;
+  deprecatedAt?: string;
+  id: string;
+  status: SkillStatus;
+  updatedAt: string;
+};
+
+export type PersistedAuditEvent = {
+  action: AuditAction;
+  actorUserId: string;
+  createdAt: string;
+  id: string;
+  metadata?: Record<string, unknown>;
+  projectId?: string;
+  targetId: string;
+  targetType: AuditTargetType;
+  teamId: string;
+};
+
+export type CreateAuditEventInput = PersistedAuditEvent;
+
+export type ListAuditEventsOptions = {
+  action?: AuditAction;
+  actorUserId?: string;
+  createdAfter?: string;
+  limit?: number;
+  projectId?: string;
+  targetId?: string;
+  targetType?: AuditTargetType;
+  teamId?: string;
+};
+
+export type PersistedRetrievalTrace = {
+  callerUserId: string;
+  createdAt: string;
+  denseResultIds: string[];
+  finalMemoryIds: string[];
+  fusedResultIds: string[];
+  id: string;
+  lexicalResultIds: string[];
+  omitted: {
+    duplicate: number;
+    lowScore: number;
+    stale: number;
+    unauthorized: number;
+  };
+  projectIds?: string[];
+  query: string;
+  teamId: string;
+};
+
+export type CreateRetrievalTraceInput = PersistedRetrievalTrace;
+
+export type ListRetrievalTracesOptions = {
+  callerUserId?: string;
+  createdAfter?: string;
+  limit?: number;
+  projectId?: string;
+  teamId?: string;
+};
+
+export type PersistedMemoryConflict = {
+  conflictType: MemoryConflictType;
+  detectedAt: string;
+  explanation: string;
+  id: string;
+  memoryAId: string;
+  memoryBId: string;
+  projectId?: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+  resolutionNotes?: string;
+  severity: MemoryConflictSeverity;
+  status: MemoryConflictStatus;
+  teamId: string;
+};
+
+export type CreateMemoryConflictInput = PersistedMemoryConflict;
+
+export type ListMemoryConflictsOptions = {
+  conflictType?: MemoryConflictType;
+  limit?: number;
+  memoryId?: string;
+  projectId?: string;
+  severity?: MemoryConflictSeverity;
+  status?: MemoryConflictStatus;
+  teamId?: string;
+};
+
+export type UpdateMemoryConflictStatusInput = {
+  id: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+  resolutionNotes?: string;
+  status: MemoryConflictStatus;
+};
+
+export type PersistedJobRun = {
+  attempts: number;
+  createdBy?: string;
+  errorMessage?: string;
+  finishedAt?: string;
+  id: string;
+  maxAttempts: number;
+  memoryId?: string;
+  metadata?: Record<string, unknown>;
+  projectId?: string;
+  queuedAt: string;
+  skillId?: string;
+  sourceArtifactId?: string;
+  startedAt?: string;
+  status: JobRunStatus;
+  teamId: string;
+  type: JobRunType;
+};
+
+export type CreateJobRunInput = PersistedJobRun;
+
+export type ListJobRunsOptions = {
+  limit?: number;
+  memoryId?: string;
+  projectId?: string;
+  sourceArtifactId?: string;
+  status?: JobRunStatus;
+  teamId?: string;
+  type?: JobRunType;
+};
+
+export type UpdateJobRunStatusInput = {
+  attempts?: number;
+  errorMessage?: string;
+  finishedAt?: string;
+  id: string;
+  metadata?: Record<string, unknown>;
+  startedAt?: string;
+  status: JobRunStatus;
+};
+
 export type PersistedMemory = {
   body: string;
   confidence?: MemoryConfidence;
@@ -50,6 +262,9 @@ export type PersistedMemory = {
   expiresAt?: string;
   id: string;
   projectId?: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  reviewNotes?: string;
   sourceArtifactId?: string;
   sourceSpan?: string;
   status: MemoryStatus;
@@ -80,6 +295,9 @@ export type ListMemoriesOptions = {
 
 export type UpdateMemoryStatusInput = {
   id: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  reviewNotes?: string;
   status: MemoryStatus;
   updatedAt: string;
 };

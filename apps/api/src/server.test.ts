@@ -1,8 +1,15 @@
-import { applyMigrations, createMemoryRepository, type MemoryRepository, openSQLiteConnection } from "@memora/db";
-import type { MemorySearchService } from "@memora/retrieval";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  applyMigrations,
+  createMemoryArtifactRepository,
+  createMemoryRepository,
+  type MemoryArtifactRepository,
+  type MemoryRepository,
+  openSQLiteConnection,
+} from "@memora/db";
+import type { MemorySearchService } from "@memora/retrieval";
 import { describe, expect, it } from "vitest";
 import { type CreatedMemoraGraphqlServer, createMemoraGraphqlServer } from "./server.js";
 
@@ -17,6 +24,7 @@ const TIMESTAMP = "2026-05-20T09:00:00.000Z";
 type TestHarness = {
   cleanup(): Promise<void>;
   repositories: {
+    memoryArtifacts: MemoryArtifactRepository;
     memories: MemoryRepository;
   };
   server: CreatedMemoraGraphqlServer;
@@ -279,6 +287,176 @@ describe("createMemoraGraphqlServer", () => {
     }
   });
 
+  it("creates, lists, and reads scoped memory artifacts", async () => {
+    const harness = await createHarness();
+
+    try {
+      const createResult = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          mutation CreateMemoryArtifact($input: CreateMemoryArtifactInput!) {
+            createMemoryArtifact(input: $input) {
+              id
+              sourceType
+              title
+              rawTextPath
+              contentHash
+              teamId
+              projectId
+              suggestedVisibility
+              createdBy
+            }
+          }
+        `,
+        variables: {
+          input: {
+            contentHash: "sha256:artifact-1",
+            projectId: "project-1",
+            rawTextPath: "artifacts/team-1/project-1/artifact-1.md",
+            sourceType: "llm_thread",
+            suggestedVisibility: "team",
+            teamId: "team-1",
+            title: "Retrieval design thread",
+          },
+        },
+      });
+
+      expect(createResult.errors).toBeUndefined();
+
+      const artifact = (
+        createResult.data as {
+          createMemoryArtifact: {
+            id: string;
+          };
+        }
+      ).createMemoryArtifact;
+
+      expect(createResult.data).toMatchObject({
+        createMemoryArtifact: {
+          contentHash: "sha256:artifact-1",
+          createdBy: CALLER.userId,
+          projectId: "project-1",
+          rawTextPath: "artifacts/team-1/project-1/artifact-1.md",
+          sourceType: "llm_thread",
+          suggestedVisibility: "team",
+          teamId: "team-1",
+          title: "Retrieval design thread",
+        },
+      });
+
+      const listResult = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          query MemoryArtifacts($input: ListMemoryArtifactsInput!) {
+            memoryArtifacts(input: $input) {
+              id
+              title
+              sourceType
+            }
+          }
+        `,
+        variables: {
+          input: {
+            projectId: "project-1",
+            sourceType: "llm_thread",
+            teamId: "team-1",
+          },
+        },
+      });
+
+      expect(listResult.errors).toBeUndefined();
+      expect(listResult.data).toEqual({
+        memoryArtifacts: [
+          {
+            id: artifact.id,
+            sourceType: "llm_thread",
+            title: "Retrieval design thread",
+          },
+        ],
+      });
+
+      const detailResult = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          query MemoryArtifact($id: ID!) {
+            memoryArtifact(id: $id) {
+              id
+              title
+            }
+          }
+        `,
+        variables: {
+          id: artifact.id,
+        },
+      });
+
+      expect(detailResult.errors).toBeUndefined();
+      expect(detailResult.data).toEqual({
+        memoryArtifact: {
+          id: artifact.id,
+          title: "Retrieval design thread",
+        },
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("does not expose inaccessible private artifacts", async () => {
+    const harness = await createHarness();
+
+    try {
+      const privateArtifact = harness.repositories.memoryArtifacts.createMemoryArtifact({
+        createdAt: TIMESTAMP,
+        createdBy: "another-user",
+        id: "artifact-private",
+        projectId: "project-1",
+        rawTextPath: "artifacts/team-1/project-1/private.md",
+        sourceType: "manual_note",
+        suggestedVisibility: "private",
+        teamId: "team-1",
+        title: "Private artifact",
+        updatedAt: TIMESTAMP,
+      });
+
+      const detailResult = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          query MemoryArtifact($id: ID!) {
+            memoryArtifact(id: $id) {
+              id
+            }
+          }
+        `,
+        variables: {
+          id: privateArtifact.id,
+        },
+      });
+      const listResult = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          query MemoryArtifacts($input: ListMemoryArtifactsInput!) {
+            memoryArtifacts(input: $input) {
+              id
+            }
+          }
+        `,
+        variables: {
+          input: {
+            teamId: "team-1",
+          },
+        },
+      });
+
+      expect(detailResult.errors).toBeUndefined();
+      expect(detailResult.data).toEqual({ memoryArtifact: null });
+      expect(listResult.errors).toBeUndefined();
+      expect(listResult.data).toEqual({ memoryArtifacts: [] });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
   it("creates and approves a memory candidate", async () => {
     const harness = await createHarness();
 
@@ -329,8 +507,11 @@ describe("createMemoraGraphqlServer", () => {
         caller: CALLER,
         query: `
           mutation ApproveMemory($id: ID!) {
-            approveMemory(id: $id) {
+            approveMemory(id: $id, reviewNotes: "Looks durable and scoped correctly.") {
               id
+              reviewedAt
+              reviewedBy
+              reviewNotes
               status
             }
           }
@@ -344,6 +525,9 @@ describe("createMemoraGraphqlServer", () => {
       expect(approveResult.data).toEqual({
         approveMemory: {
           id: createdMemory.id,
+          reviewedAt: NOW,
+          reviewedBy: CALLER.userId,
+          reviewNotes: "Looks durable and scoped correctly.",
           status: "approved",
         },
       });
@@ -446,11 +630,15 @@ async function createHarness(options: CreateHarnessOptions = {}): Promise<TestHa
   const connection = await openSQLiteConnection({
     databasePath,
   });
-  const memories = createMemoryRepository(connection);
+  const repositories = {
+    memoryArtifacts: createMemoryArtifactRepository(connection),
+    memories: createMemoryRepository(connection),
+  };
   const server = await createMemoraGraphqlServer({
     now: () => new Date(NOW),
     repositories: {
-      memories,
+      memoryArtifacts: repositories.memoryArtifacts,
+      memories: repositories.memories,
     },
     retrieval: options.retrieval,
   });
@@ -462,7 +650,8 @@ async function createHarness(options: CreateHarnessOptions = {}): Promise<TestHa
       await rm(tempDirectory, { force: true, recursive: true });
     },
     repositories: {
-      memories,
+      memoryArtifacts: repositories.memoryArtifacts,
+      memories: repositories.memories,
     },
     server,
   };
