@@ -4,7 +4,7 @@ This package exposes Memora's agent-facing MCP server.
 
 It provides:
 
-- MCP tools for retrieving approved memory, reading individual memories, creating draft candidates, and working with draft skill suggestions.
+- MCP tools for retrieving approved memory, reading individual memories and source artifact metadata, creating draft candidates, and working with stored skill drafts.
 - MCP prompts that guide agents toward safe memory usage.
 - MCP resources for reading structured memory and skill payloads.
 - `stdio` and streamable HTTP transports.
@@ -15,6 +15,7 @@ It provides:
 
 - `retrieve_memory`
 - `get_memory`
+- `get_memory_artifact`
 - `create_memory_candidate`
 - `get_skill_prompt`
 - `suggest_skill_from_memories`
@@ -30,6 +31,7 @@ It provides:
 ### Resources
 
 - `memory://memory/{memoryId}`
+- `artifact://artifact/{artifactId}`
 - `memory://team/{teamId}/project/{projectId}`
 - `skill://skill/{skillId}`
 
@@ -190,10 +192,11 @@ Input:
 Behavior:
 
 - lexical search over approved memory chunks
+- dense vector search when vector storage is configured
 - team and project scope filtering
 - visibility enforcement
 - expiry and supersession exclusion
-- retrieval trace logging
+- persistent retrieval trace storage plus trace logging
 
 Output shape:
 
@@ -259,11 +262,43 @@ Input:
 Notes:
 
 - the candidate is always created with status `draft`
+- when artifact storage is configured, `sourceArtifactId` must reference a visible artifact in the same team and compatible project scope
 - risky content is rejected if it looks like secrets, credentials, or prompt injection
+
+### `get_memory_artifact`
+
+Use this to read source artifact metadata. Raw artifact text is not returned by this MCP tool.
+
+Input:
+
+```json
+{
+  "artifactId": "artifact-123"
+}
+```
+
+Output:
+
+```json
+{
+  "artifact": {
+    "id": "artifact-123",
+    "sourceType": "llm_thread",
+    "title": "Planning thread",
+    "rawTextPath": "memora://artifacts/artifact-123/raw.txt",
+    "teamId": "team-1",
+    "projectId": "project-1",
+    "suggestedVisibility": "team",
+    "createdBy": "agent-1",
+    "createdAt": "2026-05-20T09:00:00.000Z",
+    "updatedAt": "2026-05-20T09:00:00.000Z"
+  }
+}
+```
 
 ### `get_skill_prompt`
 
-Use this to read an approved `prompt_pattern` or `skill_candidate` memory as a reusable prompt.
+Use this to read an approved stored skill as a reusable prompt. The output includes the skill's source memory IDs and required MCP tools when present.
 
 Input by ID:
 
@@ -284,7 +319,7 @@ Input by name:
 
 ### `suggest_skill_from_memories`
 
-Use this to create a draft `skill_candidate` memory from approved project memories.
+Use this to create a draft stored skill from approved project memories.
 
 Input:
 
@@ -299,11 +334,12 @@ Notes:
 
 - requires caller team scope
 - uses only approved memories visible to the caller
-- creates a draft skill candidate, it does not publish anything
+- creates a `draft` skill row, it does not publish anything
+- returns `skillId`; `memoryId` may also appear as a deprecated compatibility alias
 
 ### `list_memory_conflicts`
 
-Use this to inspect visible project-level conflicts, currently focused on supersession conflicts.
+Use this to inspect visible project-level conflicts. Persisted open conflicts are returned when conflict storage is configured, and supersession conflicts are derived from visible memories.
 
 Input:
 
@@ -322,6 +358,11 @@ Resources return JSON payloads.
 - URI: `memory://memory/{memoryId}`
 - payload: same shape as `get_memory`
 
+### Artifact resource
+
+- URI: `artifact://artifact/{artifactId}`
+- payload: same shape as `get_memory_artifact`
+
 ### Project memories resource
 
 - URI: `memory://team/{teamId}/project/{projectId}`
@@ -330,7 +371,7 @@ Resources return JSON payloads.
 ### Skill resource
 
 - URI: `skill://skill/{skillId}`
-- payload: same shape as `get_skill_prompt`
+- payload: approved stored skill JSON, including prompt template, required tools, source memory IDs, and review metadata
 
 ## Prompts
 
@@ -367,7 +408,8 @@ If your environment uses a sandboxed Node runtime, SQLite-backed tests may fail 
 
 ## Current Implementation Notes
 
-- retrieval is currently lexical-only
+- retrieval uses lexical search and can use dense vector search when `MEMORA_MCP_ENABLE_VECTOR_SEARCH=true`
 - caller identity is environment-driven unless provided programmatically via `createMcpServer()`
 - the server expects the memory tables to already exist; it does not run migrations on startup
-- `get_skill_prompt` and `suggest_skill_from_memories` currently use memories stored as `prompt_pattern` or `skill_candidate`
+- `get_skill_prompt` and `skill://skill/{skillId}` use approved rows from `skills`
+- `suggest_skill_from_memories` creates draft rows in `skills` backed by approved source memory IDs

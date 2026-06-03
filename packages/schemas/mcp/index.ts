@@ -3,11 +3,13 @@ import { createMemoryCandidateInputSchema as graphqlCreateMemoryCandidateInputSc
 import {
   conflictSeveritySchema,
   conflictTypeSchema,
+  memoryArtifactSourceTypeSchema,
   memoryConfidenceSchema,
   memoryStatusSchema,
   memoryTypeSchema,
   memoryVisibilitySchema,
   nonEmptyStringSchema,
+  skillStatusSchema,
 } from "../src/index.js";
 
 export const MAX_CONTEXT_ITEMS = 12;
@@ -47,6 +49,39 @@ export const persistedMemoryChunkSchema = z.object({
   teamId: nonEmptyStringSchema,
   tokenCount: z.number().int().min(0).optional(),
   updatedAt: nonEmptyStringSchema,
+});
+
+export const persistedMemoryArtifactSchema = z.object({
+  contentHash: nonEmptyStringSchema.optional(),
+  createdAt: nonEmptyStringSchema,
+  createdBy: nonEmptyStringSchema,
+  id: nonEmptyStringSchema,
+  projectId: nonEmptyStringSchema.optional(),
+  rawTextPath: nonEmptyStringSchema,
+  sourceType: memoryArtifactSourceTypeSchema,
+  suggestedVisibility: memoryVisibilitySchema,
+  teamId: nonEmptyStringSchema,
+  title: nonEmptyStringSchema,
+  updatedAt: nonEmptyStringSchema,
+});
+
+export const persistedSkillSchema = z.object({
+  approvedAt: nonEmptyStringSchema.optional(),
+  approvedBy: nonEmptyStringSchema.optional(),
+  createdAt: nonEmptyStringSchema,
+  createdBy: nonEmptyStringSchema,
+  deprecatedAt: nonEmptyStringSchema.optional(),
+  description: nonEmptyStringSchema,
+  id: nonEmptyStringSchema,
+  name: nonEmptyStringSchema,
+  ownerTeamId: nonEmptyStringSchema,
+  projectId: nonEmptyStringSchema.optional(),
+  promptTemplate: nonEmptyStringSchema,
+  requiredTools: z.array(nonEmptyStringSchema),
+  sourceMemoryIds: z.array(nonEmptyStringSchema),
+  status: skillStatusSchema,
+  updatedAt: nonEmptyStringSchema,
+  version: nonEmptyStringSchema,
 });
 
 export const memoryConflictSchema = z.object({
@@ -123,6 +158,14 @@ export const getMemoryOutputSchema = z.object({
   memory: persistedMemorySchema,
 });
 
+export const getMemoryArtifactInputSchema = z.object({
+  artifactId: nonEmptyStringSchema,
+});
+
+export const getMemoryArtifactOutputSchema = z.object({
+  artifact: persistedMemoryArtifactSchema,
+});
+
 export const createMemoryCandidateOutputSchema = z.object({
   memoryId: nonEmptyStringSchema,
   status: z.literal("draft"),
@@ -141,9 +184,16 @@ export const getSkillPromptInputSchema = z
 
 export const getSkillPromptOutputSchema = z.object({
   prompt: nonEmptyStringSchema,
+  requiredTools: z.array(nonEmptyStringSchema).optional(),
   skillId: nonEmptyStringSchema,
   sourceMemoryIds: z.array(nonEmptyStringSchema),
   title: nonEmptyStringSchema,
+  version: nonEmptyStringSchema.optional(),
+});
+
+export const skillResourceOutputSchema = z.object({
+  prompt: nonEmptyStringSchema,
+  skill: persistedSkillSchema,
 });
 
 export const suggestSkillFromMemoriesInputSchema = z.object({
@@ -152,7 +202,8 @@ export const suggestSkillFromMemoriesInputSchema = z.object({
 });
 
 export const suggestSkillFromMemoriesOutputSchema = z.object({
-  memoryId: nonEmptyStringSchema,
+  memoryId: nonEmptyStringSchema.optional(),
+  skillId: nonEmptyStringSchema,
   sourceMemoryIds: z.array(nonEmptyStringSchema),
   status: z.literal("draft"),
 });
@@ -179,6 +230,8 @@ export const reviewMemoryConflictPromptInputSchema = z.object({
 
 export type PersistedMemory = z.infer<typeof persistedMemorySchema>;
 export type PersistedMemoryChunk = z.infer<typeof persistedMemoryChunkSchema>;
+export type PersistedMemoryArtifact = z.infer<typeof persistedMemoryArtifactSchema>;
+export type PersistedSkill = z.infer<typeof persistedSkillSchema>;
 export type MemoryConflict = z.infer<typeof memoryConflictSchema>;
 export type RetrievedMemory = z.infer<typeof retrievedMemorySchema>;
 export type ContextPacket = z.infer<typeof contextPacketSchema>;
@@ -186,11 +239,14 @@ export type RetrieveMemoryInput = z.infer<typeof retrieveMemoryInputSchema>;
 export type RetrieveMemoryToolInput = z.input<typeof retrieveMemoryInputSchema>;
 export type GetMemoryToolInput = z.input<typeof getMemoryInputSchema>;
 export type GetMemoryToolOutput = z.infer<typeof getMemoryOutputSchema>;
+export type GetMemoryArtifactToolInput = z.input<typeof getMemoryArtifactInputSchema>;
+export type GetMemoryArtifactToolOutput = z.infer<typeof getMemoryArtifactOutputSchema>;
 export type CreateMemoryCandidateToolInput = z.input<typeof createMemoryCandidateInputSchema>;
 export type CreateMemoryCandidateToolOutput = z.infer<typeof createMemoryCandidateOutputSchema>;
 export type GetSkillPromptInput = z.infer<typeof getSkillPromptInputSchema>;
 export type GetSkillPromptToolInput = z.input<typeof getSkillPromptInputSchema>;
 export type GetSkillPromptToolOutput = z.infer<typeof getSkillPromptOutputSchema>;
+export type SkillResourceOutput = z.infer<typeof skillResourceOutputSchema>;
 export type SuggestSkillFromMemoriesToolInput = z.input<typeof suggestSkillFromMemoriesInputSchema>;
 export type SuggestSkillFromMemoriesToolOutput = z.infer<typeof suggestSkillFromMemoriesOutputSchema>;
 export type ListMemoryConflictsToolInput = z.input<typeof listMemoryConflictsInputSchema>;

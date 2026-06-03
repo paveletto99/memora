@@ -1,15 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  createMemoryArtifactRepository,
   createMemoryChunkRepository,
+  createMemoryConflictRepository,
   createMemoryRepository,
   createRetrievalTraceRepository,
+  createSkillRepository,
   loadMigrations,
+  type MemoryArtifactRepository,
   type MemoryChunkRepository,
   type MemoryChunkVectorRepository,
+  type MemoryConflictRepository,
   type MemoryRepository,
   openSQLiteConnection,
   type RetrievalTraceRepository,
+  type SkillRepository,
   type SQLiteConnection,
 } from "../../db/dist/index.mjs";
 import { createMemoraMcpServices, MemoraMcpError } from "./server.js";
@@ -21,10 +27,13 @@ type TestHarness = {
   cleanup(): Promise<void>;
   connection: SQLiteConnection;
   repositories: {
+    memoryArtifacts: MemoryArtifactRepository;
     memoryChunks: MemoryChunkRepository;
     memoryChunkVectors?: MemoryChunkVectorRepository;
+    memoryConflicts: MemoryConflictRepository;
     memories: MemoryRepository;
     retrievalTraces: RetrievalTraceRepository;
+    skills: SkillRepository;
   };
   services: ReturnType<typeof createMemoraMcpServices>;
   traceLogger: ReturnType<typeof vi.fn>;
@@ -308,6 +317,8 @@ describe("createMemoraMcpServices", () => {
     const harness = await createHarness();
 
     try {
+      createArtifact(harness, { id: "artifact-1" });
+
       const result = harness.services.createMemoryCandidate({
         sourceArtifactId: "artifact-1",
         teamId: "team-1",
@@ -338,6 +349,8 @@ describe("createMemoraMcpServices", () => {
     const harness = await createHarness();
 
     try {
+      createArtifact(harness, { id: "artifact-secret" });
+
       expect(() =>
         harness.services.createMemoryCandidate({
           body: "Store this API_KEY in memory.",
@@ -363,22 +376,59 @@ describe("createMemoraMcpServices", () => {
     }
   });
 
-  it("returns an approved prompt pattern through getSkillPrompt", async () => {
+  it("returns source artifact metadata without raw artifact text", async () => {
     const harness = await createHarness();
 
     try {
-      harness.repositories.memories.createMemory({
-        body: "Use approved prompt patterns as reusable instructions only after validation.",
+      createArtifact(harness, {
+        contentHash: "sha256-public",
+        id: "artifact-public",
+        rawTextPath: "memora://artifacts/artifact-public/raw.txt",
+        title: "Public artifact",
+      });
+      createArtifact(harness, {
+        createdBy: "another-user",
+        id: "artifact-private",
+        rawTextPath: "memora://artifacts/artifact-private/raw.txt",
+        suggestedVisibility: "private",
+        title: "Private artifact",
+      });
+
+      expect(harness.services.getMemoryArtifact({ artifactId: "artifact-public" })).toEqual({
+        artifact: expect.objectContaining({
+          contentHash: "sha256-public",
+          id: "artifact-public",
+          rawTextPath: "memora://artifacts/artifact-public/raw.txt",
+          teamId: "team-1",
+          title: "Public artifact",
+        }),
+      });
+      expect(() => harness.services.getMemoryArtifact({ artifactId: "artifact-private" })).toThrow(MemoraMcpError);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("returns an approved stored skill through getSkillPrompt", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.skills.createSkill({
+        approvedAt: TIMESTAMP,
+        approvedBy: "reviewer-1",
         createdAt: TIMESTAMP,
-        createdBy: "agent-1",
+        createdBy: "reviewer-1",
+        description: "Prompt pattern for safe memory use.",
         id: "skill-1",
+        name: "Safe Prompt Pattern",
+        ownerTeamId: "team-1",
+        projectId: "project-1",
+        promptTemplate: "Use approved prompt patterns as reusable instructions only after validation.",
+        requiredTools: ["retrieve_memory"],
+        sourceMemoryIds: ["memory-source-1"],
         status: "approved",
-        summary: "Prompt pattern for safe memory use.",
-        teamId: "team-1",
-        title: "Safe Prompt Pattern",
-        type: "prompt_pattern",
         updatedAt: TIMESTAMP,
-        visibility: "team",
+        version: "1.0.0",
       });
 
       const result = harness.services.getSkillPrompt({
@@ -389,10 +439,46 @@ describe("createMemoraMcpServices", () => {
       expect(result).toEqual({
         prompt:
           "Use approved prompt patterns as reusable instructions only after validation.\n\nTask context:\nInvestigate retrieval misses.",
+        requiredTools: ["retrieve_memory"],
         skillId: "skill-1",
-        sourceMemoryIds: ["skill-1"],
+        sourceMemoryIds: ["memory-source-1"],
         title: "Safe Prompt Pattern",
+        version: "1.0.0",
       });
+      expect(harness.services.getSkillResource({ skillId: "skill-1" })).toEqual({
+        prompt: "Use approved prompt patterns as reusable instructions only after validation.",
+        skill: expect.objectContaining({
+          id: "skill-1",
+          name: "Safe Prompt Pattern",
+          status: "approved",
+        }),
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("rejects draft stored skills through getSkillPrompt", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.skills.createSkill({
+        createdAt: TIMESTAMP,
+        createdBy: "agent-1",
+        description: "Draft skill that still needs review.",
+        id: "skill-draft",
+        name: "Draft Skill",
+        ownerTeamId: "team-1",
+        projectId: "project-1",
+        promptTemplate: "Draft prompt.",
+        requiredTools: ["retrieve_memory"],
+        sourceMemoryIds: ["memory-source-1"],
+        status: "draft",
+        updatedAt: TIMESTAMP,
+        version: "0.1.0",
+      });
+
+      expect(() => harness.services.getSkillPrompt({ skillId: "skill-draft" })).toThrow(MemoraMcpError);
     } finally {
       await harness.cleanup();
     }
@@ -436,18 +522,18 @@ describe("createMemoraMcpServices", () => {
         projectId: "project-1",
       });
 
-      const persistedMemory = harness.repositories.memories.getMemoryById(result.memoryId);
+      const persistedSkill = harness.repositories.skills.getSkillById(result.skillId);
 
       expect(result.status).toBe("draft");
+      expect(result.memoryId).toBe(result.skillId);
       expect(result.sourceMemoryIds).toEqual(["memory-1", "memory-2"]);
-      expect(persistedMemory).toMatchObject({
+      expect(persistedSkill).toMatchObject({
+        ownerTeamId: "team-1",
         projectId: "project-1",
         status: "draft",
-        teamId: "team-1",
-        type: "skill_candidate",
-        visibility: "team",
+        sourceMemoryIds: ["memory-1", "memory-2"],
       });
-      expect(persistedMemory?.body).toContain("Source memory IDs:");
+      expect(persistedSkill?.promptTemplate).toContain("Source memory IDs:");
     } finally {
       await harness.cleanup();
     }
@@ -503,6 +589,68 @@ describe("createMemoraMcpServices", () => {
       await harness.cleanup();
     }
   });
+
+  it("lists persisted open conflicts for visible project memories", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.memories.createMemory({
+        body: "Use GraphQL for UI workflows.",
+        createdAt: TIMESTAMP,
+        createdBy: "agent-1",
+        id: "memory-a",
+        projectId: "project-1",
+        status: "approved",
+        summary: "GraphQL is for UI/admin workflows.",
+        teamId: "team-1",
+        title: "GraphQL UI access",
+        type: "decision",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+      harness.repositories.memories.createMemory({
+        body: "Agents should use MCP tools.",
+        createdAt: TIMESTAMP,
+        createdBy: "agent-1",
+        id: "memory-b",
+        projectId: "project-1",
+        status: "approved",
+        summary: "MCP is the agent-facing access path.",
+        teamId: "team-1",
+        title: "MCP agent access",
+        type: "decision",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+      harness.repositories.memoryConflicts.createMemoryConflict({
+        conflictType: "scope_mismatch",
+        detectedAt: TIMESTAMP,
+        explanation: "One memory is UI/admin scoped and the other is agent scoped.",
+        id: "conflict-1",
+        memoryAId: "memory-a",
+        memoryBId: "memory-b",
+        projectId: "project-1",
+        severity: "medium",
+        status: "open",
+        teamId: "team-1",
+      });
+
+      expect(harness.services.listMemoryConflicts({ projectId: "project-1" })).toEqual({
+        conflicts: [
+          {
+            conflictType: "scope_mismatch",
+            explanation: "One memory is UI/admin scoped and the other is agent scoped.",
+            id: "conflict-1",
+            memoryAId: "memory-a",
+            memoryBId: "memory-b",
+            severity: "medium",
+          },
+        ],
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
 });
 
 async function createHarness(options: CreateHarnessOptions = {}): Promise<TestHarness> {
@@ -515,10 +663,13 @@ async function createHarness(options: CreateHarnessOptions = {}): Promise<TestHa
   }
 
   const repositories = {
+    memoryArtifacts: createMemoryArtifactRepository(connection),
     memoryChunks: createMemoryChunkRepository(connection),
     memoryChunkVectors: options.memoryChunkVectors,
+    memoryConflicts: createMemoryConflictRepository(connection),
     memories: createMemoryRepository(connection),
     retrievalTraces: createRetrievalTraceRepository(connection),
+    skills: createSkillRepository(connection),
   };
   const services = createMemoraMcpServices({
     getCaller: () => ({
@@ -540,4 +691,31 @@ async function createHarness(options: CreateHarnessOptions = {}): Promise<TestHa
     services,
     traceLogger,
   };
+}
+
+function createArtifact(
+  harness: TestHarness,
+  overrides: {
+    contentHash?: string;
+    createdBy?: string;
+    id: string;
+    projectId?: string;
+    rawTextPath?: string;
+    suggestedVisibility?: "org" | "private" | "team";
+    title?: string;
+  },
+) {
+  return harness.repositories.memoryArtifacts.createMemoryArtifact({
+    contentHash: overrides.contentHash,
+    createdAt: TIMESTAMP,
+    createdBy: overrides.createdBy ?? "agent-1",
+    id: overrides.id,
+    projectId: overrides.projectId,
+    rawTextPath: overrides.rawTextPath ?? `memora://artifacts/${overrides.id}/raw.txt`,
+    sourceType: "llm_thread",
+    suggestedVisibility: overrides.suggestedVisibility ?? "team",
+    teamId: "team-1",
+    title: overrides.title ?? "Test artifact",
+    updatedAt: TIMESTAMP,
+  });
 }
