@@ -357,3 +357,51 @@ For non-trivial UI changes, respond with:
 8. UX, privacy, and rollback notes
 
 For small mechanical edits, be concise but still mention tests and risks when relevant.
+
+---
+
+## SvelteKit Usage
+
+SvelteKit application living. Most frontend commands run from inside that directory or via pnpm --filter web <script> from the repo root.
+
+Building and Running
+Install dependencies (from the repo root):
+
+pnpm install
+pnpm playwright install chromium-headless-shell  # Install necessary Playwright browsers
+Development server options:
+
+pnpm dev:live      # Use production crates.io backend
+pnpm dev:staging   # Use staging backend
+pnpm dev:local     # Use local backend (requires backend setup)
+
+Build for production:
+
+pnpm build
+Testing
+Run tests:
+
+pnpm --filter web test        # Vitest unit/component tests
+pnpm e2e:web                            # Playwright end-to-end tests (from repo root)
+pnpm e2e:web <test_file>                # Run a specific Playwright spec
+Code quality (from the repo root unless noted):
+
+pnpm lint:web                            # Run ESLint
+pnpm prettier:check                     # Check formatting
+pnpm prettier:write                     # Fix formatting
+
+### Architecture and Conventions
+
+* Use Svelte 5 runes ($state, $derived, $effect) for reactivity; avoid the legacy <script> reactivity patterns.
+* Routes live under /src/routes/ and follow SvelteKit's file-based conventions; data loading happens in +page.ts / +page.server.ts load functions.
+* Shared state goes in /src/lib/ (stores, services); reusable UI in  /src/lib/components/.
+* Components are styled with scoped <style> blocks in .svelte files.
+* Accessibility is critical; use semantic HTML, ARIA attributes, and verify with the e2e a11y fixtures.
+* MSW mocks for tests live in /packages/crates-io-msw/; define handlers for API endpoints.
+* Visual regression testing uses Percy (via Playwright) and Chromatic via Storybook
+* Follow existing component patterns for consistency; search for similar components before creating new ones.
+
+### Capabilities & Skills
+This repository contains specialized workflows for the agent. For task-specific instructions, the agent should refer to the following skills:
+- **[svelte5](../../.github/skills/svelte5/SKILL.md):** Use when asked to write or review Svelte 5 code, including components, routes, and stores.
+- **[sveltekit](../../.github/skills/sveltekit/SKILL.md):** Use when asked about SvelteKit-specific features, such as routing, data loading, and server-side rendering.
