@@ -289,6 +289,25 @@ describe("createMemoraMcpServices", () => {
     }
   });
 
+  it("rejects retrieval outside caller project scope before writing a trace", async () => {
+    const harness = await createHarness();
+
+    try {
+      await expect(
+        harness.services.retrieveMemory({
+          projectIds: ["project-2"],
+          query: "out of scope project memory",
+          teamId: "team-1",
+        }),
+      ).rejects.toMatchObject({ code: "UnauthorizedError" });
+
+      expect(harness.traceLogger).not.toHaveBeenCalled();
+      expect(harness.repositories.retrievalTraces.listRetrievalTraces({ teamId: "team-1" })).toEqual([]);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
   it("rejects getMemory for unauthorized private memory", async () => {
     const harness = await createHarness();
 

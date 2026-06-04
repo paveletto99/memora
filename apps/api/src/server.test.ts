@@ -1244,6 +1244,115 @@ describe("createMemoraGraphqlServer", () => {
     }
   });
 
+  it("does not expose retrieval traces outside caller project scope", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.memories.createMemory({
+        body: "Project 2 memory body.",
+        createdAt: TIMESTAMP,
+        createdBy: "user-2",
+        id: "memory-project-2-trace",
+        projectId: "project-2",
+        status: "approved",
+        summary: "Project 2 trace memory.",
+        teamId: "team-1",
+        title: "Project 2 trace memory",
+        type: "decision",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+      harness.repositories.retrievalTraces.createRetrievalTrace({
+        callerUserId: "agent-2",
+        createdAt: TIMESTAMP,
+        denseResultIds: ["chunk-project-2"],
+        finalMemoryIds: ["memory-project-2-trace"],
+        fusedResultIds: ["chunk-project-2"],
+        id: "trace-project-2",
+        lexicalResultIds: [],
+        omitted: {
+          duplicate: 0,
+          lowScore: 0,
+          stale: 0,
+          unauthorized: 0,
+        },
+        projectIds: ["project-2"],
+        query: "project 2 retrieval",
+        teamId: "team-1",
+      });
+
+      const result = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          query TraceScope($id: ID!) {
+            retrievalTrace(id: $id) {
+              id
+            }
+            retrievalTraces(input: { teamId: "team-1" }) {
+              id
+            }
+          }
+        `,
+        variables: {
+          id: "trace-project-2",
+        },
+      });
+
+      expect(result.errors).toBeUndefined();
+      expect(result.data).toEqual({
+        retrievalTrace: null,
+        retrievalTraces: [],
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("rejects out-of-scope memory approval without changing candidate state", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.memories.createMemoryCandidate({
+        body: "Project 2 draft body.",
+        createdAt: TIMESTAMP,
+        createdBy: "user-2",
+        id: "memory-project-2-draft",
+        projectId: "project-2",
+        summary: "Project 2 draft summary.",
+        teamId: "team-1",
+        title: "Project 2 draft",
+        type: "open_question",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+
+      const result = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          mutation ApproveMemory($id: ID!) {
+            approveMemory(id: $id) {
+              id
+              status
+            }
+          }
+        `,
+        variables: {
+          id: "memory-project-2-draft",
+        },
+      });
+
+      expect(result.errors?.[0]?.extensions?.code).toBe("UnauthorizedError");
+      expect(harness.repositories.memories.getMemoryById("memory-project-2-draft")).toMatchObject({
+        id: "memory-project-2-draft",
+        reviewedAt: undefined,
+        reviewedBy: undefined,
+        status: "draft",
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
   it("updates draft candidates and resolves review resources through explicit mutations", async () => {
     const harness = await createHarness();
 

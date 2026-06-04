@@ -1,6 +1,3 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import {
   applyMigrations,
   createJobRunRepository,
@@ -13,6 +10,9 @@ import {
   openSQLiteConnection,
   type SQLiteConnection,
 } from "@memora/db";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createMemoraWorkerServices, createQueuedJobRun, type WorkerRepositories } from "./worker.js";
 
@@ -282,6 +282,99 @@ describe("createMemoraWorkerServices", () => {
           vectorCreatedAt: NOW,
         }),
       ]);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("does not re-index embeddings when a succeeded vector indexing job is replayed", async () => {
+    const upsertMemoryChunkVectors = vi.fn<MemoryChunkVectorRepository["upsertMemoryChunkVectors"]>((input) =>
+      input.map((vector) => ({
+        chunkId: vector.chunkId,
+        embeddingDimension: vector.embeddingDimension,
+        embeddingModel: vector.embeddingModel,
+        projectId: vector.projectId,
+        teamId: vector.teamId,
+        vectorCreatedAt: vector.vectorCreatedAt,
+      })),
+    );
+    const harness = await createHarness({
+      memoryChunkVectors: {
+        deleteMemoryChunkVectorsByChunkIds() {},
+        searchMemoryChunksVector() {
+          return [];
+        },
+        upsertMemoryChunkVectors,
+      },
+    });
+
+    try {
+      harness.repositories.memories.createMemory({
+        body: "Vector indexing jobs should be safe to replay after success.",
+        createdAt: TIMESTAMP,
+        createdBy: "user-1",
+        id: "memory-vector-job",
+        projectId: "project-1",
+        status: "approved",
+        summary: "Replay vector indexing safely.",
+        teamId: "team-1",
+        title: "Replay vector indexing",
+        type: "procedure",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+      harness.repositories.memoryChunks.createMemoryChunks([
+        {
+          chunkIndex: 0,
+          chunkText: "Vector indexing jobs should be safe to replay after success.",
+          createdAt: TIMESTAMP,
+          id: "chunk-vector-job-0",
+          memoryId: "memory-vector-job",
+          memoryStatus: "approved",
+          memoryType: "procedure",
+          projectId: "project-1",
+          teamId: "team-1",
+          updatedAt: TIMESTAMP,
+        },
+      ]);
+      const job = harness.repositories.jobRuns.createJobRun(
+        createQueuedJobRun({
+          id: "job-vector-index-1",
+          memoryId: "memory-vector-job",
+          projectId: "project-1",
+          queuedAt: TIMESTAMP,
+          teamId: "team-1",
+          type: "vector_indexing",
+        }),
+      );
+      const services = createMemoraWorkerServices({
+        artifactTextStore: { readArtifactText: () => "unused" },
+        now: () => new Date(NOW),
+        repositories: harness.repositories,
+      });
+
+      const firstResult = await services.runJob(job.id);
+      const secondResult = await services.runJob(job.id);
+
+      expect(upsertMemoryChunkVectors).toHaveBeenCalledTimes(1);
+      expect(firstResult.job).toMatchObject({
+        attempts: 1,
+        id: "job-vector-index-1",
+        status: "succeeded",
+      });
+      expect(secondResult).toMatchObject({
+        job: expect.objectContaining({
+          attempts: 1,
+          id: "job-vector-index-1",
+          status: "succeeded",
+        }),
+        result: {
+          chunksIndexed: 1,
+          embeddingDimension: 1536,
+          embeddingModel: "text-embedding-3-small",
+          memoryId: "memory-vector-job",
+        },
+      });
     } finally {
       await harness.cleanup();
     }
