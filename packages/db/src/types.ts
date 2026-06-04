@@ -156,6 +156,7 @@ export type PersistedRetrievalTrace = {
   fusedResultIds: string[];
   id: string;
   lexicalResultIds: string[];
+  metadata?: RetrievalTraceMetadata;
   omitted: {
     duplicate: number;
     lowScore: number;
@@ -168,6 +169,18 @@ export type PersistedRetrievalTrace = {
 };
 
 export type CreateRetrievalTraceInput = PersistedRetrievalTrace;
+
+export type RetrievalTraceMetadata = {
+  denseResultCount?: number;
+  denseWeight?: number;
+  exactnessScore?: number;
+  finalMemoryCount?: number;
+  fusedResultCount?: number;
+  intent?: string;
+  lexicalResultCount?: number;
+  lexicalWeight?: number;
+  semanticScore?: number;
+};
 
 export type ListRetrievalTracesOptions = {
   callerUserId?: string;

@@ -93,6 +93,7 @@ export function createMemoryRetrievalService(
         query: input.query,
         result,
         scope,
+        weights,
       });
 
       return result;

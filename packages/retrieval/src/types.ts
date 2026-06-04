@@ -446,6 +446,7 @@ export type RetrievalTraceRecorderInput = {
   query: string;
   result: RetrievalResult;
   scope: RetrievalScope;
+  weights: RetrievalWeights;
 };
 
 export interface RetrievalTraceRecorder {
@@ -477,6 +478,20 @@ export interface MemoryConflictDetector {
 export interface MemoryRetrievalService {
   retrieveMemory(input: RetrievalRequest): Promise<RetrievalResult>;
 }
+
+export type MemorySearchServiceDependencies = {
+  denseRetriever: DenseRetriever;
+  fusionEngine: RankFusionEngine;
+  lexicalRetriever: LexicalRetriever;
+  queryAnalyzer: QueryAnalyzer;
+  weightChooser: RetrievalWeightChooser;
+};
+
+export type MemorySearchServiceOptions = {
+  denseLimit?: number;
+  lexicalLimit?: number;
+  rrfK?: number;
+};
 
 export interface MemorySearchService {
   searchMemories(input: SearchMemoriesRequest): Promise<readonly SearchMemoryResult[]>;

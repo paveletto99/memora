@@ -1,6 +1,18 @@
 import type { SQLiteConnection, SQLiteParameter } from "../sqlite.js";
-import type { CreateRetrievalTraceInput, ListRetrievalTracesOptions, PersistedRetrievalTrace } from "../types.js";
-import { assertNonEmptyString, normalizeLimit, parseJsonArray, parseJsonRecord, stringifyJsonArray } from "./json.js";
+import type {
+  CreateRetrievalTraceInput,
+  ListRetrievalTracesOptions,
+  PersistedRetrievalTrace,
+  RetrievalTraceMetadata,
+} from "../types.js";
+import {
+  assertNonEmptyString,
+  normalizeLimit,
+  parseJsonArray,
+  parseJsonRecord,
+  stringifyJsonArray,
+  stringifyJsonRecord,
+} from "./json.js";
 
 type RetrievalTraceRow = {
   caller_user_id: string;
@@ -10,6 +22,7 @@ type RetrievalTraceRow = {
   fused_result_ids_json: string;
   id: string;
   lexical_result_ids_json: string;
+  metadata_json: string | null;
   omitted_json: string;
   project_ids_json: string | null;
   query: string;
@@ -27,6 +40,7 @@ const RETRIEVAL_TRACE_COLUMNS = `
   dense_result_ids_json,
   fused_result_ids_json,
   final_memory_ids_json,
+  metadata_json,
   omitted_json,
   created_at
 `;
@@ -49,10 +63,11 @@ export function createRetrievalTraceRepository(connection: SQLiteConnection): Re
       dense_result_ids_json,
       fused_result_ids_json,
       final_memory_ids_json,
+      metadata_json,
       omitted_json,
       created_at
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     RETURNING ${RETRIEVAL_TRACE_COLUMNS};
   `);
   const selectRetrievalTraceById = connection.prepare(
@@ -73,6 +88,7 @@ export function createRetrievalTraceRepository(connection: SQLiteConnection): Re
         stringifyJsonArray(input.denseResultIds, "denseResultIds"),
         stringifyJsonArray(input.fusedResultIds, "fusedResultIds"),
         stringifyJsonArray(input.finalMemoryIds, "finalMemoryIds"),
+        stringifyJsonRecord(input.metadata),
         JSON.stringify(input.omitted),
         input.createdAt,
       );
@@ -130,6 +146,7 @@ function mapRetrievalTraceRow(row: RetrievalTraceRow): PersistedRetrievalTrace {
     fusedResultIds: parseJsonArray(row.fused_result_ids_json, "fusedResultIds"),
     id: row.id,
     lexicalResultIds: parseJsonArray(row.lexical_result_ids_json, "lexicalResultIds"),
+    metadata: parseRetrievalTraceMetadata(row.metadata_json),
     omitted: {
       duplicate: Number(omitted.duplicate ?? 0),
       lowScore: Number(omitted.lowScore ?? 0),
@@ -140,6 +157,35 @@ function mapRetrievalTraceRow(row: RetrievalTraceRow): PersistedRetrievalTrace {
     query: row.query,
     teamId: row.team_id,
   };
+}
+
+function parseRetrievalTraceMetadata(value: string | null): RetrievalTraceMetadata | undefined {
+  const metadata = parseJsonRecord(value, "metadata");
+  if (!metadata) {
+    return undefined;
+  }
+
+  return {
+    denseResultCount: readOptionalNumber(metadata, "denseResultCount"),
+    denseWeight: readOptionalNumber(metadata, "denseWeight"),
+    exactnessScore: readOptionalNumber(metadata, "exactnessScore"),
+    finalMemoryCount: readOptionalNumber(metadata, "finalMemoryCount"),
+    fusedResultCount: readOptionalNumber(metadata, "fusedResultCount"),
+    intent: readOptionalString(metadata, "intent"),
+    lexicalResultCount: readOptionalNumber(metadata, "lexicalResultCount"),
+    lexicalWeight: readOptionalNumber(metadata, "lexicalWeight"),
+    semanticScore: readOptionalNumber(metadata, "semanticScore"),
+  };
+}
+
+function readOptionalNumber(metadata: Record<string, unknown>, key: string): number | undefined {
+  const value = metadata[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function readOptionalString(metadata: Record<string, unknown>, key: string): string | undefined {
+  const value = metadata[key];
+  return typeof value === "string" && value.trim().length > 0 ? value : undefined;
 }
 
 function validateRetrievalTraceInput(input: CreateRetrievalTraceInput): void {

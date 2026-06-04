@@ -48,6 +48,17 @@ describe("shared contract schemas", () => {
         fusedResultIds: ["chunk-1"],
         id: "trace-1",
         lexicalResultIds: ["chunk-1"],
+        metadata: {
+          denseResultCount: 0,
+          denseWeight: 1.4,
+          exactnessScore: 0.2,
+          finalMemoryCount: 1,
+          fusedResultCount: 1,
+          intent: "conceptual_lookup",
+          lexicalResultCount: 1,
+          lexicalWeight: 0.9,
+          semanticScore: 0.8,
+        },
         omitted: {
           duplicate: 0,
           lowScore: 0,

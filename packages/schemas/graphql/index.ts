@@ -280,9 +280,11 @@ export type GraphqlRetrievalTrace = {
   createdAt: string;
   denseResultIds: string[];
   finalMemoryIds: string[];
+  finalMemories: GraphqlRetrievalTraceMemory[];
   fusedResultIds: string[];
   id: string;
   lexicalResultIds: string[];
+  metadata?: GraphqlRetrievalTraceMetadata;
   omitted: {
     duplicate: number;
     lowScore: number;
@@ -292,6 +294,29 @@ export type GraphqlRetrievalTrace = {
   projectIds?: string[];
   query: string;
   teamId: string;
+};
+
+export type GraphqlRetrievalTraceMetadata = {
+  denseResultCount: number;
+  denseWeight?: number;
+  exactnessScore?: number;
+  finalMemoryCount: number;
+  fusedResultCount: number;
+  intent?: string;
+  lexicalResultCount: number;
+  lexicalWeight?: number;
+  semanticScore?: number;
+};
+
+export type GraphqlRetrievalTraceMemory = {
+  id: string;
+  projectId?: string;
+  status: MemoryStatus;
+  summary: string;
+  title: string;
+  type: MemoryType;
+  updatedAt: string;
+  visibility: MemoryVisibility;
 };
 
 export type GraphqlAuditEvent = {
@@ -531,13 +556,38 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 		createdAt: String!
 		denseResultIds: [ID!]!
 		finalMemoryIds: [ID!]!
+		finalMemories: [RetrievalTraceMemory!]!
 		fusedResultIds: [ID!]!
 		id: ID!
 		lexicalResultIds: [ID!]!
+		metadata: RetrievalTraceMetadata
 		omitted: RetrievalOmittedCounts!
 		projectIds: [ID!]
 		query: String!
 		teamId: ID!
+	}
+
+	type RetrievalTraceMetadata {
+		denseResultCount: Int!
+		denseWeight: Float
+		exactnessScore: Float
+		finalMemoryCount: Int!
+		fusedResultCount: Int!
+		intent: String
+		lexicalResultCount: Int!
+		lexicalWeight: Float
+		semanticScore: Float
+	}
+
+	type RetrievalTraceMemory {
+		id: ID!
+		projectId: ID
+		status: MemoryStatus!
+		summary: String!
+		title: String!
+		type: MemoryType!
+		updatedAt: String!
+		visibility: MemoryVisibility!
 	}
 
 	type AuditEvent {

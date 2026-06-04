@@ -275,6 +275,13 @@ describe("createMemoraMcpServices", () => {
         expect.objectContaining({
           denseResultIds: ["chunk-dense-0"],
           finalMemoryIds: ["memory-dense"],
+          metadata: expect.objectContaining({
+            denseResultCount: 1,
+            finalMemoryCount: 1,
+            fusedResultCount: 1,
+            intent: expect.any(String),
+            lexicalResultCount: 0,
+          }),
         }),
       ]);
     } finally {

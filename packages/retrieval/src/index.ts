@@ -10,5 +10,6 @@ export * from "./hydration.js";
 export * from "./lexical.js";
 export * from "./queryAnalyzer.js";
 export * from "./rerank.js";
+export * from "./searchService.js";
 export * from "./service.js";
 export * from "./types.js";

@@ -4,12 +4,14 @@ import {
   createAuditEventRepository,
   createJobRunRepository,
   createMemoryArtifactRepository,
+  createMemoryChunkRepository,
   createMemoryConflictRepository,
   createMemoryRepository,
   createRetrievalTraceRepository,
   createSkillRepository,
   type JobRunRepository,
   type MemoryArtifactRepository,
+  type MemoryChunkRepository,
   type MemoryConflictRepository,
   type MemoryRepository,
   openSQLiteConnection,
@@ -37,6 +39,7 @@ type TestHarness = {
     auditEvents: AuditEventRepository;
     jobRuns: JobRunRepository;
     memoryArtifacts: MemoryArtifactRepository;
+    memoryChunks: MemoryChunkRepository;
     memoryConflicts: MemoryConflictRepository;
     memories: MemoryRepository;
     retrievalTraces: RetrievalTraceRepository;
@@ -254,6 +257,86 @@ describe("createMemoraGraphqlServer", () => {
           teamId: "team-1",
         },
       ]);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("uses default hybrid retrieval search for indexed approved memory", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.memories.createMemory({
+        body: "Indexed memory body.",
+        createdAt: TIMESTAMP,
+        createdBy: "user-2",
+        id: "memory-indexed",
+        projectId: "project-1",
+        status: "approved",
+        summary: "Indexed retrieval trace summary.",
+        teamId: "team-1",
+        title: "Indexed retrieval trace",
+        type: "decision",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+      harness.repositories.memoryChunks.createMemoryChunks([
+        {
+          chunkIndex: 0,
+          chunkText: "Hybrid retrieval trace inspection should use indexed chunks.",
+          createdAt: TIMESTAMP,
+          id: "chunk-indexed-0",
+          memoryId: "memory-indexed",
+          memoryStatus: "approved",
+          memoryType: "decision",
+          projectId: "project-1",
+          teamId: "team-1",
+          updatedAt: TIMESTAMP,
+        },
+      ]);
+      harness.repositories.memories.createMemory({
+        body: "Hybrid retrieval trace inspection appears here too, but this memory is not chunked.",
+        createdAt: TIMESTAMP,
+        createdBy: "user-2",
+        id: "memory-unchunked",
+        projectId: "project-1",
+        status: "approved",
+        summary: "Unchunked fallback candidate.",
+        teamId: "team-1",
+        title: "Unchunked memory",
+        type: "decision",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+
+      const result = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          query SearchMemories($input: SearchMemoriesInput!) {
+            searchMemories(input: $input) {
+              id
+              title
+            }
+          }
+        `,
+        variables: {
+          input: {
+            projectId: "project-1",
+            query: "hybrid retrieval trace inspection",
+            teamId: "team-1",
+          },
+        },
+      });
+
+      expect(result.errors).toBeUndefined();
+      expect(result.data).toEqual({
+        searchMemories: [
+          {
+            id: "memory-indexed",
+            title: "Indexed retrieval trace",
+          },
+        ],
+      });
     } finally {
       await harness.cleanup();
     }
@@ -1016,6 +1099,17 @@ describe("createMemoraGraphqlServer", () => {
         fusedResultIds: ["memory-approved-workbench"],
         id: "trace-workbench",
         lexicalResultIds: ["memory-approved-workbench"],
+        metadata: {
+          denseResultCount: 1,
+          denseWeight: 1.4,
+          exactnessScore: 0.2,
+          finalMemoryCount: 1,
+          fusedResultCount: 1,
+          intent: "conceptual_lookup",
+          lexicalResultCount: 1,
+          lexicalWeight: 0.9,
+          semanticScore: 0.8,
+        },
         omitted: {
           duplicate: 0,
           lowScore: 1,
@@ -1063,6 +1157,17 @@ describe("createMemoraGraphqlServer", () => {
             retrievalTraces(input: { teamId: $teamId, projectId: $projectId }) {
               id
               finalMemoryIds
+              finalMemories {
+                id
+                title
+                type
+              }
+              metadata {
+                denseResultCount
+                finalMemoryCount
+                intent
+                lexicalResultCount
+              }
               omitted {
                 lowScore
               }
@@ -1099,8 +1204,21 @@ describe("createMemoraGraphqlServer", () => {
         ],
         retrievalTraces: [
           {
+            finalMemories: [
+              {
+                id: "memory-approved-workbench",
+                title: "Approved workbench memory",
+                type: "decision",
+              },
+            ],
             finalMemoryIds: ["memory-approved-workbench"],
             id: "trace-workbench",
+            metadata: {
+              denseResultCount: 1,
+              finalMemoryCount: 1,
+              intent: "conceptual_lookup",
+              lexicalResultCount: 1,
+            },
             omitted: {
               lowScore: 1,
             },
@@ -1280,6 +1398,7 @@ async function createHarness(options: CreateHarnessOptions = {}): Promise<TestHa
     auditEvents: createAuditEventRepository(connection),
     jobRuns: createJobRunRepository(connection),
     memoryArtifacts: createMemoryArtifactRepository(connection),
+    memoryChunks: createMemoryChunkRepository(connection),
     memoryConflicts: createMemoryConflictRepository(connection),
     memories: createMemoryRepository(connection),
     retrievalTraces: createRetrievalTraceRepository(connection),
@@ -1301,6 +1420,7 @@ async function createHarness(options: CreateHarnessOptions = {}): Promise<TestHa
       auditEvents: repositories.auditEvents,
       jobRuns: repositories.jobRuns,
       memoryArtifacts: repositories.memoryArtifacts,
+      memoryChunks: repositories.memoryChunks,
       memoryConflicts: repositories.memoryConflicts,
       memories: repositories.memories,
       retrievalTraces: repositories.retrievalTraces,

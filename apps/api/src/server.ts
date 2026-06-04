@@ -4,6 +4,8 @@ import {
   createAuditEventRepository,
   createJobRunRepository,
   createMemoryArtifactRepository,
+  createMemoryChunkRepository,
+  createMemoryChunkVectorRepository,
   createMemoryConflictRepository,
   createMemoryRepository,
   createRetrievalTraceRepository,
@@ -12,6 +14,8 @@ import {
   type JobRunStatus,
   type JobRunType,
   type MemoryArtifactRepository,
+  type MemoryChunkRepository,
+  type MemoryChunkVectorRepository,
   type MemoryConflictRepository,
   type MemoryRepository,
   openSQLiteConnection,
@@ -26,7 +30,20 @@ import {
   type SkillRepository,
   type SQLiteConnection,
 } from "@memora/db";
-import type { MemorySearchService, SearchMemoriesRequest, SearchMemoryResult } from "@memora/retrieval";
+import {
+  createDefaultDenseEmbeddingProvider,
+  createDenseRetriever,
+  createHybridMemorySearchService,
+  createLexicalRetriever,
+  createQueryAnalyzer,
+  createRankFusionEngine,
+  createRetrievalWeightChooser,
+  type DenseEmbeddingProvider,
+  type DenseMemoryChunkVectorSearchRepository,
+  type MemorySearchService,
+  type SearchMemoriesRequest,
+  type SearchMemoryResult,
+} from "@memora/retrieval";
 import {
   createMemoryArtifactInputSchema,
   createMemoryCandidateInputSchema,
@@ -85,6 +102,8 @@ type ApiRepositories = {
   auditEvents: AuditEventRepository;
   jobRuns: JobRunRepository;
   memoryArtifacts: MemoryArtifactRepository;
+  memoryChunks: MemoryChunkRepository;
+  memoryChunkVectors?: MemoryChunkVectorRepository;
   memoryConflicts: MemoryConflictRepository;
   memories: MemoryRepository;
   retrievalTraces: RetrievalTraceRepository;
@@ -240,6 +259,8 @@ export type MemoraGraphqlDependencies = {
 
 export type CreateMemoraGraphqlServerOptions = {
   databasePath?: string;
+  embeddingProvider?: DenseEmbeddingProvider;
+  enableVectorSearch?: boolean;
   getCaller?: GetCaller;
   now?: () => Date;
   repositories?: ApiRepositories;
@@ -615,7 +636,9 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
         return null;
       }
 
-      return canAccessRetrievalTrace(trace, caller) ? trace : null;
+      return canAccessRetrievalTrace(trace, caller)
+        ? toGraphqlRetrievalTrace(trace, dependencies.repositories, caller)
+        : null;
     },
 
     retrievalTraces(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlRetrievalTrace[] {
@@ -634,7 +657,8 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
           projectId: input.projectId,
           teamId: input.teamId,
         })
-        .filter((trace) => canAccessRetrievalTrace(trace, caller));
+        .filter((trace) => canAccessRetrievalTrace(trace, caller))
+        .map((trace) => toGraphqlRetrievalTrace(trace, dependencies.repositories, caller));
     },
 
     async searchMemories(rawInput: unknown, caller: GraphqlCallerIdentity): Promise<GraphqlMemory[]> {
@@ -647,13 +671,20 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
 
       const query = input.query;
 
-      if (query && memorySearch) {
-        return hydrateRetrievalSearchResults(
+      if (query && memorySearch && shouldUseRetrievalSearch(input)) {
+        const retrievalResults = await memorySearch.searchMemories(
+          createRetrievalSearchRequest(input, caller, query, requestedLimit),
+        );
+        const retrievedMemories = hydrateRetrievalSearchResults(
           dependencies.repositories,
           caller,
           input,
-          await memorySearch.searchMemories(createRetrievalSearchRequest(input, caller, query, requestedLimit)),
+          retrievalResults,
         );
+
+        if (retrievedMemories.length > 0) {
+          return retrievedMemories;
+        }
       }
 
       const scanLimit = input.query ? Math.max(requestedLimit, SEARCH_SCAN_LIMIT) : requestedLimit;
@@ -744,7 +775,14 @@ export async function createMemoraGraphqlServer(
   const services = createMemoraGraphqlServices({
     now: options.now,
     repositories: resolvedRepositories.repositories,
-    retrieval: options.retrieval,
+    retrieval: {
+      ...options.retrieval,
+      memorySearch:
+        options.retrieval?.memorySearch ??
+        createApiMemorySearchService(resolvedRepositories.repositories, {
+          embeddingProvider: options.embeddingProvider,
+        }),
+    },
   });
   const rootValue = createRootValue(services);
   const customGetCaller = options.getCaller;
@@ -935,6 +973,60 @@ function canAccessRetrievalTrace(trace: PersistedRetrievalTrace, caller: Graphql
   return true;
 }
 
+function toGraphqlRetrievalTrace(
+  trace: PersistedRetrievalTrace,
+  repositories: ApiRepositories,
+  caller: GraphqlCallerIdentity,
+): GraphqlRetrievalTrace {
+  const finalMemories = trace.finalMemoryIds
+    .map((memoryId) => repositories.memories.getMemoryById(memoryId))
+    .filter((memory): memory is PersistedMemory => memory !== null && canAccessMemory(memory, caller))
+    .map(toGraphqlRetrievalTraceMemory);
+
+  return {
+    callerUserId: trace.callerUserId,
+    createdAt: trace.createdAt,
+    denseResultIds: trace.denseResultIds,
+    finalMemories,
+    finalMemoryIds: trace.finalMemoryIds,
+    fusedResultIds: trace.fusedResultIds,
+    id: trace.id,
+    lexicalResultIds: trace.lexicalResultIds,
+    metadata: toGraphqlRetrievalTraceMetadata(trace),
+    omitted: trace.omitted,
+    projectIds: trace.projectIds,
+    query: trace.query,
+    teamId: trace.teamId,
+  };
+}
+
+function toGraphqlRetrievalTraceMetadata(trace: PersistedRetrievalTrace): GraphqlRetrievalTrace["metadata"] {
+  return {
+    denseResultCount: trace.metadata?.denseResultCount ?? trace.denseResultIds.length,
+    denseWeight: trace.metadata?.denseWeight,
+    exactnessScore: trace.metadata?.exactnessScore,
+    finalMemoryCount: trace.metadata?.finalMemoryCount ?? trace.finalMemoryIds.length,
+    fusedResultCount: trace.metadata?.fusedResultCount ?? trace.fusedResultIds.length,
+    intent: trace.metadata?.intent,
+    lexicalResultCount: trace.metadata?.lexicalResultCount ?? trace.lexicalResultIds.length,
+    lexicalWeight: trace.metadata?.lexicalWeight,
+    semanticScore: trace.metadata?.semanticScore,
+  };
+}
+
+function toGraphqlRetrievalTraceMemory(memory: PersistedMemory): GraphqlRetrievalTrace["finalMemories"][number] {
+  return {
+    id: memory.id,
+    projectId: memory.projectId,
+    status: memory.status,
+    summary: memory.summary,
+    title: memory.title,
+    type: memory.type,
+    updatedAt: memory.updatedAt,
+    visibility: memory.visibility,
+  };
+}
+
 function canAccessSkill(skill: PersistedSkill, caller: GraphqlCallerIdentity): boolean {
   if (!caller.teamId || caller.teamId !== skill.ownerTeamId) {
     return false;
@@ -1020,6 +1112,38 @@ function createRetrievalSearchRequest(
     updatedAfter: input.updatedAfter,
     visibility: input.visibility,
   };
+}
+
+function createApiMemorySearchService(
+  repositories: ApiRepositories,
+  options: {
+    embeddingProvider?: DenseEmbeddingProvider;
+  } = {},
+): MemorySearchService {
+  const vectorRepository = repositories.memoryChunkVectors ?? createEmptyVectorSearchRepository();
+
+  return createHybridMemorySearchService({
+    denseRetriever: createDenseRetriever(
+      vectorRepository,
+      options.embeddingProvider ?? createDefaultDenseEmbeddingProvider(),
+    ),
+    fusionEngine: createRankFusionEngine(),
+    lexicalRetriever: createLexicalRetriever(repositories.memoryChunks),
+    queryAnalyzer: createQueryAnalyzer(),
+    weightChooser: createRetrievalWeightChooser(),
+  });
+}
+
+function createEmptyVectorSearchRepository(): DenseMemoryChunkVectorSearchRepository {
+  return {
+    searchMemoryChunksVector(): [] {
+      return [];
+    },
+  };
+}
+
+function shouldUseRetrievalSearch(input: ParsedSearchMemoriesInput): boolean {
+  return !input.status || input.status === "approved" || input.status === "deprecated";
 }
 
 function createRootValue(services: MemoraGraphqlServices): Record<string, unknown> {
@@ -1496,6 +1620,7 @@ async function resolveRepositories(options: CreateMemoraGraphqlServerOptions): P
 
   const connection = await openSQLiteConnection({
     databasePath: options.databasePath,
+    enableVectorExtension: isApiVectorSearchEnabled(options),
   });
 
   try {
@@ -1505,6 +1630,10 @@ async function resolveRepositories(options: CreateMemoraGraphqlServerOptions): P
       repositories: {
         auditEvents: createAuditEventRepository(connection),
         jobRuns: createJobRunRepository(connection),
+        memoryChunks: createMemoryChunkRepository(connection),
+        memoryChunkVectors: isApiVectorSearchEnabled(options)
+          ? createMemoryChunkVectorRepository(connection)
+          : undefined,
         memoryConflicts: createMemoryConflictRepository(connection),
         memories: createMemoryRepository(connection),
         memoryArtifacts: createMemoryArtifactRepository(connection),
@@ -1516,6 +1645,10 @@ async function resolveRepositories(options: CreateMemoraGraphqlServerOptions): P
     connection.close();
     throw normalizeRepositoryInitializationError(error, connection.databasePath);
   }
+}
+
+function isApiVectorSearchEnabled(options: CreateMemoraGraphqlServerOptions): boolean {
+  return options.enableVectorSearch ?? process.env.MEMORA_API_ENABLE_VECTOR_SEARCH === "true";
 }
 
 function normalizeRepositoryInitializationError(error: unknown, databasePath: string): Error {

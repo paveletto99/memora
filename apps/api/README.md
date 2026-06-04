@@ -79,6 +79,7 @@ When you do not inject a caller programmatically, the service resolves caller id
 
 - `MEMORA_API_DATABASE_PATH`: explicit SQLite database path
 - `MEMORA_DATABASE_PATH`: fallback database path
+- `MEMORA_API_ENABLE_VECTOR_SEARCH`: set to `true` to load the optional sqlite-vec extension and use persisted dense vectors for API search
 
 ### HTTP Server
 
@@ -485,9 +486,21 @@ Candidate content is rejected if it appears to contain:
 `searchMemories` currently supports two execution paths:
 
 - if a `memorySearch` implementation from `@memora/retrieval` is injected programmatically, the API uses that result ordering
-- otherwise it falls back to repository filtering plus simple substring matching over `title`, `summary`, and `body`
+- otherwise the API constructs a default hybrid search service over indexed chunks using lexical retrieval plus dense retrieval when vector search is enabled
+- if indexed retrieval has no hits, or when searching draft/rejected review queues, it falls back to repository filtering plus simple substring matching over `title`, `summary`, and `body`
 
-This keeps the GraphQL contract stable while retrieval is still being integrated behind the API layer.
+Dense vector search requires the optional vector migration and `MEMORA_API_ENABLE_VECTOR_SEARCH=true`. Without that flag, API search still uses the same retrieval path with an empty dense backend and lexical indexed chunks.
+
+### Retrieval Trace Inspection
+
+`retrievalTrace(id)` and `retrievalTraces(input)` expose safe diagnostic metadata for debugging retrieval:
+
+- lexical, dense, fused, and final result IDs
+- omitted counts
+- query intent, exactness/semantic scores, and lexical/dense weights when persisted by the retrieval caller
+- safe final-memory details such as ID, title, type, status, visibility, project, summary, and update time
+
+Trace inspection does not expose raw embeddings or raw artifact text.
 
 ### Status Transitions
 

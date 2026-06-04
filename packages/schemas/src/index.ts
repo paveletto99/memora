@@ -135,6 +135,19 @@ export const retrievalTraceSchema = z.object({
   fusedResultIds: z.array(nonEmptyStringSchema),
   id: nonEmptyStringSchema,
   lexicalResultIds: z.array(nonEmptyStringSchema),
+  metadata: z
+    .object({
+      denseResultCount: z.number().int().min(0).optional(),
+      denseWeight: z.number().min(0).optional(),
+      exactnessScore: z.number().min(0).optional(),
+      finalMemoryCount: z.number().int().min(0).optional(),
+      fusedResultCount: z.number().int().min(0).optional(),
+      intent: nonEmptyStringSchema.optional(),
+      lexicalResultCount: z.number().int().min(0).optional(),
+      lexicalWeight: z.number().min(0).optional(),
+      semanticScore: z.number().min(0).optional(),
+    })
+    .optional(),
   omitted: z.object({
     duplicate: z.number().int().min(0),
     lowScore: z.number().int().min(0),
