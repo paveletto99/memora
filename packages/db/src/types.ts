@@ -302,6 +302,18 @@ export type UpdateMemoryStatusInput = {
   updatedAt: string;
 };
 
+export type UpdateMemoryCandidateInput = {
+  body: string;
+  confidence?: MemoryConfidence;
+  id: string;
+  reviewNotes?: string;
+  summary: string;
+  title: string;
+  type: MemoryType;
+  updatedAt: string;
+  visibility: MemoryVisibility;
+};
+
 export type PersistedMemoryChunk = {
   chunkIndex: number;
   chunkText: string;

@@ -1,31 +1,55 @@
 import { z } from "zod";
 
 import {
+  type AuditAction,
+  auditActionSchema,
+  type AuditTargetType,
+  auditTargetTypeSchema,
+  type ConflictSeverity,
+  conflictSeveritySchema,
+  type ConflictStatus,
+  conflictStatusSchema,
+  type ConflictType,
+  conflictTypeSchema,
   type JobRunStatus,
-  type JobRunType,
   jobRunStatusSchema,
+  type JobRunType,
   jobRunTypeSchema,
   type MemoryArtifactSourceType,
-  type MemoryConfidence,
-  type MemoryStatus,
-  type MemoryType,
-  type MemoryVisibility,
   memoryArtifactSourceTypeSchema,
+  type MemoryConfidence,
+  memoryConfidenceSchema,
+  type MemoryStatus,
   memoryStatusSchema,
+  type MemoryType,
   memoryTypeSchema,
+  type MemoryVisibility,
   memoryVisibilitySchema,
   nonEmptyStringSchema,
+  type SkillStatus,
+  skillStatusSchema,
 } from "../src/index.js";
 
 export type {
+  AuditAction,
+  AuditTargetType,
+  ConflictSeverity,
+  ConflictStatus,
+  ConflictType,
   MemoryArtifactSourceType,
   MemoryConfidence,
   MemoryStatus,
   MemoryType,
   MemoryVisibility,
+  SkillStatus,
 } from "../src/index.js";
 
 export {
+  auditActionSchema,
+  auditTargetTypeSchema,
+  conflictSeveritySchema,
+  conflictStatusSchema,
+  conflictTypeSchema,
   jobRunStatusSchema,
   jobRunTypeSchema,
   memoryArtifactSourceTypeSchema,
@@ -34,6 +58,7 @@ export {
   memoryStatusSchema,
   memoryTypeSchema,
   memoryVisibilitySchema,
+  skillStatusSchema,
 } from "../src/index.js";
 
 export const searchMemoriesInputSchema = z.object({
@@ -55,6 +80,17 @@ export const createMemoryCandidateInputSchema = z.object({
   summary: nonEmptyStringSchema.optional(),
   teamId: nonEmptyStringSchema,
   title: nonEmptyStringSchema.optional(),
+  visibility: memoryVisibilitySchema,
+});
+
+export const updateMemoryCandidateInputSchema = z.object({
+  body: nonEmptyStringSchema,
+  confidence: memoryConfidenceSchema.optional(),
+  id: nonEmptyStringSchema,
+  reviewNotes: nonEmptyStringSchema.optional(),
+  summary: nonEmptyStringSchema,
+  title: nonEmptyStringSchema,
+  type: memoryTypeSchema,
   visibility: memoryVisibilitySchema,
 });
 
@@ -98,6 +134,48 @@ export const enqueueMemoryIndexingJobsInputSchema = z.object({
   includeVectorIndexing: z.boolean().optional(),
   maxAttempts: z.number().int().min(1).max(10).optional(),
   memoryId: nonEmptyStringSchema,
+  teamId: nonEmptyStringSchema,
+});
+
+export const listMemoryConflictsInputSchema = z.object({
+  conflictType: conflictTypeSchema.optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+  memoryId: nonEmptyStringSchema.optional(),
+  projectId: nonEmptyStringSchema.optional(),
+  severity: conflictSeveritySchema.optional(),
+  status: conflictStatusSchema.optional(),
+  teamId: nonEmptyStringSchema,
+});
+
+export const updateMemoryConflictStatusInputSchema = z.object({
+  id: nonEmptyStringSchema,
+  resolutionNotes: nonEmptyStringSchema.optional(),
+});
+
+export const listSkillsInputSchema = z.object({
+  limit: z.number().int().min(1).max(100).optional(),
+  name: nonEmptyStringSchema.optional(),
+  ownerTeamId: nonEmptyStringSchema,
+  projectId: nonEmptyStringSchema.optional(),
+  status: skillStatusSchema.optional(),
+});
+
+export const listRetrievalTracesInputSchema = z.object({
+  callerUserId: nonEmptyStringSchema.optional(),
+  createdAfter: nonEmptyStringSchema.optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+  projectId: nonEmptyStringSchema.optional(),
+  teamId: nonEmptyStringSchema,
+});
+
+export const listAuditEventsInputSchema = z.object({
+  action: auditActionSchema.optional(),
+  actorUserId: nonEmptyStringSchema.optional(),
+  createdAfter: nonEmptyStringSchema.optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+  projectId: nonEmptyStringSchema.optional(),
+  targetId: nonEmptyStringSchema.optional(),
+  targetType: auditTargetTypeSchema.optional(),
   teamId: nonEmptyStringSchema,
 });
 
@@ -162,13 +240,85 @@ export type GraphqlJobRun = {
   type: JobRunType;
 };
 
+export type GraphqlMemoryConflict = {
+  conflictType: ConflictType;
+  detectedAt: string;
+  explanation: string;
+  id: string;
+  memoryAId: string;
+  memoryBId: string;
+  projectId?: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+  resolutionNotes?: string;
+  severity: ConflictSeverity;
+  status: ConflictStatus;
+  teamId: string;
+};
+
+export type GraphqlSkill = {
+  approvedAt?: string;
+  approvedBy?: string;
+  createdAt: string;
+  createdBy: string;
+  deprecatedAt?: string;
+  description: string;
+  id: string;
+  name: string;
+  ownerTeamId: string;
+  projectId?: string;
+  promptTemplate: string;
+  requiredTools: string[];
+  sourceMemoryIds: string[];
+  status: SkillStatus;
+  updatedAt: string;
+  version: string;
+};
+
+export type GraphqlRetrievalTrace = {
+  callerUserId: string;
+  createdAt: string;
+  denseResultIds: string[];
+  finalMemoryIds: string[];
+  fusedResultIds: string[];
+  id: string;
+  lexicalResultIds: string[];
+  omitted: {
+    duplicate: number;
+    lowScore: number;
+    stale: number;
+    unauthorized: number;
+  };
+  projectIds?: string[];
+  query: string;
+  teamId: string;
+};
+
+export type GraphqlAuditEvent = {
+  action: AuditAction;
+  actorUserId: string;
+  createdAt: string;
+  id: string;
+  metadataJson?: string;
+  projectId?: string;
+  targetId: string;
+  targetType: AuditTargetType;
+  teamId: string;
+};
+
 export type SearchMemoriesInput = z.infer<typeof searchMemoriesInputSchema>;
 export type CreateMemoryCandidateInput = z.infer<typeof createMemoryCandidateInputSchema>;
+export type UpdateMemoryCandidateInput = z.infer<typeof updateMemoryCandidateInputSchema>;
 export type CreateMemoryArtifactInput = z.infer<typeof createMemoryArtifactInputSchema>;
 export type ListMemoryArtifactsInput = z.infer<typeof listMemoryArtifactsInputSchema>;
 export type ListJobRunsInput = z.infer<typeof listJobRunsInputSchema>;
 export type EnqueueMemoryCandidateExtractionJobInput = z.infer<typeof enqueueMemoryCandidateExtractionJobInputSchema>;
 export type EnqueueMemoryIndexingJobsInput = z.infer<typeof enqueueMemoryIndexingJobsInputSchema>;
+export type ListMemoryConflictsInput = z.infer<typeof listMemoryConflictsInputSchema>;
+export type UpdateMemoryConflictStatusInput = z.infer<typeof updateMemoryConflictStatusInputSchema>;
+export type ListSkillsInput = z.infer<typeof listSkillsInputSchema>;
+export type ListRetrievalTracesInput = z.infer<typeof listRetrievalTracesInputSchema>;
+export type ListAuditEventsInput = z.infer<typeof listAuditEventsInputSchema>;
 
 export const memoraGraphqlTypeDefs = /* GraphQL */ `
 	enum MemoryType {
@@ -228,6 +378,57 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 		canceled
 	}
 
+	enum SkillStatus {
+		draft
+		approved
+		deprecated
+		rejected
+	}
+
+	enum MemoryConflictType {
+		contradictory_decision
+		superseded_memory
+		scope_mismatch
+		stale_memory
+		ambiguous_guidance
+	}
+
+	enum MemoryConflictSeverity {
+		low
+		medium
+		high
+	}
+
+	enum MemoryConflictStatus {
+		open
+		resolved
+		dismissed
+	}
+
+	enum AuditAction {
+		memory_artifact_created
+		memory_candidate_created
+		memory_candidate_approved
+		memory_candidate_rejected
+		memory_deprecated
+		memory_visibility_changed
+		skill_candidate_created
+		skill_approved
+		skill_rejected
+		skill_deprecated
+		retrieval_trace_created
+		job_run_created
+		job_run_updated
+	}
+
+	enum AuditTargetType {
+		memory_artifact
+		memory
+		skill
+		retrieval_trace
+		job_run
+	}
+
 	type MemoryArtifact {
 		contentHash: String
 		createdAt: String!
@@ -283,6 +484,74 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 		type: JobRunType!
 	}
 
+	type MemoryConflict {
+		conflictType: MemoryConflictType!
+		detectedAt: String!
+		explanation: String!
+		id: ID!
+		memoryAId: ID!
+		memoryBId: ID!
+		projectId: ID
+		resolvedAt: String
+		resolvedBy: ID
+		resolutionNotes: String
+		severity: MemoryConflictSeverity!
+		status: MemoryConflictStatus!
+		teamId: ID!
+	}
+
+	type Skill {
+		approvedAt: String
+		approvedBy: ID
+		createdAt: String!
+		createdBy: ID!
+		deprecatedAt: String
+		description: String!
+		id: ID!
+		name: String!
+		ownerTeamId: ID!
+		projectId: ID
+		promptTemplate: String!
+		requiredTools: [String!]!
+		sourceMemoryIds: [ID!]!
+		status: SkillStatus!
+		updatedAt: String!
+		version: String!
+	}
+
+	type RetrievalOmittedCounts {
+		duplicate: Int!
+		lowScore: Int!
+		stale: Int!
+		unauthorized: Int!
+	}
+
+	type RetrievalTrace {
+		callerUserId: ID!
+		createdAt: String!
+		denseResultIds: [ID!]!
+		finalMemoryIds: [ID!]!
+		fusedResultIds: [ID!]!
+		id: ID!
+		lexicalResultIds: [ID!]!
+		omitted: RetrievalOmittedCounts!
+		projectIds: [ID!]
+		query: String!
+		teamId: ID!
+	}
+
+	type AuditEvent {
+		action: AuditAction!
+		actorUserId: ID!
+		createdAt: String!
+		id: ID!
+		metadataJson: String
+		projectId: ID
+		targetId: ID!
+		targetType: AuditTargetType!
+		teamId: ID!
+	}
+
 	input SearchMemoriesInput {
 		limit: Int
 		projectId: ID
@@ -302,6 +571,17 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 		summary: String
 		teamId: ID!
 		title: String
+		visibility: MemoryVisibility!
+	}
+
+	input UpdateMemoryCandidateInput {
+		body: String!
+		confidence: MemoryConfidence
+		id: ID!
+		reviewNotes: String
+		summary: String!
+		title: String!
+		type: MemoryType!
 		visibility: MemoryVisibility!
 	}
 
@@ -348,22 +628,77 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 		teamId: ID!
 	}
 
+	input ListMemoryConflictsInput {
+		conflictType: MemoryConflictType
+		limit: Int
+		memoryId: ID
+		projectId: ID
+		severity: MemoryConflictSeverity
+		status: MemoryConflictStatus
+		teamId: ID!
+	}
+
+	input UpdateMemoryConflictStatusInput {
+		id: ID!
+		resolutionNotes: String
+	}
+
+	input ListSkillsInput {
+		limit: Int
+		name: String
+		ownerTeamId: ID!
+		projectId: ID
+		status: SkillStatus
+	}
+
+	input ListRetrievalTracesInput {
+		callerUserId: ID
+		createdAfter: String
+		limit: Int
+		projectId: ID
+		teamId: ID!
+	}
+
+	input ListAuditEventsInput {
+		action: AuditAction
+		actorUserId: ID
+		createdAfter: String
+		limit: Int
+		projectId: ID
+		targetId: ID
+		targetType: AuditTargetType
+		teamId: ID!
+	}
+
 	type Query {
+		auditEvents(input: ListAuditEventsInput!): [AuditEvent!]!
+		memoryConflict(id: ID!): MemoryConflict
+		memoryConflicts(input: ListMemoryConflictsInput!): [MemoryConflict!]!
 		jobRun(id: ID!): JobRun
 		jobRuns(input: ListJobRunsInput!): [JobRun!]!
 		memory(id: ID!): Memory
 		memoryArtifact(id: ID!): MemoryArtifact
 		memoryArtifacts(input: ListMemoryArtifactsInput!): [MemoryArtifact!]!
+		retrievalTrace(id: ID!): RetrievalTrace
+		retrievalTraces(input: ListRetrievalTracesInput!): [RetrievalTrace!]!
 		searchMemories(input: SearchMemoriesInput!): [Memory!]!
+		skill(id: ID!): Skill
+		skills(input: ListSkillsInput!): [Skill!]!
 	}
 
 	type Mutation {
 		approveMemory(id: ID!, reviewNotes: String): Memory!
+		approveSkill(id: ID!): Skill!
 		createMemoryArtifact(input: CreateMemoryArtifactInput!): MemoryArtifact!
 		createMemoryCandidate(input: CreateMemoryCandidateInput!): Memory!
 		deprecateMemory(id: ID!): Memory!
+		deprecateSkill(id: ID!): Skill!
+		dismissMemoryConflict(input: UpdateMemoryConflictStatusInput!): MemoryConflict!
 		enqueueMemoryCandidateExtractionJob(input: EnqueueMemoryCandidateExtractionJobInput!): JobRun!
 		enqueueMemoryIndexingJobs(input: EnqueueMemoryIndexingJobsInput!): [JobRun!]!
 		rejectMemory(id: ID!, reviewNotes: String): Memory!
+		rejectSkill(id: ID!): Skill!
+		resolveMemoryConflict(input: UpdateMemoryConflictStatusInput!): MemoryConflict!
+		updateMemoryCandidate(input: UpdateMemoryCandidateInput!): Memory!
 	}
 `;

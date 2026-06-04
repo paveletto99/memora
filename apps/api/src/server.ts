@@ -1,18 +1,29 @@
-import { createServer, type Server as HttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { getLogger, initializeLogger } from "@memora/core/logger";
 import {
+  type AuditEventRepository,
+  createAuditEventRepository,
   createJobRunRepository,
   createMemoryArtifactRepository,
+  createMemoryConflictRepository,
   createMemoryRepository,
+  createRetrievalTraceRepository,
+  createSkillRepository,
   type JobRunRepository,
   type JobRunStatus,
   type JobRunType,
   type MemoryArtifactRepository,
+  type MemoryConflictRepository,
   type MemoryRepository,
   openSQLiteConnection,
+  type PersistedAuditEvent,
   type PersistedJobRun,
   type PersistedMemory,
   type PersistedMemoryArtifact,
+  type PersistedMemoryConflict,
+  type PersistedRetrievalTrace,
+  type PersistedSkill,
+  type RetrievalTraceRepository,
+  type SkillRepository,
   type SQLiteConnection,
 } from "@memora/db";
 import type { MemorySearchService, SearchMemoriesRequest, SearchMemoryResult } from "@memora/retrieval";
@@ -21,17 +32,28 @@ import {
   createMemoryCandidateInputSchema,
   enqueueMemoryCandidateExtractionJobInputSchema,
   enqueueMemoryIndexingJobsInputSchema,
+  type GraphqlAuditEvent,
   type GraphqlCallerIdentity,
   type GraphqlJobRun,
   type GraphqlMemory,
   type GraphqlMemoryArtifact,
+  type GraphqlMemoryConflict,
+  type GraphqlRetrievalTrace,
+  type GraphqlSkill,
+  listAuditEventsInputSchema,
   listJobRunsInputSchema,
   listMemoryArtifactsInputSchema,
+  listMemoryConflictsInputSchema,
+  listRetrievalTracesInputSchema,
+  listSkillsInputSchema,
   memoraGraphqlTypeDefs,
   memoryIdentifierSchema,
   searchMemoriesInputSchema,
+  updateMemoryCandidateInputSchema,
+  updateMemoryConflictStatusInputSchema,
 } from "@memora/schemas/graphql";
-import { buildSchema, type ExecutionResult, GraphQLError, type GraphQLSchema, graphql } from "graphql";
+import { buildSchema, type ExecutionResult, graphql, GraphQLError, type GraphQLSchema } from "graphql";
+import { createServer, type Server as HttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 const DEFAULT_LIST_LIMIT = 50;
 const DEFAULT_JOB_MAX_ATTEMPTS = 3;
@@ -60,9 +82,13 @@ const logger = getLogger(["api", "http"]);
 const memoraGraphqlSchema = buildSchema(memoraGraphqlTypeDefs);
 
 type ApiRepositories = {
+  auditEvents: AuditEventRepository;
   jobRuns: JobRunRepository;
   memoryArtifacts: MemoryArtifactRepository;
+  memoryConflicts: MemoryConflictRepository;
   memories: MemoryRepository;
+  retrievalTraces: RetrievalTraceRepository;
+  skills: SkillRepository;
 };
 
 type ApiRetrievalDependencies = {
@@ -77,6 +103,17 @@ type ParsedCreateMemoryCandidateInput = {
   summary?: string;
   teamId: string;
   title?: string;
+  visibility: GraphqlMemory["visibility"];
+};
+
+type ParsedUpdateMemoryCandidateInput = {
+  body: string;
+  confidence?: GraphqlMemory["confidence"];
+  id: string;
+  reviewNotes?: string;
+  summary: string;
+  title: string;
+  type: GraphqlMemory["type"];
   visibility: GraphqlMemory["visibility"];
 };
 
@@ -132,6 +169,48 @@ type ParsedSearchMemoriesInput = {
   type?: GraphqlMemory["type"];
   updatedAfter?: string;
   visibility?: GraphqlMemory["visibility"];
+};
+
+type ParsedListMemoryConflictsInput = {
+  conflictType?: GraphqlMemoryConflict["conflictType"];
+  limit?: number;
+  memoryId?: string;
+  projectId?: string;
+  severity?: GraphqlMemoryConflict["severity"];
+  status?: GraphqlMemoryConflict["status"];
+  teamId: string;
+};
+
+type ParsedUpdateMemoryConflictStatusInput = {
+  id: string;
+  resolutionNotes?: string;
+};
+
+type ParsedListSkillsInput = {
+  limit?: number;
+  name?: string;
+  ownerTeamId: string;
+  projectId?: string;
+  status?: GraphqlSkill["status"];
+};
+
+type ParsedListRetrievalTracesInput = {
+  callerUserId?: string;
+  createdAfter?: string;
+  limit?: number;
+  projectId?: string;
+  teamId: string;
+};
+
+type ParsedListAuditEventsInput = {
+  action?: GraphqlAuditEvent["action"];
+  actorUserId?: string;
+  createdAfter?: string;
+  limit?: number;
+  projectId?: string;
+  targetId?: string;
+  targetType?: GraphqlAuditEvent["targetType"];
+  teamId: string;
 };
 
 export type MemoraGraphqlErrorCode =
@@ -211,6 +290,33 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
       return transitionMemoryStatus(dependencies.repositories, now, caller, rawId, "draft", "approved", rawReviewNotes);
     },
 
+    approveSkill(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlSkill {
+      return transitionSkillStatus(dependencies.repositories, now, caller, rawId, "draft", "approved");
+    },
+
+    auditEvents(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlAuditEvent[] {
+      const input = parseWithSchema<ParsedListAuditEventsInput>(listAuditEventsInputSchema, rawInput);
+      const requestedLimit = input.limit ?? DEFAULT_LIST_LIMIT;
+
+      assertTeamAccess(input.teamId, caller);
+      assertProjectAccess(input.projectId, caller);
+      assertIsoTimestamp(input.createdAfter, "createdAfter");
+
+      return dependencies.repositories.auditEvents
+        .listAuditEvents({
+          action: input.action,
+          actorUserId: input.actorUserId,
+          createdAfter: input.createdAfter,
+          limit: requestedLimit,
+          projectId: input.projectId,
+          targetId: input.targetId,
+          targetType: input.targetType,
+          teamId: input.teamId,
+        })
+        .filter((event) => canAccessAuditEvent(event, caller))
+        .map(toGraphqlAuditEvent);
+    },
+
     createMemoryArtifact(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlMemoryArtifact {
       const input = parseWithSchema<ParsedCreateMemoryArtifactInput>(createMemoryArtifactInputSchema, rawInput);
       const timestamp = now().toISOString();
@@ -218,7 +324,7 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
       assertTeamAccess(input.teamId, caller);
       assertProjectAccess(input.projectId, caller);
 
-      return dependencies.repositories.memoryArtifacts.createMemoryArtifact({
+      const artifact = dependencies.repositories.memoryArtifacts.createMemoryArtifact({
         contentHash: input.contentHash,
         createdAt: timestamp,
         createdBy: caller.userId,
@@ -231,6 +337,16 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
         title: input.title,
         updatedAt: timestamp,
       });
+
+      recordAuditEvent(dependencies.repositories, now, caller, {
+        action: "memory_artifact_created",
+        projectId: artifact.projectId,
+        targetId: artifact.id,
+        targetType: "memory_artifact",
+        teamId: artifact.teamId,
+      });
+
+      return artifact;
     },
 
     createMemoryCandidate(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlMemory {
@@ -247,7 +363,7 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
 
       ensureCandidateContentIsSafe(title, summary, body);
 
-      return dependencies.repositories.memories.createMemoryCandidate({
+      const candidate = dependencies.repositories.memories.createMemoryCandidate({
         body,
         createdAt: timestamp,
         createdBy: caller.userId,
@@ -262,10 +378,32 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
         updatedAt: timestamp,
         visibility: input.visibility,
       });
+
+      recordAuditEvent(dependencies.repositories, now, caller, {
+        action: "memory_candidate_created",
+        metadata: {
+          confidence: candidate.confidence,
+          visibility: candidate.visibility,
+        },
+        projectId: candidate.projectId,
+        targetId: candidate.id,
+        targetType: "memory",
+        teamId: candidate.teamId,
+      });
+
+      return candidate;
     },
 
     deprecateMemory(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlMemory {
       return transitionMemoryStatus(dependencies.repositories, now, caller, rawId, "approved", "deprecated");
+    },
+
+    deprecateSkill(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlSkill {
+      return transitionSkillStatus(dependencies.repositories, now, caller, rawId, "approved", "deprecated");
+    },
+
+    dismissMemoryConflict(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlMemoryConflict {
+      return transitionMemoryConflictStatus(dependencies.repositories, now, caller, rawInput, "dismissed");
     },
 
     enqueueMemoryCandidateExtractionJob(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlJobRun {
@@ -405,6 +543,37 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
       return canAccessMemoryArtifact(artifact, caller) ? artifact : null;
     },
 
+    memoryConflict(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlMemoryConflict | null {
+      const id = parseWithSchema<string>(memoryIdentifierSchema, rawId);
+      const conflict = dependencies.repositories.memoryConflicts.getMemoryConflictById(id);
+
+      if (!conflict) {
+        return null;
+      }
+
+      return canAccessMemoryConflict(conflict, dependencies.repositories, caller) ? conflict : null;
+    },
+
+    memoryConflicts(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlMemoryConflict[] {
+      const input = parseWithSchema<ParsedListMemoryConflictsInput>(listMemoryConflictsInputSchema, rawInput);
+      const requestedLimit = input.limit ?? DEFAULT_LIST_LIMIT;
+
+      assertTeamAccess(input.teamId, caller);
+      assertProjectAccess(input.projectId, caller);
+
+      return dependencies.repositories.memoryConflicts
+        .listMemoryConflicts({
+          conflictType: input.conflictType,
+          limit: requestedLimit,
+          memoryId: input.memoryId,
+          projectId: input.projectId,
+          severity: input.severity,
+          status: input.status,
+          teamId: input.teamId,
+        })
+        .filter((conflict) => canAccessMemoryConflict(conflict, dependencies.repositories, caller));
+    },
+
     memoryArtifacts(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlMemoryArtifact[] {
       const input = parseWithSchema<ParsedListMemoryArtifactsInput>(listMemoryArtifactsInputSchema, rawInput);
       const requestedLimit = input.limit ?? DEFAULT_LIST_LIMIT;
@@ -428,6 +597,44 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
 
     rejectMemory(rawId: unknown, caller: GraphqlCallerIdentity, rawReviewNotes?: unknown): GraphqlMemory {
       return transitionMemoryStatus(dependencies.repositories, now, caller, rawId, "draft", "rejected", rawReviewNotes);
+    },
+
+    rejectSkill(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlSkill {
+      return transitionSkillStatus(dependencies.repositories, now, caller, rawId, "draft", "rejected");
+    },
+
+    resolveMemoryConflict(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlMemoryConflict {
+      return transitionMemoryConflictStatus(dependencies.repositories, now, caller, rawInput, "resolved");
+    },
+
+    retrievalTrace(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlRetrievalTrace | null {
+      const id = parseWithSchema<string>(memoryIdentifierSchema, rawId);
+      const trace = dependencies.repositories.retrievalTraces.getRetrievalTraceById(id);
+
+      if (!trace) {
+        return null;
+      }
+
+      return canAccessRetrievalTrace(trace, caller) ? trace : null;
+    },
+
+    retrievalTraces(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlRetrievalTrace[] {
+      const input = parseWithSchema<ParsedListRetrievalTracesInput>(listRetrievalTracesInputSchema, rawInput);
+      const requestedLimit = input.limit ?? DEFAULT_LIST_LIMIT;
+
+      assertTeamAccess(input.teamId, caller);
+      assertProjectAccess(input.projectId, caller);
+      assertIsoTimestamp(input.createdAfter, "createdAfter");
+
+      return dependencies.repositories.retrievalTraces
+        .listRetrievalTraces({
+          callerUserId: input.callerUserId,
+          createdAfter: input.createdAfter,
+          limit: requestedLimit,
+          projectId: input.projectId,
+          teamId: input.teamId,
+        })
+        .filter((trace) => canAccessRetrievalTrace(trace, caller));
     },
 
     async searchMemories(rawInput: unknown, caller: GraphqlCallerIdentity): Promise<GraphqlMemory[]> {
@@ -463,6 +670,67 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
       return memories
         .filter((memory) => canAccessMemory(memory, caller) && matchesQuery(memory, input.query))
         .slice(0, requestedLimit);
+    },
+
+    skill(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlSkill | null {
+      const id = parseWithSchema<string>(memoryIdentifierSchema, rawId);
+      const skill = dependencies.repositories.skills.getSkillById(id);
+
+      if (!skill) {
+        return null;
+      }
+
+      return canAccessSkill(skill, caller) ? skill : null;
+    },
+
+    skills(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlSkill[] {
+      const input = parseWithSchema<ParsedListSkillsInput>(listSkillsInputSchema, rawInput);
+      const requestedLimit = input.limit ?? DEFAULT_LIST_LIMIT;
+
+      assertTeamAccess(input.ownerTeamId, caller);
+      assertProjectAccess(input.projectId, caller);
+
+      return dependencies.repositories.skills
+        .listSkills({
+          limit: requestedLimit,
+          name: input.name,
+          ownerTeamId: input.ownerTeamId,
+          projectId: input.projectId,
+          status: input.status,
+        })
+        .filter((skill) => canAccessSkill(skill, caller));
+    },
+
+    updateMemoryCandidate(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlMemory {
+      const input = parseWithSchema<ParsedUpdateMemoryCandidateInput>(updateMemoryCandidateInputSchema, rawInput);
+      const memory = requireMutableMemory(dependencies.repositories, input.id, caller);
+
+      if (memory.status !== "draft") {
+        throw new MemoraGraphqlServiceError(
+          "ConflictError",
+          `Memory ${memory.id} must be draft before candidate fields can be edited.`,
+        );
+      }
+
+      ensureCandidateContentIsSafe(input.title, input.summary, input.body, input.reviewNotes ?? "");
+
+      const updatedMemory = dependencies.repositories.memories.updateMemoryCandidate({
+        body: input.body,
+        confidence: input.confidence,
+        id: memory.id,
+        reviewNotes: input.reviewNotes,
+        summary: input.summary,
+        title: input.title,
+        type: input.type,
+        updatedAt: now().toISOString(),
+        visibility: input.visibility,
+      });
+
+      if (!updatedMemory) {
+        throw new MemoraGraphqlServiceError("InternalError", `Failed to update memory ${memory.id}.`);
+      }
+
+      return updatedMemory;
     },
   };
 }
@@ -624,6 +892,61 @@ function canAccessMemory(memory: PersistedMemory, caller: GraphqlCallerIdentity)
   return true;
 }
 
+function canAccessAuditEvent(event: PersistedAuditEvent, caller: GraphqlCallerIdentity): boolean {
+  if (!caller.teamId || caller.teamId !== event.teamId) {
+    return false;
+  }
+
+  if (event.projectId && caller.projectIds.length > 0 && !caller.projectIds.includes(event.projectId)) {
+    return false;
+  }
+
+  return true;
+}
+
+function canAccessMemoryConflict(
+  conflict: PersistedMemoryConflict,
+  repositories: ApiRepositories,
+  caller: GraphqlCallerIdentity,
+): boolean {
+  if (!caller.teamId || caller.teamId !== conflict.teamId) {
+    return false;
+  }
+
+  if (conflict.projectId && caller.projectIds.length > 0 && !caller.projectIds.includes(conflict.projectId)) {
+    return false;
+  }
+
+  const memoryA = repositories.memories.getMemoryById(conflict.memoryAId);
+  const memoryB = repositories.memories.getMemoryById(conflict.memoryBId);
+
+  return Boolean(memoryA && memoryB && canAccessMemory(memoryA, caller) && canAccessMemory(memoryB, caller));
+}
+
+function canAccessRetrievalTrace(trace: PersistedRetrievalTrace, caller: GraphqlCallerIdentity): boolean {
+  if (!caller.teamId || caller.teamId !== trace.teamId) {
+    return false;
+  }
+
+  if (trace.projectIds && caller.projectIds.length > 0) {
+    return trace.projectIds.every((projectId) => caller.projectIds.includes(projectId));
+  }
+
+  return true;
+}
+
+function canAccessSkill(skill: PersistedSkill, caller: GraphqlCallerIdentity): boolean {
+  if (!caller.teamId || caller.teamId !== skill.ownerTeamId) {
+    return false;
+  }
+
+  if (skill.projectId && caller.projectIds.length > 0 && !caller.projectIds.includes(skill.projectId)) {
+    return false;
+  }
+
+  return true;
+}
+
 function canAccessJobRun(job: PersistedJobRun, repositories: ApiRepositories, caller: GraphqlCallerIdentity): boolean {
   if (!caller.teamId || caller.teamId !== job.teamId) {
     return false;
@@ -644,6 +967,20 @@ function canAccessJobRun(job: PersistedJobRun, repositories: ApiRepositories, ca
   }
 
   return job.createdBy === caller.userId;
+}
+
+function toGraphqlAuditEvent(event: PersistedAuditEvent): GraphqlAuditEvent {
+  return {
+    action: event.action,
+    actorUserId: event.actorUserId,
+    createdAt: event.createdAt,
+    id: event.id,
+    metadataJson: event.metadata ? JSON.stringify(event.metadata) : undefined,
+    projectId: event.projectId,
+    targetId: event.targetId,
+    targetType: event.targetType,
+    teamId: event.teamId,
+  };
 }
 
 function closeHttpServer(server: HttpServer): Promise<void> {
@@ -689,12 +1026,20 @@ function createRootValue(services: MemoraGraphqlServices): Record<string, unknow
   return {
     approveMemory: ({ id, reviewNotes }: { id: string; reviewNotes?: string }, context: unknown) =>
       executeResolver(() => services.approveMemory(id, getCallerFromContext(context), reviewNotes)),
+    approveSkill: ({ id }: { id: string }, context: unknown) =>
+      executeResolver(() => services.approveSkill(id, getCallerFromContext(context))),
+    auditEvents: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
+      executeResolver(() => services.auditEvents(input, getCallerFromContext(context))),
     createMemoryArtifact: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
       executeResolver(() => services.createMemoryArtifact(input, getCallerFromContext(context))),
     createMemoryCandidate: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
       executeResolver(() => services.createMemoryCandidate(input, getCallerFromContext(context))),
     deprecateMemory: ({ id }: { id: string }, context: unknown) =>
       executeResolver(() => services.deprecateMemory(id, getCallerFromContext(context))),
+    deprecateSkill: ({ id }: { id: string }, context: unknown) =>
+      executeResolver(() => services.deprecateSkill(id, getCallerFromContext(context))),
+    dismissMemoryConflict: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
+      executeResolver(() => services.dismissMemoryConflict(input, getCallerFromContext(context))),
     enqueueMemoryCandidateExtractionJob: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
       executeResolver(() => services.enqueueMemoryCandidateExtractionJob(input, getCallerFromContext(context))),
     enqueueMemoryIndexingJobs: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
@@ -709,10 +1054,28 @@ function createRootValue(services: MemoraGraphqlServices): Record<string, unknow
       executeResolver(() => services.memoryArtifact(id, getCallerFromContext(context))),
     memoryArtifacts: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
       executeResolver(() => services.memoryArtifacts(input, getCallerFromContext(context))),
+    memoryConflict: ({ id }: { id: string }, context: unknown) =>
+      executeResolver(() => services.memoryConflict(id, getCallerFromContext(context))),
+    memoryConflicts: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
+      executeResolver(() => services.memoryConflicts(input, getCallerFromContext(context))),
     rejectMemory: ({ id, reviewNotes }: { id: string; reviewNotes?: string }, context: unknown) =>
       executeResolver(() => services.rejectMemory(id, getCallerFromContext(context), reviewNotes)),
+    rejectSkill: ({ id }: { id: string }, context: unknown) =>
+      executeResolver(() => services.rejectSkill(id, getCallerFromContext(context))),
+    resolveMemoryConflict: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
+      executeResolver(() => services.resolveMemoryConflict(input, getCallerFromContext(context))),
+    retrievalTrace: ({ id }: { id: string }, context: unknown) =>
+      executeResolver(() => services.retrievalTrace(id, getCallerFromContext(context))),
+    retrievalTraces: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
+      executeResolver(() => services.retrievalTraces(input, getCallerFromContext(context))),
     searchMemories: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
       executeResolver(() => services.searchMemories(input, getCallerFromContext(context))),
+    skill: ({ id }: { id: string }, context: unknown) =>
+      executeResolver(() => services.skill(id, getCallerFromContext(context))),
+    skills: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
+      executeResolver(() => services.skills(input, getCallerFromContext(context))),
+    updateMemoryCandidate: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
+      executeResolver(() => services.updateMemoryCandidate(input, getCallerFromContext(context))),
   };
 }
 
@@ -1065,6 +1428,32 @@ function createOrReuseActiveJobRun(
   return repository.createJobRun(jobRun);
 }
 
+function recordAuditEvent(
+  repositories: ApiRepositories,
+  now: () => Date,
+  caller: GraphqlCallerIdentity,
+  input: {
+    action: PersistedAuditEvent["action"];
+    metadata?: Record<string, unknown>;
+    projectId?: string;
+    targetId: string;
+    targetType: PersistedAuditEvent["targetType"];
+    teamId: string;
+  },
+): void {
+  repositories.auditEvents.createAuditEvent({
+    action: input.action,
+    actorUserId: caller.userId,
+    createdAt: now().toISOString(),
+    id: crypto.randomUUID(),
+    metadata: input.metadata,
+    projectId: input.projectId,
+    targetId: input.targetId,
+    targetType: input.targetType,
+    teamId: input.teamId,
+  });
+}
+
 function findActiveJobRun(
   repository: JobRunRepository,
   input: {
@@ -1114,9 +1503,13 @@ async function resolveRepositories(options: CreateMemoraGraphqlServerOptions): P
       connection,
       ownsConnection: true,
       repositories: {
+        auditEvents: createAuditEventRepository(connection),
         jobRuns: createJobRunRepository(connection),
+        memoryConflicts: createMemoryConflictRepository(connection),
         memories: createMemoryRepository(connection),
         memoryArtifacts: createMemoryArtifactRepository(connection),
+        retrievalTraces: createRetrievalTraceRepository(connection),
+        skills: createSkillRepository(connection),
       },
     };
   } catch (error) {
@@ -1174,7 +1567,116 @@ function transitionMemoryStatus(
     throw new MemoraGraphqlServiceError("InternalError", `Failed to update memory ${memory.id}.`);
   }
 
+  const actionByStatus: Partial<Record<PersistedMemory["status"], PersistedAuditEvent["action"]>> = {
+    approved: "memory_candidate_approved",
+    deprecated: "memory_deprecated",
+    rejected: "memory_candidate_rejected",
+  };
+  const auditAction = actionByStatus[nextStatus];
+
+  if (auditAction) {
+    recordAuditEvent(repositories, now, caller, {
+      action: auditAction,
+      metadata: {
+        previousStatus: expectedStatus,
+        reviewNotes: updatedMemory.reviewNotes,
+      },
+      projectId: updatedMemory.projectId,
+      targetId: updatedMemory.id,
+      targetType: "memory",
+      teamId: updatedMemory.teamId,
+    });
+  }
+
   return updatedMemory;
+}
+
+function transitionMemoryConflictStatus(
+  repositories: ApiRepositories,
+  now: () => Date,
+  caller: GraphqlCallerIdentity,
+  rawInput: unknown,
+  nextStatus: PersistedMemoryConflict["status"],
+): GraphqlMemoryConflict {
+  const input = parseWithSchema<ParsedUpdateMemoryConflictStatusInput>(updateMemoryConflictStatusInputSchema, rawInput);
+  const conflict = requireAccessibleMemoryConflict(repositories, input.id, caller, "mutate");
+
+  if (conflict.status !== "open") {
+    throw new MemoraGraphqlServiceError(
+      "ConflictError",
+      `Memory conflict ${conflict.id} must be open before it can transition to ${nextStatus}.`,
+    );
+  }
+
+  const updatedConflict = repositories.memoryConflicts.updateMemoryConflictStatus({
+    id: conflict.id,
+    resolutionNotes: input.resolutionNotes,
+    resolvedAt: now().toISOString(),
+    resolvedBy: caller.userId,
+    status: nextStatus,
+  });
+
+  if (!updatedConflict) {
+    throw new MemoraGraphqlServiceError("InternalError", `Failed to update memory conflict ${conflict.id}.`);
+  }
+
+  return updatedConflict;
+}
+
+function transitionSkillStatus(
+  repositories: ApiRepositories,
+  now: () => Date,
+  caller: GraphqlCallerIdentity,
+  rawId: unknown,
+  expectedStatus: PersistedSkill["status"],
+  nextStatus: PersistedSkill["status"],
+): GraphqlSkill {
+  const id = parseWithSchema<string>(memoryIdentifierSchema, rawId);
+  const skill = requireAccessibleSkill(repositories, id, caller, "mutate");
+  const timestamp = now().toISOString();
+
+  if (skill.status !== expectedStatus) {
+    throw new MemoraGraphqlServiceError(
+      "ConflictError",
+      `Skill ${skill.id} must be ${expectedStatus} before it can transition to ${nextStatus}.`,
+    );
+  }
+
+  const updatedSkill = repositories.skills.updateSkillStatus({
+    approvedAt: nextStatus === "approved" ? timestamp : undefined,
+    approvedBy: nextStatus === "approved" ? caller.userId : undefined,
+    deprecatedAt: nextStatus === "deprecated" ? timestamp : undefined,
+    id: skill.id,
+    status: nextStatus,
+    updatedAt: timestamp,
+  });
+
+  if (!updatedSkill) {
+    throw new MemoraGraphqlServiceError("InternalError", `Failed to update skill ${skill.id}.`);
+  }
+
+  const actionByStatus: Partial<Record<PersistedSkill["status"], PersistedAuditEvent["action"]>> = {
+    approved: "skill_approved",
+    deprecated: "skill_deprecated",
+    rejected: "skill_rejected",
+  };
+  const auditAction = actionByStatus[nextStatus];
+
+  if (auditAction) {
+    recordAuditEvent(repositories, now, caller, {
+      action: auditAction,
+      metadata: {
+        previousStatus: expectedStatus,
+        version: updatedSkill.version,
+      },
+      projectId: updatedSkill.projectId,
+      targetId: updatedSkill.id,
+      targetType: "skill",
+      teamId: updatedSkill.ownerTeamId,
+    });
+  }
+
+  return updatedSkill;
 }
 
 function requireAccessibleMemory(
@@ -1219,6 +1721,50 @@ function requireAccessibleMemoryArtifact(
   }
 
   return artifact;
+}
+
+function requireAccessibleMemoryConflict(
+  repositories: ApiRepositories,
+  id: string,
+  caller: GraphqlCallerIdentity,
+  actionDescription: string,
+): PersistedMemoryConflict {
+  const conflict = repositories.memoryConflicts.getMemoryConflictById(id);
+
+  if (!conflict) {
+    throw new MemoraGraphqlServiceError("NotFoundError", `Memory conflict ${id} was not found.`);
+  }
+
+  if (!canAccessMemoryConflict(conflict, repositories, caller)) {
+    throw new MemoraGraphqlServiceError(
+      "UnauthorizedError",
+      `Caller is not authorized to ${actionDescription} memory conflict ${id}.`,
+    );
+  }
+
+  return conflict;
+}
+
+function requireAccessibleSkill(
+  repositories: ApiRepositories,
+  id: string,
+  caller: GraphqlCallerIdentity,
+  actionDescription: string,
+): PersistedSkill {
+  const skill = repositories.skills.getSkillById(id);
+
+  if (!skill) {
+    throw new MemoraGraphqlServiceError("NotFoundError", `Skill ${id} was not found.`);
+  }
+
+  if (!canAccessSkill(skill, caller)) {
+    throw new MemoraGraphqlServiceError(
+      "UnauthorizedError",
+      `Caller is not authorized to ${actionDescription} skill ${id}.`,
+    );
+  }
+
+  return skill;
 }
 
 function requireMutableMemory(

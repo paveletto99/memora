@@ -1,7 +1,7 @@
 <script lang="ts">
-import { AlertTriangle, Check, ExternalLink, FileText, MoreVertical, Pencil, X } from "lucide-svelte";
 import { confidenceTone, formatDate, memoryTypeLabel, riskTone, statusTone } from "$lib/format";
 import type { MemoryConflict, ReviewCandidate } from "$lib/mvp-data";
+import { AlertTriangle, Check, ExternalLink, FileText, MoreVertical, Pencil, X } from "lucide-svelte";
 import Pill from "./Pill.svelte";
 
 type Props = {
@@ -33,7 +33,11 @@ const selectedConflict = $derived(
   <section class="min-w-0">
     <div class="mb-3 flex items-center justify-between">
       <div class="font-mono text-xs uppercase text-oxide-muted">human review queue</div>
-      <button class="oxide-button oxide-button-primary" type="button"><Check class="size-4" /> Approve selected</button>
+      <form method="POST" action="?/approveMemory">
+        <input type="hidden" name="candidateId" value={selectedCandidate.id} />
+        <input type="hidden" name="reviewerNotes" value={selectedCandidate.reviewerNotes} />
+        <button class="oxide-button oxide-button-primary" type="submit"><Check class="size-4" /> Approve selected</button>
+      </form>
     </div>
 
     <div class="overflow-x-auto">
@@ -139,8 +143,16 @@ const selectedConflict = $derived(
       </div>
 
       <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
-        <button class="oxide-button oxide-button-primary" type="button"><Check class="size-4" /> Approve</button>
-        <button class="oxide-button" type="button"><X class="size-4" /> Reject</button>
+        <form method="POST" action="?/approveMemory">
+          <input type="hidden" name="candidateId" value={selectedCandidate.id} />
+          <input type="hidden" name="reviewerNotes" value={selectedCandidate.reviewerNotes} />
+          <button class="oxide-button oxide-button-primary w-full" type="submit"><Check class="size-4" /> Approve</button>
+        </form>
+        <form method="POST" action="?/rejectMemory">
+          <input type="hidden" name="candidateId" value={selectedCandidate.id} />
+          <input type="hidden" name="reviewerNotes" value={selectedCandidate.reviewerNotes} />
+          <button class="oxide-button w-full" type="submit"><X class="size-4" /> Reject</button>
+        </form>
         <button class="oxide-button" type="button" onclick={() => onOpenEditor(selectedCandidate.id)}>
           <Pencil class="size-4" /> Edit candidate
         </button>

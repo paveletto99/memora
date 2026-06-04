@@ -1,7 +1,7 @@
 <script lang="ts">
-import { Check, Code2, Sparkles, X } from "lucide-svelte";
-import { formatDate, memoryTypeLabel, statusTone } from "$lib/format";
+import { formatDate, statusTone } from "$lib/format";
 import type { ApprovedMemory, ReviewCandidate, SkillDraft } from "$lib/mvp-data";
+import { Check, Code2, Sparkles, X } from "lucide-svelte";
 import Pill from "./Pill.svelte";
 
 type Props = {
@@ -106,8 +106,14 @@ function isCandidate(id: string): boolean {
       <section class="oxide-panel p-4">
         <div class="mb-3 font-mono text-xs uppercase text-oxide-muted">actions</div>
         <div class="grid gap-2">
-          <button class="oxide-button oxide-button-primary" type="button"><Check class="size-4" /> Approve skill</button>
-          <button class="oxide-button" type="button"><X class="size-4" /> Reject skill</button>
+          <form method="POST" action="?/approveSkill">
+            <input type="hidden" name="skillId" value={selectedSkill.id} />
+            <button class="oxide-button oxide-button-primary w-full" type="submit"><Check class="size-4" /> Approve skill</button>
+          </form>
+          <form method="POST" action="?/rejectSkill">
+            <input type="hidden" name="skillId" value={selectedSkill.id} />
+            <button class="oxide-button w-full" type="submit"><X class="size-4" /> Reject skill</button>
+          </form>
           <button class="oxide-button" type="button">Request edits</button>
         </div>
       </section>

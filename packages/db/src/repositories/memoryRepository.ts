@@ -4,6 +4,7 @@ import type {
   CreateMemoryInput,
   ListMemoriesOptions,
   PersistedMemory,
+  UpdateMemoryCandidateInput,
   UpdateMemoryStatusInput,
 } from "../types.js";
 
@@ -60,6 +61,7 @@ export type MemoryRepository = {
   createMemoryCandidate(input: CreateMemoryCandidateInput): PersistedMemory;
   getMemoryById(id: string): PersistedMemory | null;
   listMemories(options?: ListMemoriesOptions): PersistedMemory[];
+  updateMemoryCandidate(input: UpdateMemoryCandidateInput): PersistedMemory | null;
   updateMemoryStatus(input: UpdateMemoryStatusInput): PersistedMemory | null;
 };
 
@@ -98,6 +100,13 @@ export function createMemoryRepository(connection: SQLiteConnection): MemoryRepo
   const updateMemoryStatus = connection.prepare(`
     UPDATE memories
     SET status = ?, updated_at = ?, reviewed_by = ?, reviewed_at = ?, review_notes = ?
+    WHERE id = ?
+    RETURNING ${MEMORY_COLUMNS};
+  `);
+
+  const updateMemoryCandidate = connection.prepare(`
+    UPDATE memories
+    SET type = ?, title = ?, summary = ?, body = ?, visibility = ?, confidence = ?, review_notes = ?, updated_at = ?
     WHERE id = ?
     RETURNING ${MEMORY_COLUMNS};
   `);
@@ -196,6 +205,23 @@ export function createMemoryRepository(connection: SQLiteConnection): MemoryRepo
 
       return rows.map(mapMemoryRow);
     },
+    updateMemoryCandidate(input: UpdateMemoryCandidateInput): PersistedMemory | null {
+      validateUpdateMemoryCandidateInput(input);
+
+      const row = updateMemoryCandidate.get<MemoryRow>(
+        input.type,
+        input.title,
+        input.summary,
+        input.body,
+        input.visibility,
+        input.confidence ?? null,
+        input.reviewNotes ?? null,
+        input.updatedAt,
+        input.id,
+      );
+
+      return row ? mapMemoryRow(row) : null;
+    },
     updateMemoryStatus(input: UpdateMemoryStatusInput): PersistedMemory | null {
       assertNonEmptyString(input.id, "id");
       assertNonEmptyString(input.updatedAt, "updatedAt");
@@ -249,6 +275,24 @@ function mapMemoryRow(row: MemoryRow): PersistedMemory {
     updatedAt: row.updated_at,
     visibility: row.visibility,
   };
+}
+
+function validateUpdateMemoryCandidateInput(input: UpdateMemoryCandidateInput): void {
+  assertNonEmptyString(input.id, "id");
+  assertNonEmptyString(input.type, "type");
+  assertNonEmptyString(input.title, "title");
+  assertNonEmptyString(input.summary, "summary");
+  assertNonEmptyString(input.body, "body");
+  assertNonEmptyString(input.visibility, "visibility");
+  assertNonEmptyString(input.updatedAt, "updatedAt");
+
+  if (input.confidence) {
+    assertNonEmptyString(input.confidence, "confidence");
+  }
+
+  if (input.reviewNotes) {
+    assertNonEmptyString(input.reviewNotes, "reviewNotes");
+  }
 }
 
 function normalizeLimit(limit: number | undefined, fallback: number): number {

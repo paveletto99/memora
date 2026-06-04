@@ -2,15 +2,16 @@
 import ArtifactViewer from "$lib/components/ArtifactViewer.svelte";
 import AuditTraceView from "$lib/components/AuditTraceView.svelte";
 import ConflictReview from "$lib/components/ConflictReview.svelte";
+import EmptyState from "$lib/components/EmptyState.svelte";
 import MemoryEditor from "$lib/components/MemoryEditor.svelte";
 import MvpShell from "$lib/components/MvpShell.svelte";
 import ReviewQueue from "$lib/components/ReviewQueue.svelte";
 import SearchView from "$lib/components/SearchView.svelte";
 import SkillReview from "$lib/components/SkillReview.svelte";
 import { createEditorDraft, type EditorDraft, type WorkbenchView } from "$lib/mvp-data";
-import type { PageData } from "./$types";
+import type { ActionData, PageData } from "./$types";
 
-let { data }: { data: PageData } = $props();
+let { data, form }: { data: PageData; form: ActionData } = $props();
 
 let activeView = $state<WorkbenchView>("review");
 let selectedCandidateId = $state("");
@@ -24,7 +25,7 @@ const selectedCandidate = $derived(
   data.mvp.candidates.find((candidate) => candidate.id === selectedCandidateId) ?? data.mvp.candidates[0],
 );
 const selectedArtifact = $derived(
-  data.mvp.artifacts.find((artifact) => artifact.id === (selectedArtifactId || selectedCandidate.sourceArtifactId)) ??
+  data.mvp.artifacts.find((artifact) => artifact.id === (selectedArtifactId || selectedCandidate?.sourceArtifactId)) ??
     data.mvp.artifacts[0],
 );
 const selectedConflict = $derived(
@@ -32,7 +33,7 @@ const selectedConflict = $derived(
 );
 const selectedSkill = $derived(data.mvp.skills.find((skill) => skill.id === selectedSkillId) ?? data.mvp.skills[0]);
 const selectedTrace = $derived(data.mvp.traces.find((trace) => trace.id === selectedTraceId) ?? data.mvp.traces[0]);
-const visibleDraft = $derived(editorDraft ?? createEditorDraft(selectedCandidate));
+const visibleDraft = $derived(selectedCandidate ? (editorDraft ?? createEditorDraft(selectedCandidate)) : undefined);
 
 function selectCandidate(candidateId: string): void {
   const candidate = data.mvp.candidates.find((item) => item.id === candidateId);
@@ -79,72 +80,102 @@ function openConflict(conflictId: string): void {
     activeView = view;
   }}
 >
+  {#if form?.error}
+    <div class="mb-4 border border-oxide-red/50 bg-oxide-red-soft px-4 py-3 text-sm text-oxide-red">{form.error}</div>
+  {:else if form?.message}
+    <div class="mb-4 border border-oxide-green/50 bg-oxide-green-soft px-4 py-3 text-sm text-oxide-green">{form.message}</div>
+  {/if}
+
   {#if activeView === "review"}
-    <ReviewQueue
-      candidates={data.mvp.candidates}
-      conflicts={data.mvp.conflicts}
-      selectedCandidate={selectedCandidate}
-      onOpenArtifact={openArtifact}
-      onOpenConflict={openConflict}
-      onOpenEditor={openEditor}
-      onSelectCandidate={selectCandidate}
-    />
+    {#if selectedCandidate}
+      <ReviewQueue
+        candidates={data.mvp.candidates}
+        conflicts={data.mvp.conflicts}
+        selectedCandidate={selectedCandidate}
+        onOpenArtifact={openArtifact}
+        onOpenConflict={openConflict}
+        onOpenEditor={openEditor}
+        onSelectCandidate={selectCandidate}
+      />
+    {:else}
+      <EmptyState title="No draft candidates" description="The review queue is empty for the configured team and project scope." />
+    {/if}
   {:else if activeView === "artifact"}
-    <ArtifactViewer
-      artifacts={data.mvp.artifacts}
-      candidates={data.mvp.candidates}
-      memories={data.mvp.approvedMemories}
-      selectedArtifact={selectedArtifact}
-      onOpenCandidate={openCandidate}
-      onSelectArtifact={(artifactId) => {
-        selectedArtifactId = artifactId;
-      }}
-    />
+    {#if selectedArtifact}
+      <ArtifactViewer
+        artifacts={data.mvp.artifacts}
+        candidates={data.mvp.candidates}
+        memories={data.mvp.approvedMemories}
+        selectedArtifact={selectedArtifact}
+        onOpenCandidate={openCandidate}
+        onSelectArtifact={(artifactId) => {
+          selectedArtifactId = artifactId;
+        }}
+      />
+    {:else}
+      <EmptyState title="No source artifacts" description="No raw artifacts are visible in the configured GraphQL scope." />
+    {/if}
   {:else if activeView === "editor"}
-    <MemoryEditor
-      artifacts={data.mvp.artifacts}
-      draft={visibleDraft}
-      sourceCandidate={selectedCandidate}
-      onOpenArtifact={openArtifact}
-      onReset={() => {
-        editorDraft = createEditorDraft(selectedCandidate);
-      }}
-      onUpdate={(patch) => {
-        editorDraft = { ...visibleDraft, ...patch };
-      }}
-    />
+    {#if selectedCandidate && visibleDraft}
+      <MemoryEditor
+        artifacts={data.mvp.artifacts}
+        draft={visibleDraft}
+        sourceCandidate={selectedCandidate}
+        onOpenArtifact={openArtifact}
+        onReset={() => {
+          editorDraft = createEditorDraft(selectedCandidate);
+        }}
+        onUpdate={(patch) => {
+          editorDraft = { ...visibleDraft, ...patch };
+        }}
+      />
+    {:else}
+      <EmptyState title="No editable draft" description="Create or import a candidate before opening the memory editor." />
+    {/if}
   {:else if activeView === "search"}
     <SearchView results={data.mvp.searchResults} onOpenArtifact={openArtifact} />
   {:else if activeView === "conflicts"}
-    <ConflictReview
-      conflicts={data.mvp.conflicts}
-      memories={data.mvp.approvedMemories}
-      candidates={data.mvp.candidates}
-      selectedConflict={selectedConflict}
-      onOpenCandidate={openCandidate}
-      onSelectConflict={(conflictId) => {
-        selectedConflictId = conflictId;
-      }}
-    />
+    {#if selectedConflict}
+      <ConflictReview
+        conflicts={data.mvp.conflicts}
+        memories={data.mvp.approvedMemories}
+        candidates={data.mvp.candidates}
+        selectedConflict={selectedConflict}
+        onOpenCandidate={openCandidate}
+        onSelectConflict={(conflictId) => {
+          selectedConflictId = conflictId;
+        }}
+      />
+    {:else}
+      <EmptyState title="No open conflicts" description="There are no visible memory conflicts for this scope." />
+    {/if}
   {:else if activeView === "skills"}
-    <SkillReview
-      memories={data.mvp.approvedMemories}
-      candidates={data.mvp.candidates}
-      selectedSkill={selectedSkill}
-      skills={data.mvp.skills}
-      onOpenCandidate={openCandidate}
-      onSelectSkill={(skillId) => {
-        selectedSkillId = skillId;
-      }}
-    />
+    {#if selectedSkill}
+      <SkillReview
+        memories={data.mvp.approvedMemories}
+        candidates={data.mvp.candidates}
+        selectedSkill={selectedSkill}
+        skills={data.mvp.skills}
+        onOpenCandidate={openCandidate}
+        onSelectSkill={(skillId) => {
+          selectedSkillId = skillId;
+        }}
+      />
+    {:else}
+      <EmptyState title="No skill drafts" description="Generated skills will appear here after they are created for review." />
+    {/if}
   {:else}
-    <AuditTraceView
-      auditEvents={data.mvp.auditEvents}
-      selectedTrace={selectedTrace}
-      traces={data.mvp.traces}
-      onSelectTrace={(traceId) => {
-        selectedTraceId = traceId;
-      }}
-    />
+    {#if selectedTrace}
+      <AuditTraceView
+        auditEvents={data.mvp.auditEvents}
+        selectedTrace={selectedTrace}
+        traces={data.mvp.traces}
+        onSelectTrace={(traceId) => {
+          selectedTraceId = traceId;
+        }}
+      />
+    {:else}
+      <EmptyState title="No retrieval traces" description="Trace records will appear after retrieval requests are executed and audited." />
+    {/if}
   {/if}
 </MvpShell>

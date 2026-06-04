@@ -24,6 +24,7 @@ export const CONFLICT_TYPES = [
   "ambiguous_guidance",
 ] as const;
 export const CONFLICT_SEVERITIES = ["low", "medium", "high"] as const;
+export const CONFLICT_STATUSES = ["open", "resolved", "dismissed"] as const;
 export const AUDIT_ACTIONS = [
   "memory_artifact_created",
   "memory_candidate_created",
@@ -71,6 +72,7 @@ export const memoryConfidenceSchema = z.enum(MEMORY_CONFIDENCES);
 export const skillStatusSchema = z.enum(SKILL_STATUSES);
 export const conflictTypeSchema = z.enum(CONFLICT_TYPES);
 export const conflictSeveritySchema = z.enum(CONFLICT_SEVERITIES);
+export const conflictStatusSchema = z.enum(CONFLICT_STATUSES);
 export const auditActionSchema = z.enum(AUDIT_ACTIONS);
 export const auditTargetTypeSchema = z.enum(AUDIT_TARGET_TYPES);
 export const jobRunTypeSchema = z.enum(JOB_RUN_TYPES);
@@ -171,6 +173,7 @@ export type MemoryConfidence = z.infer<typeof memoryConfidenceSchema>;
 export type SkillStatus = z.infer<typeof skillStatusSchema>;
 export type ConflictType = z.infer<typeof conflictTypeSchema>;
 export type ConflictSeverity = z.infer<typeof conflictSeveritySchema>;
+export type ConflictStatus = z.infer<typeof conflictStatusSchema>;
 export type AuditAction = z.infer<typeof auditActionSchema>;
 export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;
 export type JobRunType = z.infer<typeof jobRunTypeSchema>;

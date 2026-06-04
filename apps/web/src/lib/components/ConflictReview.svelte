@@ -1,7 +1,7 @@
 <script lang="ts">
-import { AlertTriangle, Check, GitCompareArrows, X } from "lucide-svelte";
 import { memoryTypeLabel, riskTone } from "$lib/format";
 import type { ApprovedMemory, MemoryConflict, ReviewCandidate } from "$lib/mvp-data";
+import { AlertTriangle, Check, GitCompareArrows, X } from "lucide-svelte";
 import Pill from "./Pill.svelte";
 
 type Props = {
@@ -76,9 +76,21 @@ const rightRecord = $derived(recordFor(selectedConflict.memoryBId));
     </div>
 
     <div class="grid gap-2 sm:grid-cols-3">
-      <button class="oxide-button oxide-button-primary" type="button"><Check class="size-4" /> Mark superseded</button>
-      <button class="oxide-button" type="button"><X class="size-4" /> Reject draft</button>
-      <button class="oxide-button" type="button">Request changes</button>
+      <form method="POST" action="?/resolveConflict">
+        <input type="hidden" name="conflictId" value={selectedConflict.id} />
+        <input type="hidden" name="resolutionNotes" value={selectedConflict.recommendedAction} />
+        <button class="oxide-button oxide-button-primary w-full" type="submit"><Check class="size-4" /> Mark superseded</button>
+      </form>
+      <form method="POST" action="?/rejectMemory">
+        <input type="hidden" name="candidateId" value={selectedConflict.memoryAId} />
+        <input type="hidden" name="reviewerNotes" value={selectedConflict.explanation} />
+        <button class="oxide-button w-full" type="submit"><X class="size-4" /> Reject draft</button>
+      </form>
+      <form method="POST" action="?/dismissConflict">
+        <input type="hidden" name="conflictId" value={selectedConflict.id} />
+        <input type="hidden" name="resolutionNotes" value="Requested changes instead of resolving the conflict." />
+        <button class="oxide-button w-full" type="submit">Request changes</button>
+      </form>
     </div>
   </section>
 </div>

@@ -1,17 +1,25 @@
+import {
+  applyMigrations,
+  type AuditEventRepository,
+  createAuditEventRepository,
+  createJobRunRepository,
+  createMemoryArtifactRepository,
+  createMemoryConflictRepository,
+  createMemoryRepository,
+  createRetrievalTraceRepository,
+  createSkillRepository,
+  type JobRunRepository,
+  type MemoryArtifactRepository,
+  type MemoryConflictRepository,
+  type MemoryRepository,
+  openSQLiteConnection,
+  type RetrievalTraceRepository,
+  type SkillRepository,
+} from "@memora/db";
+import type { MemorySearchService } from "@memora/retrieval";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  applyMigrations,
-  createJobRunRepository,
-  createMemoryArtifactRepository,
-  createMemoryRepository,
-  type JobRunRepository,
-  type MemoryArtifactRepository,
-  type MemoryRepository,
-  openSQLiteConnection,
-} from "@memora/db";
-import type { MemorySearchService } from "@memora/retrieval";
 import { describe, expect, it } from "vitest";
 import { type CreatedMemoraGraphqlServer, createMemoraGraphqlServer } from "./server.js";
 
@@ -26,9 +34,13 @@ const TIMESTAMP = "2026-05-20T09:00:00.000Z";
 type TestHarness = {
   cleanup(): Promise<void>;
   repositories: {
+    auditEvents: AuditEventRepository;
     jobRuns: JobRunRepository;
     memoryArtifacts: MemoryArtifactRepository;
+    memoryConflicts: MemoryConflictRepository;
     memories: MemoryRepository;
+    retrievalTraces: RetrievalTraceRepository;
+    skills: SkillRepository;
   };
   server: CreatedMemoraGraphqlServer;
 };
@@ -934,6 +946,323 @@ describe("createMemoraGraphqlServer", () => {
       await harness.cleanup();
     }
   });
+
+  it("returns scoped workbench resources for review, conflict, skill, trace, and audit views", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.memories.createMemoryCandidate({
+        body: "Draft candidate body.",
+        createdAt: TIMESTAMP,
+        createdBy: CALLER.userId,
+        id: "memory-draft-workbench",
+        projectId: "project-1",
+        sourceArtifactId: "artifact-workbench",
+        sourceSpan: "turns 1-3",
+        summary: "Draft candidate summary.",
+        teamId: "team-1",
+        title: "Draft workbench candidate",
+        type: "procedure",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+      harness.repositories.memories.createMemory({
+        body: "Approved memory body.",
+        createdAt: TIMESTAMP,
+        createdBy: "user-2",
+        id: "memory-approved-workbench",
+        projectId: "project-1",
+        sourceArtifactId: "artifact-workbench",
+        status: "approved",
+        summary: "Approved memory summary.",
+        teamId: "team-1",
+        title: "Approved workbench memory",
+        type: "decision",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+      harness.repositories.memoryConflicts.createMemoryConflict({
+        conflictType: "ambiguous_guidance",
+        detectedAt: TIMESTAMP,
+        explanation: "The draft and approved memory need reviewer comparison.",
+        id: "conflict-workbench",
+        memoryAId: "memory-draft-workbench",
+        memoryBId: "memory-approved-workbench",
+        projectId: "project-1",
+        severity: "medium",
+        status: "open",
+        teamId: "team-1",
+      });
+      harness.repositories.skills.createSkill({
+        createdAt: TIMESTAMP,
+        createdBy: CALLER.userId,
+        description: "Review retrieval workbench changes.",
+        id: "skill-workbench",
+        name: "workbench-review",
+        ownerTeamId: "team-1",
+        projectId: "project-1",
+        promptTemplate: "Review scope, provenance, and auditability.",
+        requiredTools: ["read_file"],
+        sourceMemoryIds: ["memory-approved-workbench"],
+        status: "draft",
+        updatedAt: TIMESTAMP,
+        version: "0.1.0",
+      });
+      harness.repositories.retrievalTraces.createRetrievalTrace({
+        callerUserId: CALLER.userId,
+        createdAt: TIMESTAMP,
+        denseResultIds: ["memory-approved-workbench"],
+        finalMemoryIds: ["memory-approved-workbench"],
+        fusedResultIds: ["memory-approved-workbench"],
+        id: "trace-workbench",
+        lexicalResultIds: ["memory-approved-workbench"],
+        omitted: {
+          duplicate: 0,
+          lowScore: 1,
+          stale: 0,
+          unauthorized: 0,
+        },
+        projectIds: ["project-1"],
+        query: "review workbench scope",
+        teamId: "team-1",
+      });
+      harness.repositories.auditEvents.createAuditEvent({
+        action: "retrieval_trace_created",
+        actorUserId: CALLER.userId,
+        createdAt: TIMESTAMP,
+        id: "audit-workbench",
+        metadata: {
+          finalMemoryCount: 1,
+        },
+        projectId: "project-1",
+        targetId: "trace-workbench",
+        targetType: "retrieval_trace",
+        teamId: "team-1",
+      });
+
+      const result = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          query Workbench($teamId: ID!, $projectId: ID!) {
+            reviewQueue: searchMemories(input: { teamId: $teamId, projectId: $projectId, status: draft }) {
+              id
+              status
+              title
+            }
+            memoryConflicts(input: { teamId: $teamId, projectId: $projectId, status: open }) {
+              id
+              memoryAId
+              memoryBId
+              status
+            }
+            skills(input: { ownerTeamId: $teamId, projectId: $projectId, status: draft }) {
+              id
+              status
+              name
+            }
+            retrievalTraces(input: { teamId: $teamId, projectId: $projectId }) {
+              id
+              finalMemoryIds
+              omitted {
+                lowScore
+              }
+            }
+            auditEvents(input: { teamId: $teamId, projectId: $projectId }) {
+              id
+              metadataJson
+              targetType
+            }
+          }
+        `,
+        variables: {
+          projectId: "project-1",
+          teamId: "team-1",
+        },
+      });
+
+      expect(result.errors).toBeUndefined();
+      expect(result.data).toEqual({
+        auditEvents: [
+          {
+            id: "audit-workbench",
+            metadataJson: JSON.stringify({ finalMemoryCount: 1 }),
+            targetType: "retrieval_trace",
+          },
+        ],
+        memoryConflicts: [
+          {
+            id: "conflict-workbench",
+            memoryAId: "memory-draft-workbench",
+            memoryBId: "memory-approved-workbench",
+            status: "open",
+          },
+        ],
+        retrievalTraces: [
+          {
+            finalMemoryIds: ["memory-approved-workbench"],
+            id: "trace-workbench",
+            omitted: {
+              lowScore: 1,
+            },
+          },
+        ],
+        reviewQueue: [
+          {
+            id: "memory-draft-workbench",
+            status: "draft",
+            title: "Draft workbench candidate",
+          },
+        ],
+        skills: [
+          {
+            id: "skill-workbench",
+            name: "workbench-review",
+            status: "draft",
+          },
+        ],
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("updates draft candidates and resolves review resources through explicit mutations", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.memories.createMemoryCandidate({
+        body: "Original draft body.",
+        createdAt: TIMESTAMP,
+        createdBy: CALLER.userId,
+        id: "memory-draft-mutation",
+        projectId: "project-1",
+        summary: "Original summary.",
+        teamId: "team-1",
+        title: "Original draft",
+        type: "open_question",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+      harness.repositories.memories.createMemory({
+        body: "Approved comparison body.",
+        createdAt: TIMESTAMP,
+        createdBy: CALLER.userId,
+        id: "memory-approved-mutation",
+        projectId: "project-1",
+        status: "approved",
+        summary: "Approved summary.",
+        teamId: "team-1",
+        title: "Approved comparison",
+        type: "decision",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+      harness.repositories.memoryConflicts.createMemoryConflict({
+        conflictType: "stale_memory",
+        detectedAt: TIMESTAMP,
+        explanation: "Draft should supersede or be rejected.",
+        id: "conflict-mutation",
+        memoryAId: "memory-draft-mutation",
+        memoryBId: "memory-approved-mutation",
+        projectId: "project-1",
+        severity: "high",
+        status: "open",
+        teamId: "team-1",
+      });
+      harness.repositories.skills.createSkill({
+        createdAt: TIMESTAMP,
+        createdBy: CALLER.userId,
+        description: "Draft skill.",
+        id: "skill-mutation",
+        name: "draft-skill",
+        ownerTeamId: "team-1",
+        projectId: "project-1",
+        promptTemplate: "Do the reviewed thing.",
+        requiredTools: ["read_file"],
+        sourceMemoryIds: ["memory-approved-mutation"],
+        status: "draft",
+        updatedAt: TIMESTAMP,
+        version: "0.1.0",
+      });
+
+      const result = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          mutation ReviewActions(
+            $candidate: UpdateMemoryCandidateInput!
+            $conflict: UpdateMemoryConflictStatusInput!
+            $skillId: ID!
+          ) {
+            updateMemoryCandidate(input: $candidate) {
+              id
+              confidence
+              reviewNotes
+              title
+              type
+              visibility
+            }
+            resolveMemoryConflict(input: $conflict) {
+              id
+              resolvedAt
+              resolvedBy
+              resolutionNotes
+              status
+            }
+            approveSkill(id: $skillId) {
+              approvedAt
+              approvedBy
+              id
+              status
+            }
+          }
+        `,
+        variables: {
+          candidate: {
+            body: "Updated durable body.",
+            confidence: "high",
+            id: "memory-draft-mutation",
+            reviewNotes: "Ready after edit.",
+            summary: "Updated summary.",
+            title: "Updated draft",
+            type: "procedure",
+            visibility: "org",
+          },
+          conflict: {
+            id: "conflict-mutation",
+            resolutionNotes: "Supersession accepted.",
+          },
+          skillId: "skill-mutation",
+        },
+      });
+
+      expect(result.errors).toBeUndefined();
+      expect(result.data).toEqual({
+        approveSkill: {
+          approvedAt: NOW,
+          approvedBy: CALLER.userId,
+          id: "skill-mutation",
+          status: "approved",
+        },
+        resolveMemoryConflict: {
+          id: "conflict-mutation",
+          resolvedAt: NOW,
+          resolvedBy: CALLER.userId,
+          resolutionNotes: "Supersession accepted.",
+          status: "resolved",
+        },
+        updateMemoryCandidate: {
+          confidence: "high",
+          id: "memory-draft-mutation",
+          reviewNotes: "Ready after edit.",
+          title: "Updated draft",
+          type: "procedure",
+          visibility: "org",
+        },
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
 });
 
 async function createHarness(options: CreateHarnessOptions = {}): Promise<TestHarness> {
@@ -948,17 +1277,17 @@ async function createHarness(options: CreateHarnessOptions = {}): Promise<TestHa
     databasePath,
   });
   const repositories = {
+    auditEvents: createAuditEventRepository(connection),
     jobRuns: createJobRunRepository(connection),
     memoryArtifacts: createMemoryArtifactRepository(connection),
+    memoryConflicts: createMemoryConflictRepository(connection),
     memories: createMemoryRepository(connection),
+    retrievalTraces: createRetrievalTraceRepository(connection),
+    skills: createSkillRepository(connection),
   };
   const server = await createMemoraGraphqlServer({
     now: () => new Date(NOW),
-    repositories: {
-      jobRuns: repositories.jobRuns,
-      memoryArtifacts: repositories.memoryArtifacts,
-      memories: repositories.memories,
-    },
+    repositories,
     retrieval: options.retrieval,
   });
 
@@ -969,9 +1298,13 @@ async function createHarness(options: CreateHarnessOptions = {}): Promise<TestHa
       await rm(tempDirectory, { force: true, recursive: true });
     },
     repositories: {
+      auditEvents: repositories.auditEvents,
       jobRuns: repositories.jobRuns,
       memoryArtifacts: repositories.memoryArtifacts,
+      memoryConflicts: repositories.memoryConflicts,
       memories: repositories.memories,
+      retrievalTraces: repositories.retrievalTraces,
+      skills: repositories.skills,
     },
     server,
   };
