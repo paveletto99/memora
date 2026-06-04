@@ -143,6 +143,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@memora/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       lucide-svelte:
         specifier: ^0.468.0
         version: 0.468.0(svelte@5.56.1)

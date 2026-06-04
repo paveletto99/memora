@@ -102,7 +102,7 @@ export async function initializeLogger(options: LoggerInitializationOptions = {}
   const otelSink = getOpenTelemetrySink({
     serviceName,
     otlpExporterConfig: {
-      url: process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ?? "http://localhost:4317",
+      url: resolveOtlpLogEndpoint(),
       headers: { "x-api-key": process.env.OTEL_EXPORTER_OTLP_LOGS_API_KEY ?? "" },
     },
   });
@@ -141,6 +141,54 @@ export async function initializeLogger(options: LoggerInitializationOptions = {}
     });
 
   await loggingConfigurationPromise;
+}
+
+function resolveOtlpLogEndpoint(): string {
+  const logsEndpoint = process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT;
+
+  if (logsEndpoint) {
+    return normalizeOtlpLogEndpoint(logsEndpoint, { appendSignalPath: false });
+  }
+
+  const endpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+
+  if (endpoint) {
+    return normalizeOtlpLogEndpoint(endpoint, { appendSignalPath: true });
+  }
+
+  return usesOtlpHttpProtocol() ? "http://localhost:4318/v1/logs" : "http://localhost:4317";
+}
+
+function normalizeOtlpLogEndpoint(endpoint: string, options: { appendSignalPath: boolean }): string {
+  const trimmedEndpoint = endpoint.trim().replace(/\/+$/, "");
+
+  if (!usesOtlpHttpProtocol()) {
+    return trimmedEndpoint;
+  }
+
+  if (trimmedEndpoint.endsWith("/v1/logs")) {
+    return trimmedEndpoint;
+  }
+
+  if (!options.appendSignalPath) {
+    try {
+      const parsedEndpoint = new URL(trimmedEndpoint);
+
+      if (parsedEndpoint.pathname !== "" && parsedEndpoint.pathname !== "/") {
+        return trimmedEndpoint;
+      }
+    } catch {
+      return trimmedEndpoint;
+    }
+  }
+
+  return `${trimmedEndpoint}/v1/logs`;
+}
+
+function usesOtlpHttpProtocol(): boolean {
+  const protocol = process.env.OTEL_EXPORTER_OTLP_LOGS_PROTOCOL ?? process.env.OTEL_EXPORTER_OTLP_PROTOCOL;
+
+  return protocol === "http/json" || protocol === "http/protobuf";
 }
 
 export type LogContext = Record<string, unknown>;
