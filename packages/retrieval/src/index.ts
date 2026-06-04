@@ -5,6 +5,7 @@ export * from "./dense.js";
 export * from "./diagnostics.js";
 export * from "./embeddings.js";
 export * from "./evaluation.js";
+export * from "./filter.js";
 export * from "./fusion.js";
 export * from "./hydration.js";
 export * from "./lexical.js";

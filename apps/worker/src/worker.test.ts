@@ -1,6 +1,3 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import {
   applyMigrations,
   createJobRunRepository,
@@ -13,6 +10,9 @@ import {
   openSQLiteConnection,
   type SQLiteConnection,
 } from "@memora/db";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createMemoraWorkerServices, createQueuedJobRun, type WorkerRepositories } from "./worker.js";
 
@@ -287,6 +287,99 @@ describe("createMemoraWorkerServices", () => {
     }
   });
 
+  it("does not re-index embeddings when a succeeded vector indexing job is replayed", async () => {
+    const upsertMemoryChunkVectors = vi.fn<MemoryChunkVectorRepository["upsertMemoryChunkVectors"]>((input) =>
+      input.map((vector) => ({
+        chunkId: vector.chunkId,
+        embeddingDimension: vector.embeddingDimension,
+        embeddingModel: vector.embeddingModel,
+        projectId: vector.projectId,
+        teamId: vector.teamId,
+        vectorCreatedAt: vector.vectorCreatedAt,
+      })),
+    );
+    const harness = await createHarness({
+      memoryChunkVectors: {
+        deleteMemoryChunkVectorsByChunkIds() {},
+        searchMemoryChunksVector() {
+          return [];
+        },
+        upsertMemoryChunkVectors,
+      },
+    });
+
+    try {
+      harness.repositories.memories.createMemory({
+        body: "Vector indexing jobs should be safe to replay after success.",
+        createdAt: TIMESTAMP,
+        createdBy: "user-1",
+        id: "memory-vector-job",
+        projectId: "project-1",
+        status: "approved",
+        summary: "Replay vector indexing safely.",
+        teamId: "team-1",
+        title: "Replay vector indexing",
+        type: "procedure",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+      harness.repositories.memoryChunks.createMemoryChunks([
+        {
+          chunkIndex: 0,
+          chunkText: "Vector indexing jobs should be safe to replay after success.",
+          createdAt: TIMESTAMP,
+          id: "chunk-vector-job-0",
+          memoryId: "memory-vector-job",
+          memoryStatus: "approved",
+          memoryType: "procedure",
+          projectId: "project-1",
+          teamId: "team-1",
+          updatedAt: TIMESTAMP,
+        },
+      ]);
+      const job = harness.repositories.jobRuns.createJobRun(
+        createQueuedJobRun({
+          id: "job-vector-index-1",
+          memoryId: "memory-vector-job",
+          projectId: "project-1",
+          queuedAt: TIMESTAMP,
+          teamId: "team-1",
+          type: "vector_indexing",
+        }),
+      );
+      const services = createMemoraWorkerServices({
+        artifactTextStore: { readArtifactText: () => "unused" },
+        now: () => new Date(NOW),
+        repositories: harness.repositories,
+      });
+
+      const firstResult = await services.runJob(job.id);
+      const secondResult = await services.runJob(job.id);
+
+      expect(upsertMemoryChunkVectors).toHaveBeenCalledTimes(1);
+      expect(firstResult.job).toMatchObject({
+        attempts: 1,
+        id: "job-vector-index-1",
+        status: "succeeded",
+      });
+      expect(secondResult).toMatchObject({
+        job: expect.objectContaining({
+          attempts: 1,
+          id: "job-vector-index-1",
+          status: "succeeded",
+        }),
+        result: {
+          chunksIndexed: 1,
+          embeddingDimension: 1536,
+          embeddingModel: "text-embedding-3-small",
+          memoryId: "memory-vector-job",
+        },
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
   it("detects and persists reviewable conflicts without duplicating them", async () => {
     const harness = await createHarness();
 
@@ -431,7 +524,19 @@ describe("createMemoraWorkerServices", () => {
         memoryIds: ["memory-skill-1"],
         teamId: "team-1",
       });
+      harness.repositories.skills?.approveSkillVersion({
+        approvedAt: NOW,
+        approvedBy: "reviewer-1",
+        id: firstResult.skillId,
+        updatedAt: NOW,
+      });
+      const thirdResult = await services.generateSkillDraft({
+        createdBy: "user-1",
+        memoryIds: ["memory-skill-1"],
+        teamId: "team-1",
+      });
       const skill = harness.repositories.skills?.getSkillById(firstResult.skillId);
+      const nextSkill = harness.repositories.skills?.getSkillById(thirdResult.skillId);
 
       expect(firstResult).toMatchObject({
         created: true,
@@ -442,10 +547,82 @@ describe("createMemoraWorkerServices", () => {
         skillId: firstResult.skillId,
         sourceMemoryIds: ["memory-skill-1"],
       });
+      expect(thirdResult).toMatchObject({
+        created: true,
+        sourceMemoryIds: ["memory-skill-1"],
+      });
       expect(skill).toMatchObject({
+        isLatestApproved: true,
         name: "debug-retrieval-misses",
         sourceMemoryIds: ["memory-skill-1"],
+        status: "approved",
+      });
+      expect(nextSkill).toMatchObject({
+        parentSkillId: firstResult.skillId,
         status: "draft",
+        supersedesSkillId: firstResult.skillId,
+        version: "0.1.1",
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("increments generated draft skill versions from the latest approved lineage", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.memories.createMemory({
+        body: "Retrieve memory before debugging.",
+        confidence: "high",
+        createdAt: TIMESTAMP,
+        createdBy: "user-1",
+        id: "memory-skill-versioned",
+        projectId: "project-1",
+        status: "approved",
+        summary: "Retrieve memory before debugging.",
+        teamId: "team-1",
+        title: "Debug retrieval misses",
+        type: "procedure",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+      harness.repositories.skills.createSkill({
+        approvedAt: TIMESTAMP,
+        approvedBy: "reviewer-1",
+        createdAt: TIMESTAMP,
+        createdBy: "reviewer-1",
+        description: "Existing approved skill.",
+        id: "skill-debug-retrieval-approved",
+        isLatestApproved: true,
+        name: "debug-retrieval-misses",
+        ownerTeamId: "team-1",
+        projectId: "project-1",
+        promptTemplate: "Existing approved prompt.",
+        requiredTools: ["retrieve_memory"],
+        sourceMemoryIds: ["memory-skill-versioned"],
+        status: "approved",
+        updatedAt: TIMESTAMP,
+        version: "1.1.0",
+      });
+      const services = createMemoraWorkerServices({
+        artifactTextStore: { readArtifactText: () => "unused" },
+        now: () => new Date(NOW),
+        repositories: harness.repositories,
+      });
+
+      const result = await services.generateSkillDraft({
+        createdBy: "user-1",
+        memoryIds: ["memory-skill-versioned"],
+        teamId: "team-1",
+      });
+      const skill = harness.repositories.skills?.getSkillById(result.skillId);
+
+      expect(skill).toMatchObject({
+        parentSkillId: "skill-debug-retrieval-approved",
+        status: "draft",
+        supersedesSkillId: "skill-debug-retrieval-approved",
+        version: "1.1.1",
       });
     } finally {
       await harness.cleanup();

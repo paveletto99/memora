@@ -275,15 +275,23 @@ Skill {
   id
   name
   version
+  parent_skill_id
+  supersedes_skill_id?
   description
   source_memory_ids[]
   prompt_template
   required_tools[]
   eval_cases[]
   owner_team_id
-  status: draft | approved | deprecated
+  status: draft | approved | deprecated | rejected
+  is_latest_approved
+  review_notes?
 }
 ```
+
+Skill publication is an explicit review workflow. Generated or manually created versions start as `draft`. Approving a draft marks it as the lineage's `is_latest_approved` version and atomically clears that marker from older versions; if the draft supersedes an approved predecessor, that predecessor is deprecated. Rejecting or deprecating a skill keeps the record for auditability and can include review notes. Version creation, approval, rejection, and deprecation emit skill audit events for UI/admin inspection.
+
+MCP skill-name lookup resolves only the latest approved version. Agents can still request a skill by id, but they do not choose arbitrary GraphQL queries or draft versions by name.
 
 This aligns with the broader retrieval literature: retrieved context can improve factuality, but systems need evaluation, critique, and correction loops rather than blind context injection. ([ScienceStack][3])
 

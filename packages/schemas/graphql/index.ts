@@ -2,28 +2,28 @@ import { z } from "zod";
 
 import {
   type AuditAction,
-  auditActionSchema,
   type AuditTargetType,
+  auditActionSchema,
   auditTargetTypeSchema,
   type ConflictSeverity,
-  conflictSeveritySchema,
   type ConflictStatus,
-  conflictStatusSchema,
   type ConflictType,
+  conflictSeveritySchema,
+  conflictStatusSchema,
   conflictTypeSchema,
   type JobRunStatus,
-  jobRunStatusSchema,
   type JobRunType,
+  jobRunStatusSchema,
   jobRunTypeSchema,
   type MemoryArtifactSourceType,
-  memoryArtifactSourceTypeSchema,
   type MemoryConfidence,
-  memoryConfidenceSchema,
   type MemoryStatus,
-  memoryStatusSchema,
   type MemoryType,
-  memoryTypeSchema,
   type MemoryVisibility,
+  memoryArtifactSourceTypeSchema,
+  memoryConfidenceSchema,
+  memoryStatusSchema,
+  memoryTypeSchema,
   memoryVisibilitySchema,
   nonEmptyStringSchema,
   type SkillStatus,
@@ -153,11 +153,22 @@ export const updateMemoryConflictStatusInputSchema = z.object({
 });
 
 export const listSkillsInputSchema = z.object({
+  isLatestApproved: z.boolean().optional(),
   limit: z.number().int().min(1).max(100).optional(),
   name: nonEmptyStringSchema.optional(),
   ownerTeamId: nonEmptyStringSchema,
+  parentSkillId: nonEmptyStringSchema.optional(),
   projectId: nonEmptyStringSchema.optional(),
   status: skillStatusSchema.optional(),
+});
+
+export const createSkillVersionInputSchema = z.object({
+  baseSkillId: nonEmptyStringSchema,
+  description: nonEmptyStringSchema.optional(),
+  promptTemplate: nonEmptyStringSchema.optional(),
+  requiredTools: z.array(nonEmptyStringSchema).min(1).optional(),
+  sourceMemoryIds: z.array(nonEmptyStringSchema).min(1).optional(),
+  version: nonEmptyStringSchema.optional(),
 });
 
 export const listRetrievalTracesInputSchema = z.object({
@@ -264,13 +275,17 @@ export type GraphqlSkill = {
   deprecatedAt?: string;
   description: string;
   id: string;
+  isLatestApproved: boolean;
   name: string;
   ownerTeamId: string;
+  parentSkillId: string;
   projectId?: string;
   promptTemplate: string;
   requiredTools: string[];
+  reviewNotes?: string;
   sourceMemoryIds: string[];
   status: SkillStatus;
+  supersedesSkillId?: string;
   updatedAt: string;
   version: string;
 };
@@ -342,6 +357,7 @@ export type EnqueueMemoryIndexingJobsInput = z.infer<typeof enqueueMemoryIndexin
 export type ListMemoryConflictsInput = z.infer<typeof listMemoryConflictsInputSchema>;
 export type UpdateMemoryConflictStatusInput = z.infer<typeof updateMemoryConflictStatusInputSchema>;
 export type ListSkillsInput = z.infer<typeof listSkillsInputSchema>;
+export type CreateSkillVersionInput = z.infer<typeof createSkillVersionInputSchema>;
 export type ListRetrievalTracesInput = z.infer<typeof listRetrievalTracesInputSchema>;
 export type ListAuditEventsInput = z.infer<typeof listAuditEventsInputSchema>;
 
@@ -438,6 +454,7 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 		memory_deprecated
 		memory_visibility_changed
 		skill_candidate_created
+		skill_version_created
 		skill_approved
 		skill_rejected
 		skill_deprecated
@@ -533,13 +550,17 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 		deprecatedAt: String
 		description: String!
 		id: ID!
+		isLatestApproved: Boolean!
 		name: String!
 		ownerTeamId: ID!
+		parentSkillId: ID!
 		projectId: ID
 		promptTemplate: String!
 		requiredTools: [String!]!
+		reviewNotes: String
 		sourceMemoryIds: [ID!]!
 		status: SkillStatus!
+		supersedesSkillId: ID
 		updatedAt: String!
 		version: String!
 	}
@@ -694,11 +715,22 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 	}
 
 	input ListSkillsInput {
+		isLatestApproved: Boolean
 		limit: Int
 		name: String
 		ownerTeamId: ID!
+		parentSkillId: ID
 		projectId: ID
 		status: SkillStatus
+	}
+
+	input CreateSkillVersionInput {
+		baseSkillId: ID!
+		description: String
+		promptTemplate: String
+		requiredTools: [String!]
+		sourceMemoryIds: [ID!]
+		version: String
 	}
 
 	input ListRetrievalTracesInput {
@@ -738,16 +770,17 @@ export const memoraGraphqlTypeDefs = /* GraphQL */ `
 
 	type Mutation {
 		approveMemory(id: ID!, reviewNotes: String): Memory!
-		approveSkill(id: ID!): Skill!
+		approveSkill(id: ID!, reviewNotes: String): Skill!
+		createSkillVersion(input: CreateSkillVersionInput!): Skill!
 		createMemoryArtifact(input: CreateMemoryArtifactInput!): MemoryArtifact!
 		createMemoryCandidate(input: CreateMemoryCandidateInput!): Memory!
 		deprecateMemory(id: ID!): Memory!
-		deprecateSkill(id: ID!): Skill!
+		deprecateSkill(id: ID!, reviewNotes: String): Skill!
 		dismissMemoryConflict(input: UpdateMemoryConflictStatusInput!): MemoryConflict!
 		enqueueMemoryCandidateExtractionJob(input: EnqueueMemoryCandidateExtractionJobInput!): JobRun!
 		enqueueMemoryIndexingJobs(input: EnqueueMemoryIndexingJobsInput!): [JobRun!]!
 		rejectMemory(id: ID!, reviewNotes: String): Memory!
-		rejectSkill(id: ID!): Skill!
+		rejectSkill(id: ID!, reviewNotes: String): Skill!
 		resolveMemoryConflict(input: UpdateMemoryConflictStatusInput!): MemoryConflict!
 		updateMemoryCandidate(input: UpdateMemoryCandidateInput!): Memory!
 	}

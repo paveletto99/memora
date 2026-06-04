@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type {
   JobRunRepository,
   JobRunType,
@@ -26,13 +25,13 @@ import {
   type RetrievalEvaluationMetrics,
   type Memory as RetrievalMemory,
 } from "@memora/retrieval";
+import { createHash } from "node:crypto";
 
 const MEMORY_SCAN_LIMIT = 1000;
 const JOB_SCAN_LIMIT = 100;
 const DEFAULT_CHUNK_MAX_CHARACTERS = 1400;
 const DEFAULT_MAX_ATTEMPTS = 3;
 const DEFAULT_WORKER_USER_ID = "memora-worker";
-const DEFAULT_SKILL_VERSION = "0.1.0";
 const DEFAULT_ARTIFACT_PROJECT_SEGMENT = "global";
 const SENSITIVE_CONTENT_PATTERNS = [
   /api[_ -]?key/i,
@@ -509,6 +508,18 @@ export function createMemoraWorkerServices(dependencies: MemoraWorkerDependencie
           sourceMemoryIds,
         };
       }
+      const skillName = input.name ?? createSkillName(memories);
+      const existingSkillsForName = dependencies.repositories.skills.listSkills({
+        limit: MEMORY_SCAN_LIMIT,
+        name: skillName,
+        ownerTeamId: input.teamId,
+      });
+      const latestApprovedSkill = existingSkillsForName.find(
+        (skill) =>
+          skill.status === "approved" &&
+          skill.projectId === (input.projectId ?? commonMemoryProjectId(memories)) &&
+          skill.isLatestApproved,
+      );
 
       const timestamp = now().toISOString();
       const skill = dependencies.repositories.skills.createSkill({
@@ -516,15 +527,17 @@ export function createMemoraWorkerServices(dependencies: MemoraWorkerDependencie
         createdBy: input.createdBy ?? DEFAULT_WORKER_USER_ID,
         description: input.description ?? buildSkillDescription(memories),
         id: crypto.randomUUID(),
-        name: input.name ?? createSkillName(memories),
+        name: skillName,
         ownerTeamId: input.teamId,
+        parentSkillId: latestApprovedSkill?.parentSkillId,
         projectId: input.projectId ?? commonMemoryProjectId(memories),
         promptTemplate: input.promptTemplate ?? buildSkillPromptTemplate(memories),
         requiredTools: input.requiredTools ?? ["mcp_memora_retrieve_memory"],
         sourceMemoryIds,
         status: "draft",
+        supersedesSkillId: latestApprovedSkill?.id,
         updatedAt: timestamp,
-        version: input.version ?? DEFAULT_SKILL_VERSION,
+        version: input.version ?? chooseDraftSkillVersion(existingSkillsForName, latestApprovedSkill?.version),
       });
 
       return {
@@ -985,6 +998,27 @@ function createSkillName(memories: readonly PersistedMemory[]): string {
     .slice(0, 64);
 
   return normalizedName.length > 0 ? normalizedName : "memory-skill";
+}
+
+function chooseDraftSkillVersion(existingSkills: readonly PersistedSkill[], baseVersion?: string): string {
+  const usedVersions = new Set(existingSkills.map((skill) => skill.version));
+  let candidateVersion = baseVersion ? incrementPatchVersion(baseVersion) : "0.1.0";
+
+  while (usedVersions.has(candidateVersion)) {
+    candidateVersion = incrementPatchVersion(candidateVersion);
+  }
+
+  return candidateVersion;
+}
+
+function incrementPatchVersion(version: string): string {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  if (!match) {
+    return `${version}.1`;
+  }
+
+  const [, major, minor, patch] = match;
+  return `${major}.${minor}.${Number.parseInt(patch ?? "0", 10) + 1}`;
 }
 
 function buildSkillPromptTemplate(memories: readonly PersistedMemory[]): string {

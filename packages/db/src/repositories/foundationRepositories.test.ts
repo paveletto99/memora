@@ -211,6 +211,145 @@ describe("foundation repositories", () => {
       connection.close();
     }
   });
+
+  it("filters retrieval traces by exact project scope and keeps metadata optional", async () => {
+    const connection = await openMigratedMemoryDatabase();
+
+    try {
+      const retrievalTraces = createRetrievalTraceRepository(connection);
+
+      retrievalTraces.createRetrievalTrace({
+        callerUserId: "agent-1",
+        createdAt: TIMESTAMP,
+        denseResultIds: [],
+        finalMemoryIds: ["memory-project-1"],
+        fusedResultIds: ["chunk-project-1"],
+        id: "trace-project-1",
+        lexicalResultIds: ["chunk-project-1"],
+        omitted: {
+          duplicate: 0,
+          lowScore: 0,
+          stale: 0,
+          unauthorized: 0,
+        },
+        projectIds: ["project-1"],
+        query: "project 1 retrieval",
+        teamId: "team-1",
+      });
+      retrievalTraces.createRetrievalTrace({
+        callerUserId: "agent-1",
+        createdAt: TIMESTAMP,
+        denseResultIds: [],
+        finalMemoryIds: ["memory-project-10"],
+        fusedResultIds: ["chunk-project-10"],
+        id: "trace-project-10",
+        lexicalResultIds: ["chunk-project-10"],
+        metadata: {
+          finalMemoryCount: 1,
+          lexicalResultCount: 1,
+        },
+        omitted: {
+          duplicate: 0,
+          lowScore: 0,
+          stale: 0,
+          unauthorized: 0,
+        },
+        projectIds: ["project-10"],
+        query: "project 10 retrieval",
+        teamId: "team-1",
+      });
+
+      expect(retrievalTraces.listRetrievalTraces({ projectId: "project-1", teamId: "team-1" })).toEqual([
+        expect.objectContaining({
+          id: "trace-project-1",
+          metadata: undefined,
+          projectIds: ["project-1"],
+        }),
+      ]);
+      expect(retrievalTraces.getRetrievalTraceById("trace-project-10")).toMatchObject({
+        id: "trace-project-10",
+        metadata: {
+          finalMemoryCount: 1,
+          lexicalResultCount: 1,
+        },
+      });
+    } finally {
+      connection.close();
+    }
+  });
+
+  it("publishes skill versions atomically and marks the previous approved version deprecated", async () => {
+    const connection = await openMigratedMemoryDatabase();
+
+    try {
+      const skills = createSkillRepository(connection);
+
+      skills.createSkill({
+        approvedAt: TIMESTAMP,
+        approvedBy: "reviewer-1",
+        createdAt: TIMESTAMP,
+        createdBy: "user-1",
+        description: "Original approved skill.",
+        id: "skill-root",
+        isLatestApproved: true,
+        name: "retrieval-review",
+        ownerTeamId: "team-1",
+        projectId: "project-1",
+        promptTemplate: "Review retrieval changes.",
+        requiredTools: ["read_file"],
+        sourceMemoryIds: ["memory-1"],
+        status: "approved",
+        updatedAt: TIMESTAMP,
+        version: "0.1.0",
+      });
+      skills.createSkill({
+        createdAt: TIMESTAMP,
+        createdBy: "user-1",
+        description: "Next draft skill.",
+        id: "skill-next",
+        name: "retrieval-review",
+        ownerTeamId: "team-1",
+        parentSkillId: "skill-root",
+        projectId: "project-1",
+        promptTemplate: "Review retrieval and trace changes.",
+        requiredTools: ["read_file", "grep_search"],
+        sourceMemoryIds: ["memory-1"],
+        status: "draft",
+        supersedesSkillId: "skill-root",
+        updatedAt: TIMESTAMP,
+        version: "0.1.1",
+      });
+
+      const result = skills.approveSkillVersion({
+        approvedAt: TIMESTAMP,
+        approvedBy: "reviewer-2",
+        id: "skill-next",
+        reviewNotes: "Published after validating source memories.",
+        updatedAt: TIMESTAMP,
+      });
+
+      expect(result?.approvedSkill).toMatchObject({
+        approvedBy: "reviewer-2",
+        id: "skill-next",
+        isLatestApproved: true,
+        parentSkillId: "skill-root",
+        reviewNotes: "Published after validating source memories.",
+        status: "approved",
+        supersedesSkillId: "skill-root",
+        version: "0.1.1",
+      });
+      expect(result?.deprecatedSkill).toMatchObject({
+        id: "skill-root",
+        isLatestApproved: false,
+        status: "deprecated",
+      });
+      expect(skills.listSkills({ isLatestApproved: true, ownerTeamId: "team-1" })).toEqual([
+        expect.objectContaining({ id: "skill-next", version: "0.1.1" }),
+      ]);
+    } finally {
+      connection.close();
+    }
+  });
 });
 
 async function openMigratedMemoryDatabase(): Promise<SQLiteConnection> {

@@ -9,16 +9,14 @@ import {
   createMemoryRetrievalService,
   createQueryAnalyzer,
   createRankFusionEngine,
+  createRetrievalCandidateFilter,
   createRetrievalWeightChooser,
   createRuleBasedReranker,
   type DenseEmbeddingProvider,
   type DenseMemoryChunkVectorSearchRepository,
   detectConflicts,
-  type HydratedRetrievalCandidate,
   type MemoryRetrievalService,
   type RetrievalCandidateFilter,
-  type RetrievalCandidateFilterInput,
-  type RetrievalCandidateFilterResult,
   type Memory as RetrievalMemory,
   type RetrievalTraceRecorder,
   type RetrievalTraceRecorderInput,
@@ -535,6 +533,10 @@ export function createMemoraMcpServices(dependencies: MemoraMcpDependencies) {
           name: skillName,
           ownerTeamId: teamId,
         });
+        const latestApprovedSkill = existingSkills.find(
+          (skill: PersistedSkill) =>
+            skill.status === "approved" && skill.projectId === input.projectId && skill.isLatestApproved,
+        );
         const existingDraft = existingSkills.find(
           (skill: PersistedSkill) =>
             skill.status === "draft" &&
@@ -558,13 +560,15 @@ export function createMemoraMcpServices(dependencies: MemoraMcpDependencies) {
           id: crypto.randomUUID(),
           name: skillName,
           ownerTeamId: teamId,
+          parentSkillId: latestApprovedSkill?.parentSkillId,
           projectId: input.projectId,
           promptTemplate: renderSkillPromptTemplate(input.objective, sourceMemories),
           requiredTools: ["retrieve_memory"],
           sourceMemoryIds,
           status: "draft",
+          supersedesSkillId: latestApprovedSkill?.id,
           updatedAt: timestamp,
-          version: chooseDraftSkillVersion(existingSkills),
+          version: chooseDraftSkillVersion(existingSkills, latestApprovedSkill?.version),
         });
 
         return {
@@ -937,64 +941,12 @@ function createRetrievalMemoryRepositoryAdapter(memoryRepository: MemoryReposito
 }
 
 function createMcpRetrievalCandidateFilter(repositories: McpRepositories, now: () => Date): RetrievalCandidateFilter {
-  return {
-    filterCandidates(
-      candidates: readonly HydratedRetrievalCandidate[],
-      input: RetrievalCandidateFilterInput,
-    ): RetrievalCandidateFilterResult {
-      const currentTime = now();
-      const updatedAfter = parseUpdatedAfter(input.updatedAfter);
-      const supersededIds = loadSupersededMemoryIds(repositories, input.scope.teamId);
-      const omitted: ContextPacket["omitted"] = {
-        duplicate: 0,
-        lowScore: 0,
-        stale: 0,
-        unauthorized: 0,
-      };
-      const filtered: HydratedRetrievalCandidate[] = [];
-
-      for (const candidate of candidates) {
-        const memory = candidate.memory;
-
-        if (!isRetrievalMemoryVisibleToScope(memory, input.scope)) {
-          omitted.unauthorized += 1;
-          continue;
-        }
-
-        if (input.memoryTypes && input.memoryTypes.length > 0 && !input.memoryTypes.includes(memory.type)) {
-          omitted.lowScore += 1;
-          continue;
-        }
-
-        if (memory.status === "draft" || memory.status === "rejected") {
-          omitted.unauthorized += 1;
-          continue;
-        }
-
-        if (memory.status === "deprecated" && input.includeDeprecated !== true) {
-          omitted.stale += 1;
-          continue;
-        }
-
-        if (isRetrievalMemoryExpired(memory, currentTime) || supersededIds.has(memory.id)) {
-          omitted.stale += 1;
-          continue;
-        }
-
-        if (updatedAfter && isBeforeTimestamp(memory.updatedAt, updatedAfter)) {
-          omitted.stale += 1;
-          continue;
-        }
-
-        filtered.push(candidate);
-      }
-
-      return {
-        candidates: filtered,
-        omitted,
-      };
+  return createRetrievalCandidateFilter({
+    getSupersededMemoryIds(input) {
+      return loadSupersededMemoryIds(repositories, input.scope.teamId);
     },
-  };
+    now,
+  });
 }
 
 function createMcpRetrievalTraceRecorder(
@@ -1343,6 +1295,7 @@ function resolvePersistedSkill(
   const skillName = input.skillName!;
   const skill = repository
     .listSkills({
+      isLatestApproved: true,
       limit: MEMORY_SCAN_LIMIT,
       name: skillName,
       ownerTeamId: teamId,
@@ -1380,20 +1333,25 @@ function buildDraftSkillName(objective: string): string {
   return `Skill: ${normalizedObjective.slice(0, maxObjectiveLength - 3).trimEnd()}...`;
 }
 
-function chooseDraftSkillVersion(existingSkills: readonly PersistedSkill[]): string {
-  const usedPatchNumbers = new Set(
-    existingSkills
-      .map((skill) => skill.version.match(/^0\.1\.(\d+)$/)?.[1])
-      .filter((value): value is string => value !== undefined)
-      .map((value) => Number.parseInt(value, 10)),
-  );
+function chooseDraftSkillVersion(existingSkills: readonly PersistedSkill[], baseVersion?: string): string {
+  const usedVersions = new Set(existingSkills.map((skill) => skill.version));
+  let candidateVersion = baseVersion ? incrementPatchVersion(baseVersion) : "0.1.0";
 
-  let patchNumber = 0;
-  while (usedPatchNumbers.has(patchNumber)) {
-    patchNumber += 1;
+  while (usedVersions.has(candidateVersion)) {
+    candidateVersion = incrementPatchVersion(candidateVersion);
   }
 
-  return `0.1.${patchNumber}`;
+  return candidateVersion;
+}
+
+function incrementPatchVersion(version: string): string {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  if (!match) {
+    return `${version}.1`;
+  }
+
+  const [, major, minor, patch] = match;
+  return `${major}.${minor}.${Number.parseInt(patch ?? "0", 10) + 1}`;
 }
 
 function renderSkillPromptTemplate(objective: string, memories: readonly PersistedMemory[]): string {
@@ -1506,11 +1464,6 @@ function createToolSuccess<T extends Record<string, unknown>>(payload: T): CallT
   };
 }
 
-function isBeforeTimestamp(value: string, threshold: Date): boolean {
-  const candidateDate = new Date(value);
-  return !Number.isNaN(candidateDate.valueOf()) && candidateDate < threshold;
-}
-
 function isExpired(memory: PersistedMemory, currentTime: Date): boolean {
   if (!memory.expiresAt) {
     return false;
@@ -1534,39 +1487,6 @@ function isMemoryVisibleToCaller(memory: PersistedMemory, caller: CallerIdentity
   }
 
   return true;
-}
-
-function isRetrievalMemoryVisibleToScope(
-  memory: RetrievalMemory,
-  scope: RetrievalCandidateFilterInput["scope"],
-): boolean {
-  if (scope.teamId !== memory.teamId) {
-    return false;
-  }
-
-  if (
-    memory.projectId &&
-    scope.projectIds &&
-    scope.projectIds.length > 0 &&
-    !scope.projectIds.includes(memory.projectId)
-  ) {
-    return false;
-  }
-
-  if (memory.visibility === "private" && memory.createdBy !== scope.userId) {
-    return false;
-  }
-
-  return true;
-}
-
-function isRetrievalMemoryExpired(memory: RetrievalMemory, currentTime: Date): boolean {
-  if (!memory.expiresAt) {
-    return false;
-  }
-
-  const expiresAt = new Date(memory.expiresAt);
-  return !Number.isNaN(expiresAt.valueOf()) && expiresAt <= currentTime;
 }
 
 function loadSupersededMemoryIds(repositories: McpRepositories, teamId: string): Set<string> {

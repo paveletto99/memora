@@ -50,12 +50,91 @@ describe("createRetrievalContextBuilder", () => {
       unauthorized: 1,
     });
   });
+
+  it("drops lower-priority memories outside the token budget while preserving provenance", async () => {
+    const buildContext = createRetrievalContextBuilder({
+      customPromptHints: ["Keep memory provenance visible."],
+      maxExcerptLength: 48,
+      maxTokens: 70,
+    });
+
+    const packet = await buildContext({
+      candidates: [
+        createCandidate("memory-keep", "chunk-keep", 0.02, {
+          relevantExcerpt: "Approved decisions should keep provenance in context packets.",
+          sourceArtifactId: "artifact-keep",
+          sourceSpan: "turn 3",
+          title: "Context provenance",
+          type: "decision",
+        }),
+        createCandidate("memory-drop", "chunk-drop", 0.5, {
+          relevantExcerpt:
+            "This lower-priority fact is intentionally long enough to be outside the tight packet budget.",
+          title: "Budget candidate",
+          type: "project_fact",
+        }),
+      ],
+      conflicts: [],
+      diagnostics: {
+        denseResultIds: ["chunk-drop"],
+        fusedResultIds: ["chunk-drop", "chunk-keep"],
+        lexicalResultIds: ["chunk-keep"],
+        omitted: {
+          duplicate: 0,
+          lowScore: 0,
+          stale: 0,
+          unauthorized: 0,
+        },
+      },
+      features: {
+        codeSymbols: [],
+        entities: [],
+        exactTerms: [],
+        exactnessScore: 0.5,
+        intent: "conceptual_lookup",
+        issueIds: [],
+        projectHints: [],
+        quotedTerms: [],
+        semanticScore: 0.5,
+      },
+      query: "How should context packets preserve provenance?",
+      scope: {
+        projectIds: ["project-1"],
+        teamId: "team-1",
+      },
+    });
+
+    expect(packet.memories).toEqual([
+      expect.objectContaining({
+        chunkId: "chunk-keep",
+        memoryId: "memory-keep",
+        source: {
+          artifactId: "artifact-keep",
+          sourceSpan: "turn 3",
+        },
+      }),
+    ]);
+    expect(packet.omitted).toEqual({
+      duplicate: 0,
+      lowScore: 1,
+      stale: 0,
+      unauthorized: 0,
+    });
+    expect(packet.promptHints).toContain("Keep memory provenance visible.");
+  });
 });
 
 function createCandidate(
   memoryId: string,
   chunkId: string,
   rrfScore: number,
+  overrides: {
+    relevantExcerpt?: string;
+    sourceArtifactId?: string;
+    sourceSpan?: string;
+    title?: string;
+    type?: ContextPacketInput["candidates"][number]["memory"]["type"];
+  } = {},
 ): ContextPacketInput["candidates"][number] {
   return {
     chunkId,
@@ -67,14 +146,16 @@ function createCandidate(
       id: memoryId,
       status: "approved",
       summary: "Use approved memory through MCP tools.",
+      sourceArtifactId: overrides.sourceArtifactId,
+      sourceSpan: overrides.sourceSpan,
       tags: [],
       teamId: "team-1",
-      title: "Use approved team memory",
-      type: "decision",
+      title: overrides.title ?? "Use approved team memory",
+      type: overrides.type ?? "decision",
       updatedAt: TIMESTAMP,
       visibility: "team",
     },
-    relevantExcerpt: "Use approved memory through MCP tools.",
+    relevantExcerpt: overrides.relevantExcerpt ?? "Use approved memory through MCP tools.",
     retrievalSignals: {
       rrfScore,
     },

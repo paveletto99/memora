@@ -1,6 +1,9 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
-  applyMigrations,
   type AuditEventRepository,
+  applyMigrations,
   createAuditEventRepository,
   createJobRunRepository,
   createMemoryArtifactRepository,
@@ -19,9 +22,6 @@ import {
   type SkillRepository,
 } from "@memora/db";
 import type { MemorySearchService } from "@memora/retrieval";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type CreatedMemoraGraphqlServer, createMemoraGraphqlServer } from "./server.js";
 
@@ -1238,6 +1238,223 @@ describe("createMemoraGraphqlServer", () => {
             status: "draft",
           },
         ],
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("does not expose retrieval traces outside caller project scope", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.memories.createMemory({
+        body: "Project 2 memory body.",
+        createdAt: TIMESTAMP,
+        createdBy: "user-2",
+        id: "memory-project-2-trace",
+        projectId: "project-2",
+        status: "approved",
+        summary: "Project 2 trace memory.",
+        teamId: "team-1",
+        title: "Project 2 trace memory",
+        type: "decision",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+      harness.repositories.retrievalTraces.createRetrievalTrace({
+        callerUserId: "agent-2",
+        createdAt: TIMESTAMP,
+        denseResultIds: ["chunk-project-2"],
+        finalMemoryIds: ["memory-project-2-trace"],
+        fusedResultIds: ["chunk-project-2"],
+        id: "trace-project-2",
+        lexicalResultIds: [],
+        omitted: {
+          duplicate: 0,
+          lowScore: 0,
+          stale: 0,
+          unauthorized: 0,
+        },
+        projectIds: ["project-2"],
+        query: "project 2 retrieval",
+        teamId: "team-1",
+      });
+
+      const result = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          query TraceScope($id: ID!) {
+            retrievalTrace(id: $id) {
+              id
+            }
+            retrievalTraces(input: { teamId: "team-1" }) {
+              id
+            }
+          }
+        `,
+        variables: {
+          id: "trace-project-2",
+        },
+      });
+
+      expect(result.errors).toBeUndefined();
+      expect(result.data).toEqual({
+        retrievalTrace: null,
+        retrievalTraces: [],
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("creates and approves a skill version with predecessor deprecation and audit events", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.skills.createSkill({
+        approvedAt: TIMESTAMP,
+        approvedBy: "reviewer-1",
+        createdAt: TIMESTAMP,
+        createdBy: CALLER.userId,
+        description: "Review retrieval changes for scope and auditability.",
+        id: "skill-version-root",
+        isLatestApproved: true,
+        name: "retrieval-review",
+        ownerTeamId: "team-1",
+        projectId: "project-1",
+        promptTemplate: "Review retrieval scope and traces.",
+        requiredTools: ["read_file"],
+        sourceMemoryIds: ["memory-approved-workbench"],
+        status: "approved",
+        updatedAt: TIMESTAMP,
+        version: "0.1.0",
+      });
+
+      const createResult = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          mutation CreateSkillVersion($input: CreateSkillVersionInput!) {
+            createSkillVersion(input: $input) {
+              id
+              isLatestApproved
+              parentSkillId
+              status
+              supersedesSkillId
+              version
+            }
+          }
+        `,
+        variables: {
+          input: {
+            baseSkillId: "skill-version-root",
+            promptTemplate: "Review retrieval scope, traces, and source memory provenance.",
+          },
+        },
+      });
+
+      expect(createResult.errors).toBeUndefined();
+      const draftSkill = createResult.data?.createSkillVersion as { id: string };
+      expect(createResult.data).toEqual({
+        createSkillVersion: {
+          id: draftSkill.id,
+          isLatestApproved: false,
+          parentSkillId: "skill-version-root",
+          status: "draft",
+          supersedesSkillId: "skill-version-root",
+          version: "0.1.1",
+        },
+      });
+
+      const approveResult = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          mutation ApproveSkillVersion($id: ID!, $reviewNotes: String) {
+            approveSkill(id: $id, reviewNotes: $reviewNotes) {
+              approvedAt
+              approvedBy
+              id
+              isLatestApproved
+              reviewNotes
+              status
+              version
+            }
+          }
+        `,
+        variables: {
+          id: draftSkill.id,
+          reviewNotes: "Approved after checking source provenance.",
+        },
+      });
+
+      expect(approveResult.errors).toBeUndefined();
+      expect(approveResult.data).toEqual({
+        approveSkill: {
+          approvedAt: NOW,
+          approvedBy: CALLER.userId,
+          id: draftSkill.id,
+          isLatestApproved: true,
+          reviewNotes: "Approved after checking source provenance.",
+          status: "approved",
+          version: "0.1.1",
+        },
+      });
+      expect(harness.repositories.skills.getSkillById("skill-version-root")).toMatchObject({
+        id: "skill-version-root",
+        isLatestApproved: false,
+        status: "deprecated",
+      });
+      expect(harness.repositories.auditEvents.listAuditEvents({ targetType: "skill", teamId: "team-1" })).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ action: "skill_version_created", targetId: draftSkill.id }),
+          expect.objectContaining({ action: "skill_approved", targetId: draftSkill.id }),
+          expect.objectContaining({ action: "skill_deprecated", targetId: "skill-version-root" }),
+        ]),
+      );
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("rejects out-of-scope memory approval without changing candidate state", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.memories.createMemoryCandidate({
+        body: "Project 2 draft body.",
+        createdAt: TIMESTAMP,
+        createdBy: "user-2",
+        id: "memory-project-2-draft",
+        projectId: "project-2",
+        summary: "Project 2 draft summary.",
+        teamId: "team-1",
+        title: "Project 2 draft",
+        type: "open_question",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+
+      const result = await harness.server.executeOperation({
+        caller: CALLER,
+        query: `
+          mutation ApproveMemory($id: ID!) {
+            approveMemory(id: $id) {
+              id
+              status
+            }
+          }
+        `,
+        variables: {
+          id: "memory-project-2-draft",
+        },
+      });
+
+      expect(result.errors?.[0]?.extensions?.code).toBe("UnauthorizedError");
+      expect(harness.repositories.memories.getMemoryById("memory-project-2-draft")).toMatchObject({
+        id: "memory-project-2-draft",
+        reviewedAt: undefined,
+        reviewedBy: undefined,
+        status: "draft",
       });
     } finally {
       await harness.cleanup();

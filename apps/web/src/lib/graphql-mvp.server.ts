@@ -137,17 +137,24 @@ const WEB_MVP_QUERY = /* GraphQL */ `
       status
     }
     skills(input: { ownerTeamId: $teamId, projectId: $projectId, limit: 50 }) {
+      approvedAt
+      approvedBy
       createdAt
       createdBy
+      deprecatedAt
       description
       id
+      isLatestApproved
       name
       ownerTeamId
+      parentSkillId
       projectId
       promptTemplate
       requiredTools
+      reviewNotes
       sourceMemoryIds
       status
+      supersedesSkillId
       updatedAt
       version
     }
@@ -322,16 +329,24 @@ function mapWorkbenchData(data: WorkbenchQueryData): MvpData {
     })),
     searchResults,
     skills: data.skills.map((skill) => ({
+      approvedAt: skill.approvedAt,
+      approvedBy: skill.approvedBy,
+      createdAt: skill.createdAt,
       createdBy: skill.createdBy,
+      deprecatedAt: skill.deprecatedAt,
       description: skill.description,
       id: skill.id,
+      isLatestApproved: skill.isLatestApproved,
       name: skill.name,
       ownerTeamId: skill.ownerTeamId,
+      parentSkillId: skill.parentSkillId,
       projectId: skill.projectId,
       promptTemplate: skill.promptTemplate,
+      reviewNotes: skill.reviewNotes,
       requiredTools: skill.requiredTools,
       sourceMemoryIds: skill.sourceMemoryIds,
       status: skill.status,
+      supersedesSkillId: skill.supersedesSkillId,
       updatedAt: skill.updatedAt,
       version: skill.version,
     })),

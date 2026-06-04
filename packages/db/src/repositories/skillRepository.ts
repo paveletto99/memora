@@ -1,5 +1,12 @@
 import type { SQLiteConnection, SQLiteParameter } from "../sqlite.js";
-import type { CreateSkillInput, ListSkillsOptions, PersistedSkill, UpdateSkillStatusInput } from "../types.js";
+import type {
+  ApproveSkillVersionInput,
+  ApproveSkillVersionResult,
+  CreateSkillInput,
+  ListSkillsOptions,
+  PersistedSkill,
+  UpdateSkillStatusInput,
+} from "../types.js";
 import { assertNonEmptyString, normalizeLimit, parseJsonArray, stringifyJsonArray } from "./json.js";
 
 type SkillRow = {
@@ -10,13 +17,17 @@ type SkillRow = {
   deprecated_at: string | null;
   description: string;
   id: string;
+  is_latest_approved: number;
   name: string;
   owner_team_id: string;
+  parent_skill_id: string | null;
   project_id: string | null;
   prompt_template: string;
   required_tools_json: string;
+  review_notes: string | null;
   source_memory_ids_json: string;
   status: PersistedSkill["status"];
+  supersedes_skill_id: string | null;
   updated_at: string;
   version: string;
 };
@@ -38,10 +49,15 @@ const SKILL_COLUMNS = `
   updated_at,
   approved_by,
   approved_at,
-  deprecated_at
+  deprecated_at,
+  parent_skill_id,
+  supersedes_skill_id,
+  review_notes,
+  is_latest_approved
 `;
 
 export type SkillRepository = {
+  approveSkillVersion(input: ApproveSkillVersionInput): ApproveSkillVersionResult | null;
   createSkill(input: CreateSkillInput): PersistedSkill;
   getSkillById(id: string): PersistedSkill | null;
   listSkills(options?: ListSkillsOptions): PersistedSkill[];
@@ -66,23 +82,99 @@ export function createSkillRepository(connection: SQLiteConnection): SkillReposi
       updated_at,
       approved_by,
       approved_at,
-      deprecated_at
+      deprecated_at,
+      parent_skill_id,
+      supersedes_skill_id,
+      review_notes,
+      is_latest_approved
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     RETURNING ${SKILL_COLUMNS};
   `);
   const selectSkillById = connection.prepare(`SELECT ${SKILL_COLUMNS} FROM skills WHERE id = ? LIMIT 1;`);
   const updateSkillStatus = connection.prepare(`
     UPDATE skills
-    SET status = ?, updated_at = ?, approved_by = ?, approved_at = ?, deprecated_at = ?
+    SET
+      status = ?,
+      updated_at = ?,
+      approved_by = COALESCE(?, approved_by),
+      approved_at = COALESCE(?, approved_at),
+      deprecated_at = COALESCE(?, deprecated_at),
+      review_notes = COALESCE(?, review_notes),
+      is_latest_approved = ?
+    WHERE id = ?
+    RETURNING ${SKILL_COLUMNS};
+  `);
+  const clearLatestApprovedForParent = connection.prepare(`
+    UPDATE skills
+    SET is_latest_approved = 0
+    WHERE parent_skill_id = ? AND id <> ?;
+  `);
+  const approveSkill = connection.prepare(`
+    UPDATE skills
+    SET
+      status = 'approved',
+      updated_at = ?,
+      approved_by = ?,
+      approved_at = ?,
+      review_notes = COALESCE(?, review_notes),
+      is_latest_approved = 1
+    WHERE id = ?
+    RETURNING ${SKILL_COLUMNS};
+  `);
+  const deprecateSupersededSkill = connection.prepare(`
+    UPDATE skills
+    SET
+      status = CASE WHEN status = 'approved' THEN 'deprecated' ELSE status END,
+      updated_at = ?,
+      deprecated_at = COALESCE(deprecated_at, ?),
+      is_latest_approved = 0
     WHERE id = ?
     RETURNING ${SKILL_COLUMNS};
   `);
 
   return {
+    approveSkillVersion(input: ApproveSkillVersionInput): ApproveSkillVersionResult | null {
+      assertNonEmptyString(input.id, "id");
+      assertNonEmptyString(input.approvedAt, "approvedAt");
+      assertNonEmptyString(input.approvedBy, "approvedBy");
+      assertNonEmptyString(input.updatedAt, "updatedAt");
+
+      return connection.transaction(() => {
+        const currentSkill = selectSkillById.get<SkillRow>(input.id);
+        if (!currentSkill) {
+          return null;
+        }
+
+        const mappedCurrentSkill = mapSkillRow(currentSkill);
+        clearLatestApprovedForParent.run(mappedCurrentSkill.parentSkillId, mappedCurrentSkill.id);
+
+        const supersededSkillId = input.supersededSkillId ?? mappedCurrentSkill.supersedesSkillId;
+        const deprecatedSkillRow = supersededSkillId
+          ? deprecateSupersededSkill.get<SkillRow>(input.updatedAt, input.updatedAt, supersededSkillId)
+          : undefined;
+        const approvedSkillRow = approveSkill.get<SkillRow>(
+          input.updatedAt,
+          input.approvedBy,
+          input.approvedAt,
+          input.reviewNotes ?? null,
+          input.id,
+        );
+
+        if (!approvedSkillRow) {
+          return null;
+        }
+
+        return {
+          approvedSkill: mapSkillRow(approvedSkillRow),
+          deprecatedSkill: deprecatedSkillRow ? mapSkillRow(deprecatedSkillRow) : undefined,
+        };
+      });
+    },
     createSkill(input: CreateSkillInput): PersistedSkill {
       validateSkillInput(input);
 
+      const parentSkillId = input.parentSkillId ?? input.id;
       const row = insertSkill.get<SkillRow>(
         input.id,
         input.name,
@@ -100,6 +192,10 @@ export function createSkillRepository(connection: SQLiteConnection): SkillReposi
         input.approvedBy ?? null,
         input.approvedAt ?? null,
         input.deprecatedAt ?? null,
+        parentSkillId,
+        input.supersedesSkillId ?? null,
+        input.reviewNotes ?? null,
+        input.isLatestApproved === true ? 1 : 0,
       );
 
       if (!row) {
@@ -140,6 +236,23 @@ export function createSkillRepository(connection: SQLiteConnection): SkillReposi
         parameters.push(options.name);
       }
 
+      if (options.parentSkillId) {
+        assertNonEmptyString(options.parentSkillId, "parentSkillId");
+        filters.push("parent_skill_id = ?");
+        parameters.push(options.parentSkillId);
+      }
+
+      if (options.supersedesSkillId) {
+        assertNonEmptyString(options.supersedesSkillId, "supersedesSkillId");
+        filters.push("supersedes_skill_id = ?");
+        parameters.push(options.supersedesSkillId);
+      }
+
+      if (options.isLatestApproved !== undefined) {
+        filters.push("is_latest_approved = ?");
+        parameters.push(options.isLatestApproved ? 1 : 0);
+      }
+
       const whereClause = filters.length > 0 ? `WHERE ${filters.join(" AND ")}` : "";
       const limit = normalizeLimit(options.limit, DEFAULT_LIST_LIMIT);
       const rows = connection
@@ -158,6 +271,8 @@ export function createSkillRepository(connection: SQLiteConnection): SkillReposi
         input.approvedBy ?? null,
         input.approvedAt ?? null,
         input.deprecatedAt ?? null,
+        input.reviewNotes ?? null,
+        input.isLatestApproved === true ? 1 : 0,
         input.id,
       );
 
@@ -175,13 +290,17 @@ function mapSkillRow(row: SkillRow): PersistedSkill {
     deprecatedAt: row.deprecated_at ?? undefined,
     description: row.description,
     id: row.id,
+    isLatestApproved: row.is_latest_approved === 1,
     name: row.name,
     ownerTeamId: row.owner_team_id,
+    parentSkillId: row.parent_skill_id ?? row.id,
     projectId: row.project_id ?? undefined,
     promptTemplate: row.prompt_template,
     requiredTools: parseJsonArray(row.required_tools_json, "requiredTools"),
+    reviewNotes: row.review_notes ?? undefined,
     sourceMemoryIds: parseJsonArray(row.source_memory_ids_json, "sourceMemoryIds"),
     status: row.status,
+    supersedesSkillId: row.supersedes_skill_id ?? undefined,
     updatedAt: row.updated_at,
     version: row.version,
   };

@@ -1,3 +1,4 @@
+import { createServer, type Server as HttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { getLogger, initializeLogger } from "@memora/core/logger";
 import {
   type AuditEventRepository,
@@ -47,6 +48,7 @@ import {
 import {
   createMemoryArtifactInputSchema,
   createMemoryCandidateInputSchema,
+  createSkillVersionInputSchema,
   enqueueMemoryCandidateExtractionJobInputSchema,
   enqueueMemoryIndexingJobsInputSchema,
   type GraphqlAuditEvent,
@@ -69,8 +71,7 @@ import {
   updateMemoryCandidateInputSchema,
   updateMemoryConflictStatusInputSchema,
 } from "@memora/schemas/graphql";
-import { buildSchema, type ExecutionResult, graphql, GraphQLError, type GraphQLSchema } from "graphql";
-import { createServer, type Server as HttpServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { buildSchema, type ExecutionResult, GraphQLError, type GraphQLSchema, graphql } from "graphql";
 
 const DEFAULT_LIST_LIMIT = 50;
 const DEFAULT_JOB_MAX_ATTEMPTS = 3;
@@ -206,11 +207,22 @@ type ParsedUpdateMemoryConflictStatusInput = {
 };
 
 type ParsedListSkillsInput = {
+  isLatestApproved?: boolean;
   limit?: number;
   name?: string;
   ownerTeamId: string;
+  parentSkillId?: string;
   projectId?: string;
   status?: GraphqlSkill["status"];
+};
+
+type ParsedCreateSkillVersionInput = {
+  baseSkillId: string;
+  description?: string;
+  promptTemplate?: string;
+  requiredTools?: string[];
+  sourceMemoryIds?: string[];
+  version?: string;
 };
 
 type ParsedListRetrievalTracesInput = {
@@ -311,8 +323,8 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
       return transitionMemoryStatus(dependencies.repositories, now, caller, rawId, "draft", "approved", rawReviewNotes);
     },
 
-    approveSkill(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlSkill {
-      return transitionSkillStatus(dependencies.repositories, now, caller, rawId, "draft", "approved");
+    approveSkill(rawId: unknown, caller: GraphqlCallerIdentity, rawReviewNotes?: unknown): GraphqlSkill {
+      return transitionSkillStatus(dependencies.repositories, now, caller, rawId, "draft", "approved", rawReviewNotes);
     },
 
     auditEvents(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlAuditEvent[] {
@@ -415,12 +427,81 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
       return candidate;
     },
 
+    createSkillVersion(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlSkill {
+      const input = parseWithSchema<ParsedCreateSkillVersionInput>(createSkillVersionInputSchema, rawInput);
+      const baseSkill = requireAccessibleSkill(dependencies.repositories, input.baseSkillId, caller, "version");
+      const timestamp = now().toISOString();
+
+      if (baseSkill.status !== "approved" && baseSkill.status !== "deprecated") {
+        throw new MemoraGraphqlServiceError(
+          "ConflictError",
+          `Skill ${baseSkill.id} must be approved or deprecated before a new draft version can be created.`,
+        );
+      }
+
+      assertSkillSourceMemoriesAccessible(dependencies.repositories, input.sourceMemoryIds, caller);
+
+      const existingSkills = dependencies.repositories.skills.listSkills({
+        limit: SEARCH_SCAN_LIMIT,
+        name: baseSkill.name,
+        ownerTeamId: baseSkill.ownerTeamId,
+      });
+      const version = input.version ?? chooseNextSkillVersion(baseSkill.version, existingSkills);
+
+      if (existingSkills.some((skill) => skill.version === version)) {
+        throw new MemoraGraphqlServiceError("ConflictError", `Skill ${baseSkill.name} already has version ${version}.`);
+      }
+
+      const skill = dependencies.repositories.skills.createSkill({
+        createdAt: timestamp,
+        createdBy: caller.userId,
+        description: input.description?.trim() ?? baseSkill.description,
+        id: crypto.randomUUID(),
+        name: baseSkill.name,
+        ownerTeamId: baseSkill.ownerTeamId,
+        parentSkillId: baseSkill.parentSkillId,
+        projectId: baseSkill.projectId,
+        promptTemplate: input.promptTemplate?.trim() ?? baseSkill.promptTemplate,
+        requiredTools: input.requiredTools ?? baseSkill.requiredTools,
+        sourceMemoryIds: input.sourceMemoryIds ?? baseSkill.sourceMemoryIds,
+        status: "draft",
+        supersedesSkillId: baseSkill.id,
+        updatedAt: timestamp,
+        version,
+      });
+
+      recordAuditEvent(dependencies.repositories, now, caller, {
+        action: "skill_version_created",
+        metadata: {
+          baseSkillId: baseSkill.id,
+          parentSkillId: skill.parentSkillId,
+          sourceMemoryCount: skill.sourceMemoryIds.length,
+          supersedesSkillId: skill.supersedesSkillId,
+          version: skill.version,
+        },
+        projectId: skill.projectId,
+        targetId: skill.id,
+        targetType: "skill",
+        teamId: skill.ownerTeamId,
+      });
+
+      return skill;
+    },
+
     deprecateMemory(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlMemory {
       return transitionMemoryStatus(dependencies.repositories, now, caller, rawId, "approved", "deprecated");
     },
 
-    deprecateSkill(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlSkill {
-      return transitionSkillStatus(dependencies.repositories, now, caller, rawId, "approved", "deprecated");
+    deprecateSkill(rawId: unknown, caller: GraphqlCallerIdentity, rawReviewNotes?: unknown): GraphqlSkill {
+      return transitionSkillStatus(
+        dependencies.repositories,
+        now,
+        caller,
+        rawId,
+        "approved",
+        "deprecated",
+        rawReviewNotes,
+      );
     },
 
     dismissMemoryConflict(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlMemoryConflict {
@@ -620,8 +701,8 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
       return transitionMemoryStatus(dependencies.repositories, now, caller, rawId, "draft", "rejected", rawReviewNotes);
     },
 
-    rejectSkill(rawId: unknown, caller: GraphqlCallerIdentity): GraphqlSkill {
-      return transitionSkillStatus(dependencies.repositories, now, caller, rawId, "draft", "rejected");
+    rejectSkill(rawId: unknown, caller: GraphqlCallerIdentity, rawReviewNotes?: unknown): GraphqlSkill {
+      return transitionSkillStatus(dependencies.repositories, now, caller, rawId, "draft", "rejected", rawReviewNotes);
     },
 
     resolveMemoryConflict(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlMemoryConflict {
@@ -724,8 +805,10 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
       return dependencies.repositories.skills
         .listSkills({
           limit: requestedLimit,
+          isLatestApproved: input.isLatestApproved,
           name: input.name,
           ownerTeamId: input.ownerTeamId,
+          parentSkillId: input.parentSkillId,
           projectId: input.projectId,
           status: input.status,
         })
@@ -1150,18 +1233,20 @@ function createRootValue(services: MemoraGraphqlServices): Record<string, unknow
   return {
     approveMemory: ({ id, reviewNotes }: { id: string; reviewNotes?: string }, context: unknown) =>
       executeResolver(() => services.approveMemory(id, getCallerFromContext(context), reviewNotes)),
-    approveSkill: ({ id }: { id: string }, context: unknown) =>
-      executeResolver(() => services.approveSkill(id, getCallerFromContext(context))),
+    approveSkill: ({ id, reviewNotes }: { id: string; reviewNotes?: string }, context: unknown) =>
+      executeResolver(() => services.approveSkill(id, getCallerFromContext(context), reviewNotes)),
     auditEvents: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
       executeResolver(() => services.auditEvents(input, getCallerFromContext(context))),
     createMemoryArtifact: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
       executeResolver(() => services.createMemoryArtifact(input, getCallerFromContext(context))),
     createMemoryCandidate: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
       executeResolver(() => services.createMemoryCandidate(input, getCallerFromContext(context))),
+    createSkillVersion: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
+      executeResolver(() => services.createSkillVersion(input, getCallerFromContext(context))),
     deprecateMemory: ({ id }: { id: string }, context: unknown) =>
       executeResolver(() => services.deprecateMemory(id, getCallerFromContext(context))),
-    deprecateSkill: ({ id }: { id: string }, context: unknown) =>
-      executeResolver(() => services.deprecateSkill(id, getCallerFromContext(context))),
+    deprecateSkill: ({ id, reviewNotes }: { id: string; reviewNotes?: string }, context: unknown) =>
+      executeResolver(() => services.deprecateSkill(id, getCallerFromContext(context), reviewNotes)),
     dismissMemoryConflict: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
       executeResolver(() => services.dismissMemoryConflict(input, getCallerFromContext(context))),
     enqueueMemoryCandidateExtractionJob: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
@@ -1184,8 +1269,8 @@ function createRootValue(services: MemoraGraphqlServices): Record<string, unknow
       executeResolver(() => services.memoryConflicts(input, getCallerFromContext(context))),
     rejectMemory: ({ id, reviewNotes }: { id: string; reviewNotes?: string }, context: unknown) =>
       executeResolver(() => services.rejectMemory(id, getCallerFromContext(context), reviewNotes)),
-    rejectSkill: ({ id }: { id: string }, context: unknown) =>
-      executeResolver(() => services.rejectSkill(id, getCallerFromContext(context))),
+    rejectSkill: ({ id, reviewNotes }: { id: string; reviewNotes?: string }, context: unknown) =>
+      executeResolver(() => services.rejectSkill(id, getCallerFromContext(context), reviewNotes)),
     resolveMemoryConflict: ({ input }: { input: Record<string, unknown> }, context: unknown) =>
       executeResolver(() => services.resolveMemoryConflict(input, getCallerFromContext(context))),
     retrievalTrace: ({ id }: { id: string }, context: unknown) =>
@@ -1763,8 +1848,10 @@ function transitionSkillStatus(
   rawId: unknown,
   expectedStatus: PersistedSkill["status"],
   nextStatus: PersistedSkill["status"],
+  rawReviewNotes?: unknown,
 ): GraphqlSkill {
   const id = parseWithSchema<string>(memoryIdentifierSchema, rawId);
+  const reviewNotes = parseOptionalReviewNotes(rawReviewNotes);
   const skill = requireAccessibleSkill(repositories, id, caller, "mutate");
   const timestamp = now().toISOString();
 
@@ -1775,11 +1862,50 @@ function transitionSkillStatus(
     );
   }
 
+  if (nextStatus === "approved") {
+    const supersededSkill = skill.supersedesSkillId
+      ? requireAccessibleSkill(repositories, skill.supersedesSkillId, caller, "supersede")
+      : undefined;
+
+    if (supersededSkill && supersededSkill.ownerTeamId !== skill.ownerTeamId) {
+      throw new MemoraGraphqlServiceError(
+        "ConflictError",
+        `Skill ${skill.id} cannot supersede skill ${supersededSkill.id} from another team.`,
+      );
+    }
+
+    const result = repositories.skills.approveSkillVersion({
+      approvedAt: timestamp,
+      approvedBy: caller.userId,
+      id: skill.id,
+      reviewNotes,
+      supersededSkillId: supersededSkill?.id,
+      updatedAt: timestamp,
+    });
+
+    if (!result) {
+      throw new MemoraGraphqlServiceError("InternalError", `Failed to update skill ${skill.id}.`);
+    }
+
+    recordSkillAuditEvent(repositories, now, caller, result.approvedSkill, "skill_approved", expectedStatus, {
+      reviewNotes,
+      supersedesSkillId: result.approvedSkill.supersedesSkillId,
+    });
+
+    if (result.deprecatedSkill && result.deprecatedSkill.id !== result.approvedSkill.id) {
+      recordSkillAuditEvent(repositories, now, caller, result.deprecatedSkill, "skill_deprecated", "approved", {
+        supersededBySkillId: result.approvedSkill.id,
+      });
+    }
+
+    return result.approvedSkill;
+  }
+
   const updatedSkill = repositories.skills.updateSkillStatus({
-    approvedAt: nextStatus === "approved" ? timestamp : undefined,
-    approvedBy: nextStatus === "approved" ? caller.userId : undefined,
     deprecatedAt: nextStatus === "deprecated" ? timestamp : undefined,
     id: skill.id,
+    isLatestApproved: false,
+    reviewNotes,
     status: nextStatus,
     updatedAt: timestamp,
   });
@@ -1789,27 +1915,82 @@ function transitionSkillStatus(
   }
 
   const actionByStatus: Partial<Record<PersistedSkill["status"], PersistedAuditEvent["action"]>> = {
-    approved: "skill_approved",
     deprecated: "skill_deprecated",
     rejected: "skill_rejected",
   };
   const auditAction = actionByStatus[nextStatus];
 
   if (auditAction) {
-    recordAuditEvent(repositories, now, caller, {
-      action: auditAction,
-      metadata: {
-        previousStatus: expectedStatus,
-        version: updatedSkill.version,
-      },
-      projectId: updatedSkill.projectId,
-      targetId: updatedSkill.id,
-      targetType: "skill",
-      teamId: updatedSkill.ownerTeamId,
-    });
+    recordSkillAuditEvent(repositories, now, caller, updatedSkill, auditAction, expectedStatus, { reviewNotes });
   }
 
   return updatedSkill;
+}
+
+function recordSkillAuditEvent(
+  repositories: ApiRepositories,
+  now: () => Date,
+  caller: GraphqlCallerIdentity,
+  skill: PersistedSkill,
+  action: PersistedAuditEvent["action"],
+  previousStatus: PersistedSkill["status"],
+  metadata: Record<string, unknown> = {},
+): void {
+  recordAuditEvent(repositories, now, caller, {
+    action,
+    metadata: {
+      isLatestApproved: skill.isLatestApproved,
+      parentSkillId: skill.parentSkillId,
+      previousStatus,
+      version: skill.version,
+      ...metadata,
+    },
+    projectId: skill.projectId,
+    targetId: skill.id,
+    targetType: "skill",
+    teamId: skill.ownerTeamId,
+  });
+}
+
+function assertSkillSourceMemoriesAccessible(
+  repositories: ApiRepositories,
+  sourceMemoryIds: readonly string[] | undefined,
+  caller: GraphqlCallerIdentity,
+): void {
+  if (!sourceMemoryIds) {
+    return;
+  }
+
+  for (const memoryId of sourceMemoryIds) {
+    const memory = requireAccessibleMemory(repositories, memoryId, caller, "source skill version from");
+    if (memory.status !== "approved") {
+      throw new MemoraGraphqlServiceError(
+        "ConflictError",
+        `Skill source memory ${memory.id} must be approved before it can source a skill version.`,
+      );
+    }
+  }
+}
+
+function chooseNextSkillVersion(baseVersion: string, existingSkills: readonly PersistedSkill[]): string {
+  const usedVersions = new Set(existingSkills.map((skill) => skill.version));
+  let candidateVersion = incrementPatchVersion(baseVersion);
+
+  while (usedVersions.has(candidateVersion)) {
+    candidateVersion = incrementPatchVersion(candidateVersion);
+  }
+
+  return candidateVersion;
+}
+
+function incrementPatchVersion(version: string): string {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  if (!match) {
+    return `${version}.1`;
+  }
+
+  const [, major, minor, patch] = match;
+  return `${major}.${minor}.${Number.parseInt(patch ?? "0", 10) + 1}`;
 }
 
 function requireAccessibleMemory(

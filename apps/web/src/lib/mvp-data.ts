@@ -101,8 +101,16 @@ export type SkillDraft = {
   sourceMemoryIds: string[];
   ownerTeamId: string;
   projectId?: string;
+  parentSkillId: string;
+  supersedesSkillId?: string;
+  isLatestApproved: boolean;
   status: "draft" | "approved" | "deprecated" | "rejected";
   createdBy: string;
+  createdAt: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  deprecatedAt?: string;
+  reviewNotes?: string;
   updatedAt: string;
 };
 
@@ -198,7 +206,7 @@ export function createEditorDraft(candidate: ReviewCandidate): EditorDraft {
 export const mvpData: MvpData = {
   stats: {
     draftCandidates: 18,
-    draftSkills: 3,
+    draftSkills: 1,
     openConflicts: 4,
     riskyCandidates: 5,
   },
@@ -412,27 +420,36 @@ export const mvpData: MvpData = {
   ],
   skills: [
     {
+      approvedAt: "2026-06-03T06:10:00.000Z",
+      approvedBy: "hannah.arendt",
+      createdAt: "2026-06-03T05:20:00.000Z",
       createdBy: "mira.patel",
       description:
         "Review retrieval changes for scope filtering, rank fusion, conflict handling, and trace completeness.",
       id: "skill-retrieval-review",
+      isLatestApproved: true,
       name: "retrieval-review",
       ownerTeamId: "team-context-engine",
+      parentSkillId: "skill-retrieval-review",
       projectId: "memora",
       promptTemplate:
         "Inspect retrieval changes for approved-only filtering, team/project scope enforcement, weighted RRF, conflict reporting, and trace output. Lead with correctness and security findings.",
+      reviewNotes: "Approved after checking source memories and retrieval scope language.",
       requiredTools: ["grep_search", "read_file", "run_task"],
       sourceMemoryIds: ["mem-approved-scope-filtering", "mem-approved-conflict-review"],
-      status: "draft",
+      status: "approved",
       updatedAt: "2026-06-03T05:20:00.000Z",
       version: "0.1.0",
     },
     {
+      createdAt: "2026-06-03T09:30:00.000Z",
       createdBy: "alex.chen",
       description: "Validate build order and focused test commands after package export changes.",
       id: "skill-build-validation",
+      isLatestApproved: false,
       name: "workspace-build-validation",
       ownerTeamId: "team-context-engine",
+      parentSkillId: "skill-build-validation",
       projectId: "memora",
       promptTemplate:
         "When workspace exports change, build affected producer packages before running consumers. Report commands, failures, and pre-existing lint noise separately.",

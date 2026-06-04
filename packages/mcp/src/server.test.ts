@@ -289,6 +289,25 @@ describe("createMemoraMcpServices", () => {
     }
   });
 
+  it("rejects retrieval outside caller project scope before writing a trace", async () => {
+    const harness = await createHarness();
+
+    try {
+      await expect(
+        harness.services.retrieveMemory({
+          projectIds: ["project-2"],
+          query: "out of scope project memory",
+          teamId: "team-1",
+        }),
+      ).rejects.toMatchObject({ code: "UnauthorizedError" });
+
+      expect(harness.traceLogger).not.toHaveBeenCalled();
+      expect(harness.repositories.retrievalTraces.listRetrievalTraces({ teamId: "team-1" })).toEqual([]);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
   it("rejects getMemory for unauthorized private memory", async () => {
     const harness = await createHarness();
 
@@ -465,6 +484,62 @@ describe("createMemoraMcpServices", () => {
     }
   });
 
+  it("resolves skill names to the latest approved stored version", async () => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.skills.createSkill({
+        approvedAt: TIMESTAMP,
+        approvedBy: "reviewer-1",
+        createdAt: TIMESTAMP,
+        createdBy: "reviewer-1",
+        description: "Older prompt pattern.",
+        id: "skill-safe-prompt-v1",
+        isLatestApproved: false,
+        name: "Safe Prompt Pattern",
+        ownerTeamId: "team-1",
+        projectId: "project-1",
+        promptTemplate: "Older prompt.",
+        requiredTools: ["retrieve_memory"],
+        sourceMemoryIds: ["memory-source-1"],
+        status: "approved",
+        updatedAt: TIMESTAMP,
+        version: "1.0.0",
+      });
+      harness.repositories.skills.createSkill({
+        approvedAt: TIMESTAMP,
+        approvedBy: "reviewer-2",
+        createdAt: TIMESTAMP,
+        createdBy: "reviewer-2",
+        description: "Latest prompt pattern.",
+        id: "skill-safe-prompt-v2",
+        isLatestApproved: true,
+        name: "Safe Prompt Pattern",
+        ownerTeamId: "team-1",
+        parentSkillId: "skill-safe-prompt-v1",
+        projectId: "project-1",
+        promptTemplate: "Latest prompt.",
+        requiredTools: ["retrieve_memory", "read_file"],
+        sourceMemoryIds: ["memory-source-1"],
+        status: "approved",
+        supersedesSkillId: "skill-safe-prompt-v1",
+        updatedAt: TIMESTAMP,
+        version: "1.1.0",
+      });
+
+      expect(harness.services.getSkillPrompt({ skillName: "Safe Prompt Pattern" })).toEqual({
+        prompt: "Latest prompt.",
+        requiredTools: ["retrieve_memory", "read_file"],
+        skillId: "skill-safe-prompt-v2",
+        sourceMemoryIds: ["memory-source-1"],
+        title: "Safe Prompt Pattern",
+        version: "1.1.0",
+      });
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
   it("rejects draft stored skills through getSkillPrompt", async () => {
     const harness = await createHarness();
 
@@ -523,6 +598,24 @@ describe("createMemoraMcpServices", () => {
         updatedAt: TIMESTAMP,
         visibility: "team",
       });
+      harness.repositories.skills.createSkill({
+        approvedAt: TIMESTAMP,
+        approvedBy: "reviewer-1",
+        createdAt: TIMESTAMP,
+        createdBy: "reviewer-1",
+        description: "Existing approved skill.",
+        id: "skill-existing-approved",
+        isLatestApproved: true,
+        name: "Skill: retrieve memory context",
+        ownerTeamId: "team-1",
+        projectId: "project-1",
+        promptTemplate: "Existing approved prompt.",
+        requiredTools: ["retrieve_memory"],
+        sourceMemoryIds: ["memory-1"],
+        status: "approved",
+        updatedAt: TIMESTAMP,
+        version: "1.1.0",
+      });
 
       const result = harness.services.suggestSkillFromMemories({
         objective: "retrieve memory context",
@@ -536,9 +629,12 @@ describe("createMemoraMcpServices", () => {
       expect(result.sourceMemoryIds).toEqual(["memory-1", "memory-2"]);
       expect(persistedSkill).toMatchObject({
         ownerTeamId: "team-1",
+        parentSkillId: "skill-existing-approved",
         projectId: "project-1",
         status: "draft",
         sourceMemoryIds: ["memory-1", "memory-2"],
+        supersedesSkillId: "skill-existing-approved",
+        version: "1.1.1",
       });
       expect(persistedSkill?.promptTemplate).toContain("Source memory IDs:");
     } finally {

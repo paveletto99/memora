@@ -1,6 +1,6 @@
+import { fail } from "@sveltejs/kit";
 import { env } from "$env/dynamic/private";
 import { executeGraphqlMutation, loadGraphqlMvp } from "$lib/graphql-mvp.server";
-import { fail } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 
 const APPROVE_MEMORY_MUTATION = /* GraphQL */ `
@@ -49,8 +49,27 @@ const DISMISS_CONFLICT_MUTATION = /* GraphQL */ `
 `;
 
 const APPROVE_SKILL_MUTATION = /* GraphQL */ `
-  mutation ApproveSkill($id: ID!) {
-    approveSkill(id: $id) {
+  mutation ApproveSkill($id: ID!, $reviewNotes: String) {
+    approveSkill(id: $id, reviewNotes: $reviewNotes) {
+      id
+      status
+    }
+  }
+`;
+
+const CREATE_SKILL_VERSION_MUTATION = /* GraphQL */ `
+  mutation CreateSkillVersion($input: CreateSkillVersionInput!) {
+    createSkillVersion(input: $input) {
+      id
+      status
+      version
+    }
+  }
+`;
+
+const DEPRECATE_SKILL_MUTATION = /* GraphQL */ `
+  mutation DeprecateSkill($id: ID!, $reviewNotes: String) {
+    deprecateSkill(id: $id, reviewNotes: $reviewNotes) {
       id
       status
     }
@@ -58,8 +77,8 @@ const APPROVE_SKILL_MUTATION = /* GraphQL */ `
 `;
 
 const REJECT_SKILL_MUTATION = /* GraphQL */ `
-  mutation RejectSkill($id: ID!) {
-    rejectSkill(id: $id) {
+  mutation RejectSkill($id: ID!, $reviewNotes: String) {
+    rejectSkill(id: $id, reviewNotes: $reviewNotes) {
       id
       status
     }
@@ -99,6 +118,24 @@ export const actions: Actions = {
 
     return mutate(fetch, APPROVE_SKILL_MUTATION, {
       id: requiredFormString(formData, "skillId"),
+      reviewNotes: optionalFormString(formData, "reviewNotes"),
+    });
+  },
+  createSkillVersion: async ({ fetch, request }) => {
+    const formData = await request.formData();
+
+    return mutate(fetch, CREATE_SKILL_VERSION_MUTATION, {
+      input: {
+        baseSkillId: requiredFormString(formData, "skillId"),
+      },
+    });
+  },
+  deprecateSkill: async ({ fetch, request }) => {
+    const formData = await request.formData();
+
+    return mutate(fetch, DEPRECATE_SKILL_MUTATION, {
+      id: requiredFormString(formData, "skillId"),
+      reviewNotes: optionalFormString(formData, "reviewNotes"),
     });
   },
   dismissConflict: async ({ fetch, request }) => {
@@ -124,6 +161,7 @@ export const actions: Actions = {
 
     return mutate(fetch, REJECT_SKILL_MUTATION, {
       id: requiredFormString(formData, "skillId"),
+      reviewNotes: optionalFormString(formData, "reviewNotes"),
     });
   },
   resolveConflict: async ({ fetch, request }) => {

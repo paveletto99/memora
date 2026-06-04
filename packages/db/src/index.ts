@@ -37,7 +37,6 @@ export type {
   RetrievalTraceRepository,
   SkillRepository,
 } from "./repositories/index.js";
-
 export { openSQLiteConnection } from "./sqlite.js";
 export type {
   OpenSQLiteConnectionOptions,
@@ -47,6 +46,8 @@ export type {
 } from "./sqlite.js";
 
 export type {
+  ApproveSkillVersionInput,
+  ApproveSkillVersionResult,
   AuditAction,
   AuditTargetType,
   CreateAuditEventInput,

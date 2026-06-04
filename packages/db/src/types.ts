@@ -24,6 +24,7 @@ export type AuditAction =
   | "memory_deprecated"
   | "memory_visibility_changed"
   | "skill_candidate_created"
+  | "skill_version_created"
   | "skill_approved"
   | "skill_rejected"
   | "skill_deprecated"
@@ -93,25 +94,35 @@ export type PersistedSkill = {
   deprecatedAt?: string;
   description: string;
   id: string;
+  isLatestApproved: boolean;
   name: string;
   ownerTeamId: string;
+  parentSkillId: string;
   projectId?: string;
   promptTemplate: string;
   requiredTools: string[];
+  reviewNotes?: string;
   sourceMemoryIds: string[];
   status: SkillStatus;
+  supersedesSkillId?: string;
   updatedAt: string;
   version: string;
 };
 
-export type CreateSkillInput = PersistedSkill;
+export type CreateSkillInput = Omit<PersistedSkill, "isLatestApproved" | "parentSkillId"> & {
+  isLatestApproved?: boolean;
+  parentSkillId?: string;
+};
 
 export type ListSkillsOptions = {
+  isLatestApproved?: boolean;
   limit?: number;
   name?: string;
   ownerTeamId?: string;
+  parentSkillId?: string;
   projectId?: string;
   status?: SkillStatus;
+  supersedesSkillId?: string;
 };
 
 export type UpdateSkillStatusInput = {
@@ -119,8 +130,24 @@ export type UpdateSkillStatusInput = {
   approvedBy?: string;
   deprecatedAt?: string;
   id: string;
+  isLatestApproved?: boolean;
+  reviewNotes?: string;
   status: SkillStatus;
   updatedAt: string;
+};
+
+export type ApproveSkillVersionInput = {
+  approvedAt: string;
+  approvedBy: string;
+  id: string;
+  reviewNotes?: string;
+  supersededSkillId?: string;
+  updatedAt: string;
+};
+
+export type ApproveSkillVersionResult = {
+  approvedSkill: PersistedSkill;
+  deprecatedSkill?: PersistedSkill;
 };
 
 export type PersistedAuditEvent = {
