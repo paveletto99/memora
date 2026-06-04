@@ -79,7 +79,7 @@ When you do not inject a caller programmatically, the service resolves caller id
 
 - `MEMORA_API_DATABASE_PATH`: explicit SQLite database path
 - `MEMORA_DATABASE_PATH`: fallback database path
-- `MEMORA_API_ENABLE_VECTOR_SEARCH`: set to `true` to load the optional sqlite-vec extension and use persisted dense vectors for API search
+- SQLite startup requires `sqlite-vec`; `pnpm db:migrate` creates both lexical and vector retrieval tables
 
 ### HTTP Server
 
@@ -486,10 +486,10 @@ Candidate content is rejected if it appears to contain:
 `searchMemories` currently supports two execution paths:
 
 - if a `memorySearch` implementation from `@memora/retrieval` is injected programmatically, the API uses that result ordering
-- otherwise the API constructs a default hybrid search service over indexed chunks using lexical retrieval plus dense retrieval when vector search is enabled
+- otherwise the API constructs a default hybrid search service over indexed chunks using lexical retrieval plus persisted dense vector retrieval
 - if indexed retrieval has no hits, or when searching draft/rejected review queues, it falls back to repository filtering plus simple substring matching over `title`, `summary`, and `body`
 
-Dense vector search requires the optional vector migration and `MEMORA_API_ENABLE_VECTOR_SEARCH=true`. Without that flag, API search still uses the same retrieval path with an empty dense backend and lexical indexed chunks.
+Dense vector search uses the required `memory_chunk_vectors` SQLite schema created by `pnpm db:migrate`.
 
 ### Retrieval Trace Inspection
 

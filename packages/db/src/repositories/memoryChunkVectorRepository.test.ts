@@ -18,12 +18,10 @@ describe("createMemoryChunkVectorRepository", () => {
     try {
       await applyMigrations({
         databasePath,
-        includeOptional: true,
       });
 
       const connection = await openSQLiteConnection({
         databasePath,
-        enableVectorExtension: true,
       });
 
       try {

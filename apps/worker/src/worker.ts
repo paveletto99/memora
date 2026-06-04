@@ -359,10 +359,7 @@ export function createMemoraWorkerServices(dependencies: MemoraWorkerDependencie
       assertMemoryCanBeIndexed(memory, dependencies.repositories.memories, now());
 
       if (!dependencies.repositories.memoryChunkVectors) {
-        throw new MemoraWorkerError(
-          "InvalidStateError",
-          "Vector indexing requires a memoryChunkVectors repository and the optional vector migration.",
-        );
+        throw new MemoraWorkerError("InvalidStateError", "Vector indexing requires a memoryChunkVectors repository.");
       }
 
       const chunks = dependencies.repositories.memoryChunks.listMemoryChunksByMemoryId({ memoryId: memory.id });

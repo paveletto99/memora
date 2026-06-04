@@ -173,7 +173,6 @@ export type CreateMcpServerOptions = {
   caller?: CallerIdentity;
   databasePath?: string;
   embeddingProvider?: DenseEmbeddingProvider;
-  enableVectorSearch?: boolean;
   getCaller?: () => CallerIdentity;
   logRetrievalTrace?: (trace: RetrievalTrace) => void;
   now?: () => Date;
@@ -1181,21 +1180,17 @@ export async function createMcpServer(options: CreateMcpServerOptions = {}): Pro
           (() => {
             throw new Error("MEMORA_MCP_DATABASE_PATH is not set");
           })(),
-        enableVectorExtension: options.enableVectorSearch ?? process.env.MEMORA_MCP_ENABLE_VECTOR_SEARCH === "true",
       });
       ownsConnection = true;
       const repositories: McpRepositories = {
         memoryArtifacts: createMemoryArtifactRepository(connection),
         memoryChunks: createMemoryChunkRepository(connection),
+        memoryChunkVectors: createMemoryChunkVectorRepository(connection),
         memoryConflicts: createMemoryConflictRepository(connection),
         memories: createMemoryRepository(connection),
         retrievalTraces: createRetrievalTraceRepository(connection),
         skills: createSkillRepository(connection),
       };
-
-      if (options.enableVectorSearch ?? process.env.MEMORA_MCP_ENABLE_VECTOR_SEARCH === "true") {
-        repositories.memoryChunkVectors = createMemoryChunkVectorRepository(connection);
-      }
 
       return repositories;
     })());

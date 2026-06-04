@@ -8,7 +8,7 @@ The worker is intentionally small and deterministic right now. It supports:
 - extracting draft memory candidates from stored artifacts
 - chunking approved memories into retrieval units
 - relying on SQLite FTS triggers for lexical indexing when chunks are inserted
-- generating deterministic embeddings and upserting vectors when the optional vector repository is configured
+- generating deterministic embeddings and upserting vectors through the SQLite vector repository
 - detecting reviewable memory conflicts
 - calculating retrieval evaluation metrics from job payloads
 - generating draft skill candidates from approved memory
@@ -72,17 +72,16 @@ An `artifact_ingestion` job uses `job_runs.metadata` for the artifact payload:
 
 The worker uses the job's `teamId`, `projectId`, and `createdBy` for provenance. If `rawTextPath` is omitted, it writes raw text under `artifacts/<team>/<project>/<artifact>.md` relative to `MEMORA_WORKER_ARTIFACT_ROOT`.
 
-## Optional Vector Indexing
+## Vector Indexing
 
-Vector indexing requires the optional sqlite-vec migration and extension:
+Vector indexing uses the required sqlite-vec migration and extension:
 
 ```bash
-MEMORA_WORKER_ENABLE_VECTOR_SEARCH=true \
 MEMORA_WORKER_DATABASE_PATH=.memora/memora.sqlite \
 pnpm --filter @memora/worker start -- job-embedding-123
 ```
 
-Without vector search enabled, extraction and chunking jobs still work. Embedding/vector jobs fail inspectably in `job_runs` if no vector repository is configured.
+Embedding/vector jobs fail inspectably in `job_runs` if a test or custom dependency injection omits the vector repository.
 
 ## Supported Job Types
 

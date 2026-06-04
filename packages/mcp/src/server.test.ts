@@ -761,7 +761,7 @@ async function createHarness(options: CreateHarnessOptions = {}): Promise<TestHa
   const connection = await openSQLiteConnection({ databasePath: ":memory:" });
   const migrations = await loadMigrations();
 
-  for (const migration of migrations.filter((migration) => !migration.optional)) {
+  for (const migration of migrations) {
     connection.exec(migration.sql);
   }
 

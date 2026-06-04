@@ -19,15 +19,7 @@
       "dependsOn": ["^build"],
       "cache": false
     },
-    "migrate:optional": {
-      "dependsOn": ["^build"],
-      "cache": false
-    },
     "migrate:dry-run": {
-      "dependsOn": ["^build"],
-      "cache": false
-    },
-    "migrate:dry-run:optional": {
       "dependsOn": ["^build"],
       "cache": false
     },
@@ -42,10 +34,6 @@
       "cache": false
     },
     "validate": {
-      "dependsOn": ["^build"],
-      "outputs": []
-    },
-    "validate:optional": {
       "dependsOn": ["^build"],
       "outputs": []
     }

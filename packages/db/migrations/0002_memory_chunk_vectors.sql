@@ -1,4 +1,4 @@
--- Optional sqlite-vec schema from docs/retrieval.md.
+-- sqlite-vec schema from docs/retrieval.md.
 -- Requires a SQLite runtime with the vec0 extension loaded before applying.
 -- Rollback: drop memory_chunk_vectors.
 

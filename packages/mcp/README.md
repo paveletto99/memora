@@ -414,7 +414,7 @@ If your environment uses a sandboxed Node runtime, SQLite-backed tests may fail 
 
 ## Current Implementation Notes
 
-- retrieval uses lexical search and can use dense vector search when `MEMORA_MCP_ENABLE_VECTOR_SEARCH=true`
+- retrieval uses lexical search and dense vector search over the required SQLite vector schema
 - caller identity is environment-driven unless provided programmatically via `createMcpServer()`
 - the server expects the memory tables to already exist; it does not run migrations on startup
 - `get_skill_prompt` and `skill://skill/{skillId}` use approved rows from `skills`

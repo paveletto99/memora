@@ -57,7 +57,7 @@ describe.each(vectorModes)("retrieval E2E pipeline with vector search %s", (vect
   });
 
   it("runs lexical, dense, fusion, hydration, filtering, reranking, dedupe, and context building", async () => {
-    const connection = await openMigratedDatabase(vectorEnabled);
+    const connection = await openMigratedDatabase();
     connections.push(connection);
 
     const repositories = createRepositories(connection, vectorEnabled);
@@ -186,14 +186,13 @@ type RecordingEmbeddingProvider = {
   provider: DenseEmbeddingProvider;
 };
 
-async function openMigratedDatabase(includeOptionalMigrations: boolean): Promise<SQLiteConnection> {
+async function openMigratedDatabase(): Promise<SQLiteConnection> {
   const connection = await openSQLiteConnection({
     databasePath: ":memory:",
-    enableVectorExtension: includeOptionalMigrations,
   });
   const migrations = await loadMigrations();
 
-  for (const migration of migrations.filter((migration) => includeOptionalMigrations || !migration.optional)) {
+  for (const migration of migrations) {
     connection.exec(migration.sql);
   }
 

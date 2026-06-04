@@ -6,8 +6,14 @@ import {
   createMemoryConflictRepository,
   createMemoryRepository,
   createSkillRepository,
+  type JobRunRepository,
+  type MemoryArtifactRepository,
+  type MemoryChunkRepository,
   type MemoryChunkVectorRepository,
+  type MemoryConflictRepository,
+  type MemoryRepository,
   openSQLiteConnection,
+  type SkillRepository,
   type SQLiteConnection,
 } from "@memora/db";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -22,7 +28,14 @@ const TIMESTAMP = "2026-05-28T10:00:00.000Z";
 type TestHarness = {
   cleanup(): Promise<void>;
   connection: SQLiteConnection;
-  repositories: WorkerRepositories;
+  repositories: WorkerRepositories & {
+    jobRuns: JobRunRepository;
+    memories: MemoryRepository;
+    memoryArtifacts: MemoryArtifactRepository;
+    memoryChunks: MemoryChunkRepository;
+    memoryConflicts: MemoryConflictRepository;
+    skills: SkillRepository;
+  };
 };
 
 describe("createMemoraWorkerServices", () => {
@@ -678,7 +691,7 @@ async function createHarness(options: { memoryChunkVectors?: MemoryChunkVectorRe
   await applyMigrations({ databasePath });
 
   const connection = await openSQLiteConnection({ databasePath });
-  const repositories: WorkerRepositories = {
+  const repositories = {
     jobRuns: createJobRunRepository(connection),
     memories: createMemoryRepository(connection),
     memoryArtifacts: createMemoryArtifactRepository(connection),
@@ -686,7 +699,7 @@ async function createHarness(options: { memoryChunkVectors?: MemoryChunkVectorRe
     memoryChunkVectors: options.memoryChunkVectors,
     memoryConflicts: createMemoryConflictRepository(connection),
     skills: createSkillRepository(connection),
-  };
+  } satisfies TestHarness["repositories"];
 
   return {
     async cleanup(): Promise<void> {

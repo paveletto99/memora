@@ -21,7 +21,6 @@ type CliOptions = {
   command: CliCommand;
   databasePath?: string;
   dryRun: boolean;
-  includeOptional: boolean;
 };
 
 function parseCliOptions(arguments_: string[]): CliOptions {
@@ -33,7 +32,6 @@ function parseCliOptions(arguments_: string[]): CliOptions {
         throw new Error("MEMORA_DB_DATABASE_PATH is not set");
       })(),
     dryRun: false,
-    includeOptional: false,
   };
 
   let index = 0;
@@ -48,11 +46,6 @@ function parseCliOptions(arguments_: string[]): CliOptions {
 
     if (argument === "--dry-run") {
       options.dryRun = true;
-      continue;
-    }
-
-    if (argument === "--include-optional") {
-      options.includeOptional = true;
       continue;
     }
 
@@ -77,15 +70,10 @@ async function main(): Promise<void> {
 
   if (options.command === "validate") {
     const result = await validateMigrations({
-      includeOptional: options.includeOptional,
       log: (line) => logger.info(line),
     });
 
     logger.info(`Validated ${result.validated.length} migration(s) against an in-memory database.`);
-
-    if (result.skipped.length > 0) {
-      logger.info(`Skipped optional migrations: ${result.skipped.join(", ")}`);
-    }
 
     return;
   }
@@ -93,7 +81,6 @@ async function main(): Promise<void> {
   const result = await applyMigrations({
     databasePath: options.databasePath,
     dryRun: options.dryRun,
-    includeOptional: options.includeOptional,
     log: (line) => logger.info(line),
   });
 

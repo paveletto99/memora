@@ -1,8 +1,5 @@
 #!/usr/bin/env node
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { getLogger, initializeLogger } from "@memora/core/logger";
 import {
   createJobRunRepository,
@@ -15,6 +12,9 @@ import {
   openSQLiteConnection,
 } from "@memora/db";
 import { config } from "dotenv";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { type ArtifactTextStore, createMemoraWorkerServices } from "./worker.js";
 
 export * from "./worker.js";
@@ -46,10 +46,8 @@ async function runWorkerCli(): Promise<void> {
   const jobId = resolveJobId(process.argv, process.env);
   const jobLimit = resolveJobLimit(process.env);
 
-  const enableVectorSearch = process.env.MEMORA_WORKER_ENABLE_VECTOR_SEARCH === "true";
   const connection = await openSQLiteConnection({
     databasePath: process.env.MEMORA_WORKER_DATABASE_PATH ?? process.env.MEMORA_DATABASE_PATH,
-    enableVectorExtension: enableVectorSearch,
   });
 
   try {
@@ -60,7 +58,7 @@ async function runWorkerCli(): Promise<void> {
         memories: createMemoryRepository(connection),
         memoryArtifacts: createMemoryArtifactRepository(connection),
         memoryChunks: createMemoryChunkRepository(connection),
-        memoryChunkVectors: enableVectorSearch ? createMemoryChunkVectorRepository(connection) : undefined,
+        memoryChunkVectors: createMemoryChunkVectorRepository(connection),
         memoryConflicts: createMemoryConflictRepository(connection),
         skills: createSkillRepository(connection),
       },

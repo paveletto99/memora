@@ -2,11 +2,7 @@ import { access, readdir, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-    openSQLiteConnection,
-    resolveDatabasePath,
-    type SQLiteConnection
-} from "./sqlite.js";
+import { openSQLiteConnection, resolveDatabasePath, type SQLiteConnection } from "./sqlite.js";
 
 type AppliedMigrationRow = {
   id: string;
@@ -16,14 +12,12 @@ export type LoadedMigration = {
   fileName: string;
   filePath: string;
   id: string;
-  optional: boolean;
   sql: string;
 };
 
 export type ApplyMigrationsOptions = {
   databasePath?: string;
   dryRun?: boolean;
-  includeOptional?: boolean;
   log?: (line: string) => void;
 };
 
@@ -31,16 +25,13 @@ export type ApplyMigrationsResult = {
   applied: string[];
   databasePath: string;
   pending: string[];
-  skipped: string[];
 };
 
 export type ValidateMigrationsOptions = {
-  includeOptional?: boolean;
   log?: (line: string) => void;
 };
 
 export type ValidationResult = {
-  skipped: string[];
   validated: string[];
 };
 
@@ -72,29 +63,19 @@ export async function loadMigrations(): Promise<LoadedMigration[]> {
         fileName,
         filePath,
         id: fileName.replace(/\.sql$/, ""),
-        optional: fileName.endsWith(".optional.sql"),
         sql,
       } satisfies LoadedMigration;
     }),
   );
 }
 
-export async function applyMigrations(
-  options: ApplyMigrationsOptions = {},
-): Promise<ApplyMigrationsResult> {
+export async function applyMigrations(options: ApplyMigrationsOptions = {}): Promise<ApplyMigrationsResult> {
   const log = options.log ?? (() => undefined);
   const databasePath = resolveDatabasePath(options.databasePath);
-  const includeOptional = options.includeOptional ?? false;
-  const allMigrations = await loadMigrations();
-  const selectedMigrations = allMigrations.filter(
-    migration => includeOptional || !migration.optional,
-  );
-  const skipped = allMigrations
-    .filter(migration => migration.optional && !includeOptional)
-    .map(migration => migration.id);
+  const migrations = await loadMigrations();
 
   if (options.dryRun) {
-    const pending = await getPendingMigrationIds(databasePath, selectedMigrations);
+    const pending = await getPendingMigrationIds(databasePath, migrations);
 
     log(`Dry run against ${databasePath}`);
 
@@ -106,43 +87,30 @@ export async function applyMigrations(
       }
     }
 
-    if (skipped.length > 0) {
-      log(`Skipped optional migrations: ${skipped.join(", ")}`);
-    }
-
     return {
       applied: [],
       databasePath,
       pending,
-      skipped,
     };
   }
 
   const database = await openSQLiteConnection({
     databasePath,
-    enableVectorExtension: includeOptional,
   });
 
   try {
     database.exec(CREATE_MIGRATIONS_TABLE_SQL);
 
     const appliedIds = getAppliedMigrationIds(database);
-    const pendingMigrations = selectedMigrations.filter(
-      migration => !appliedIds.has(migration.id),
-    );
+    const pendingMigrations = migrations.filter((migration) => !appliedIds.has(migration.id));
 
     if (pendingMigrations.length === 0) {
       log(`No pending migrations for ${databasePath}.`);
-
-      if (skipped.length > 0) {
-        log(`Skipped optional migrations: ${skipped.join(", ")}`);
-      }
 
       return {
         applied: [],
         databasePath,
         pending: [],
-        skipped,
       };
     }
 
@@ -151,7 +119,7 @@ export async function applyMigrations(
     );
     const applied: string[] = [];
 
-    database.transaction(currentDatabase => {
+    database.transaction((currentDatabase) => {
       for (const migration of pendingMigrations) {
         currentDatabase.exec(migration.sql);
         insertAppliedMigration.run(migration.id, migration.fileName, new Date().toISOString());
@@ -160,56 +128,41 @@ export async function applyMigrations(
       }
     });
 
-    if (skipped.length > 0) {
-      log(`Skipped optional migrations: ${skipped.join(", ")}`);
-    }
-
     return {
       applied,
       databasePath,
       pending: [],
-      skipped,
     };
   } finally {
     database.close();
   }
 }
 
-export async function validateMigrations(
-  options: ValidateMigrationsOptions = {},
-): Promise<ValidationResult> {
+export async function validateMigrations(options: ValidateMigrationsOptions = {}): Promise<ValidationResult> {
   const result = await applyMigrations({
     databasePath: ":memory:",
-    includeOptional: options.includeOptional,
     log: options.log,
   });
 
   return {
-    skipped: result.skipped,
     validated: result.applied,
   };
 }
 
-async function getPendingMigrationIds(
-  databasePath: string,
-  selectedMigrations: LoadedMigration[],
-): Promise<string[]> {
+async function getPendingMigrationIds(databasePath: string, selectedMigrations: LoadedMigration[]): Promise<string[]> {
   if (databasePath !== ":memory:" && !(await pathExists(databasePath))) {
-    return selectedMigrations.map(migration => migration.id);
+    return selectedMigrations.map((migration) => migration.id);
   }
 
   const database = await openSQLiteConnection({
     createDirectory: false,
     databasePath,
-    enableVectorExtension: selectedMigrations.some(migration => migration.optional),
   });
 
   try {
     const appliedIds = getAppliedMigrationIds(database);
 
-    return selectedMigrations
-      .filter(migration => !appliedIds.has(migration.id))
-      .map(migration => migration.id);
+    return selectedMigrations.filter((migration) => !appliedIds.has(migration.id)).map((migration) => migration.id);
   } finally {
     database.close();
   }
@@ -220,9 +173,11 @@ function getAppliedMigrationIds(database: SQLiteConnection): Set<string> {
     return new Set();
   }
 
-  const rows = database.prepare(`SELECT id FROM ${MIGRATIONS_TABLE_NAME} ORDER BY id ASC;`).all() as AppliedMigrationRow[];
+  const rows = database
+    .prepare(`SELECT id FROM ${MIGRATIONS_TABLE_NAME} ORDER BY id ASC;`)
+    .all() as AppliedMigrationRow[];
 
-  return new Set(rows.map(row => row.id));
+  return new Set(rows.map((row) => row.id));
 }
 
 function tableExists(database: SQLiteConnection, tableName: string): boolean {

@@ -1,4 +1,3 @@
-import { createServer, type Server as HttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { getLogger, initializeLogger } from "@memora/core/logger";
 import {
   type AuditEventRepository,
@@ -71,7 +70,8 @@ import {
   updateMemoryCandidateInputSchema,
   updateMemoryConflictStatusInputSchema,
 } from "@memora/schemas/graphql";
-import { buildSchema, type ExecutionResult, GraphQLError, type GraphQLSchema, graphql } from "graphql";
+import { buildSchema, type ExecutionResult, graphql, GraphQLError, type GraphQLSchema } from "graphql";
+import { createServer, type Server as HttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 const DEFAULT_LIST_LIMIT = 50;
 const DEFAULT_JOB_MAX_ATTEMPTS = 3;
@@ -272,7 +272,6 @@ export type MemoraGraphqlDependencies = {
 export type CreateMemoraGraphqlServerOptions = {
   databasePath?: string;
   embeddingProvider?: DenseEmbeddingProvider;
-  enableVectorSearch?: boolean;
   getCaller?: GetCaller;
   now?: () => Date;
   repositories?: ApiRepositories;
@@ -1705,7 +1704,6 @@ async function resolveRepositories(options: CreateMemoraGraphqlServerOptions): P
 
   const connection = await openSQLiteConnection({
     databasePath: options.databasePath,
-    enableVectorExtension: isApiVectorSearchEnabled(options),
   });
 
   try {
@@ -1716,9 +1714,7 @@ async function resolveRepositories(options: CreateMemoraGraphqlServerOptions): P
         auditEvents: createAuditEventRepository(connection),
         jobRuns: createJobRunRepository(connection),
         memoryChunks: createMemoryChunkRepository(connection),
-        memoryChunkVectors: isApiVectorSearchEnabled(options)
-          ? createMemoryChunkVectorRepository(connection)
-          : undefined,
+        memoryChunkVectors: createMemoryChunkVectorRepository(connection),
         memoryConflicts: createMemoryConflictRepository(connection),
         memories: createMemoryRepository(connection),
         memoryArtifacts: createMemoryArtifactRepository(connection),
@@ -1730,10 +1726,6 @@ async function resolveRepositories(options: CreateMemoraGraphqlServerOptions): P
     connection.close();
     throw normalizeRepositoryInitializationError(error, connection.databasePath);
   }
-}
-
-function isApiVectorSearchEnabled(options: CreateMemoraGraphqlServerOptions): boolean {
-  return options.enableVectorSearch ?? process.env.MEMORA_API_ENABLE_VECTOR_SEARCH === "true";
 }
 
 function normalizeRepositoryInitializationError(error: unknown, databasePath: string): Error {

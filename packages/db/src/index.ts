@@ -1,3 +1,10 @@
+export type {
+  ApplyMigrationsOptions,
+  ApplyMigrationsResult,
+  LoadedMigration,
+  ValidateMigrationsOptions,
+  ValidationResult,
+} from "./migrations.js";
 export {
   applyMigrations,
   DEFAULT_DATABASE_PATH,
@@ -7,12 +14,17 @@ export {
   validateMigrations,
 } from "./migrations.js";
 export type {
-  ApplyMigrationsOptions,
-  ApplyMigrationsResult,
-  LoadedMigration,
-  ValidateMigrationsOptions,
-  ValidationResult,
-} from "./migrations.js";
+  AuditEventRepository,
+  DatabaseRepositories,
+  JobRunRepository,
+  MemoryArtifactRepository,
+  MemoryChunkRepository,
+  MemoryChunkVectorRepository,
+  MemoryConflictRepository,
+  MemoryRepository,
+  RetrievalTraceRepository,
+  SkillRepository,
+} from "./repositories/index.js";
 export {
   createAuditEventRepository,
   createDatabaseRepositories,
@@ -26,24 +38,12 @@ export {
   createSkillRepository,
 } from "./repositories/index.js";
 export type {
-  AuditEventRepository,
-  DatabaseRepositories,
-  JobRunRepository,
-  MemoryArtifactRepository,
-  MemoryChunkRepository,
-  MemoryChunkVectorRepository,
-  MemoryConflictRepository,
-  MemoryRepository,
-  RetrievalTraceRepository,
-  SkillRepository,
-} from "./repositories/index.js";
-export { openSQLiteConnection } from "./sqlite.js";
-export type {
   OpenSQLiteConnectionOptions,
   SQLiteConnection,
   SQLiteParameter,
   SQLiteStatement,
 } from "./sqlite.js";
+export { openSQLiteConnection } from "./sqlite.js";
 
 export type {
   ApproveSkillVersionInput,

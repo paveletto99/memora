@@ -15,9 +15,7 @@ type SQLiteDriverDatabase = {
   exec(sql: string): SQLiteDriverDatabase;
   pragma(source: string, options?: { simple?: boolean }): unknown;
   prepare(sql: string): SQLiteStatement;
-  transaction<T>(
-    callback: (callback: (connection: SQLiteConnection) => T) => T,
-  ): {
+  transaction<T>(callback: (callback: (connection: SQLiteConnection) => T) => T): {
     (callback: (connection: SQLiteConnection) => T): T;
     immediate(callback: (connection: SQLiteConnection) => T): T;
   };
@@ -46,7 +44,6 @@ export type OpenSQLiteConnectionOptions = {
   databasePath?: string;
   createDirectory?: boolean;
   enableForeignKeys?: boolean;
-  enableVectorExtension?: boolean;
   enableWriteAheadLogging?: boolean;
 };
 
@@ -66,9 +63,7 @@ export function resolveDatabasePath(databasePath?: string): string {
   return resolve(databasePath);
 }
 
-export async function openSQLiteConnection(
-  options: OpenSQLiteConnectionOptions = {},
-): Promise<SQLiteConnection> {
+export async function openSQLiteConnection(options: OpenSQLiteConnectionOptions = {}): Promise<SQLiteConnection> {
   const databasePath = resolveDatabasePath(options.databasePath);
 
   if (databasePath !== ":memory:" && options.createDirectory !== false) {
@@ -81,9 +76,7 @@ export async function openSQLiteConnection(
       timeout: 5000,
     });
 
-    if (options.enableVectorExtension) {
-      loadSQLiteVecExtension(rawDatabase);
-    }
+    loadSQLiteVecExtension(rawDatabase);
 
     if (options.enableForeignKeys ?? true) {
       rawDatabase.pragma("foreign_keys = ON");
@@ -98,12 +91,9 @@ export async function openSQLiteConnection(
     return createSQLiteConnection(rawDatabase, databasePath);
   } catch (error) {
     const details = error instanceof Error ? error.message : String(error);
-    const runtimeName = options.enableVectorExtension
-      ? "better-sqlite3 and sqlite-vec"
-      : "better-sqlite3";
 
     throw new Error(
-      `Unable to open SQLite database at ${databasePath}. Ensure ${runtimeName} are installed and their native bindings are available. ${details}`,
+      `Unable to open SQLite database at ${databasePath}. Ensure better-sqlite3 and sqlite-vec are installed and their native bindings are available. ${details}`,
     );
   }
 }
@@ -126,10 +116,7 @@ function loadSQLiteVecExtension(database: SQLiteDriverDatabase): void {
   }
 }
 
-function createSQLiteConnection(
-  database: SQLiteDriverDatabase,
-  databasePath: string,
-): SQLiteConnection {
+function createSQLiteConnection(database: SQLiteDriverDatabase, databasePath: string): SQLiteConnection {
   const connection: SQLiteConnection = {
     close(): void {
       database.close();
@@ -142,8 +129,8 @@ function createSQLiteConnection(
       return database.prepare(sql);
     },
     transaction<T>(callback: (currentConnection: SQLiteConnection) => T): T {
-      const transaction = database.transaction(
-        (currentCallback: (transactionConnection: SQLiteConnection) => T) => currentCallback(connection),
+      const transaction = database.transaction((currentCallback: (transactionConnection: SQLiteConnection) => T) =>
+        currentCallback(connection),
       );
 
       return transaction.immediate(callback);
