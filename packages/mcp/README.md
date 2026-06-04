@@ -108,7 +108,7 @@ Use this when you want a long-running MCP endpoint.
 MEMORA_MCP_TRANSPORT=http \
 MEMORA_MCP_USER_ID=agent-1 \
 MEMORA_MCP_TEAM_ID=team-1 \
-PORT=5173 \
+MEMORA_MCP_PORT=5173 \
 pnpm --filter @memora/mcp start:http
 ```
 
@@ -162,8 +162,14 @@ If you build the package first, you can also run the binary directly:
 
 ```bash
 pnpm --filter @memora/mcp build
-node packages/mcp/dist/index.mjs --transport=stdio
+node packages/mcp/dist/cli.mjs --transport=stdio
 ```
+
+## Observability
+
+The CLI starts OpenTelemetry before loading the MCP server surface. Configure OTLP with standard `OTEL_EXPORTER_OTLP_*` variables and use `OTEL_SERVICE_NAME` or `MEMORA_MCP_SERVICE_NAME` to set the service name. The default service name is `apps-mcp`.
+
+Tool, prompt, and resource handlers extract W3C context from MCP request metadata (`_meta.traceparent`, `_meta.tracestate`, and `_meta.baggage`) so spans can correlate with Copilot GenAI traces when the client forwards that metadata.
 
 ## Tool Usage
 

@@ -605,3 +605,7 @@ After applying this skill, Aspire or the OTEL collector should show:
 - Tool metrics grouped by tool/model/provider/transport.
 - No session IDs or request IDs as metric labels.
 - Logs, traces, and metrics sharing consistent service metadata.
+
+## Trace correlation with Copilot Chat
+
+read the references `./references/copilot-trace-correlation.md` for best practices on correlating MCP traces with Copilot Chat spans when both are instrumented with OpenTelemetry.

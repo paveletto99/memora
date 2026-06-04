@@ -5,15 +5,19 @@
   "packageManager": "pnpm@11.0.9",
   "private": true,
   "bin": {
-    "memora-core": "./dist/index.mjs"
+    "memora-core": "./dist/src/index.mjs"
   },
   "files": [
     "./dist/*"
   ],
   "exports": {
     ".": {
-      "types": "./dist/index.d.mts",
-      "default": "./dist/index.mjs"
+      "types": "./dist/src/index.d.mts",
+      "default": "./dist/src/index.mjs"
+    },
+    "./telemetry": {
+      "types": "./dist/src/telemetry.d.mts",
+      "default": "./dist/src/telemetry.mjs"
     },
     "./logger": {
       "types": "./dist/logger/index.d.mts",

@@ -5,7 +5,7 @@
   "packageManager": "pnpm@11.0.9",
   "private": true,
   "bin": {
-    "memora-mcp": "./dist/index.mjs"
+    "memora-mcp": "./dist/cli.mjs"
   },
   "files": [
     "./dist/*"
@@ -20,8 +20,8 @@
     "build": "tsdown",
     "dev": "tsdown --watch",
     "lint": "biome check .",
-    "start": "pnpm run tsgo && pnpm run build && node dist/index.mjs",
-    "start:http": "pnpm run tsgo && pnpm run build && node dist/index.mjs --transport=http",
+    "start": "pnpm run tsgo && pnpm run build && node dist/cli.mjs",
+    "start:http": "pnpm run tsgo && pnpm run build && node dist/cli.mjs --transport=http",
     "test": "vitest run",
     "test:watch": "vitest",
     "tsgo": "tsgo --noEmit"
