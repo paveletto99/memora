@@ -1,0 +1,352 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --oxide-black: #070a0e;
+  --oxide-shell: #0b0f14;
+  --oxide-panel: #0e1318;
+  --oxide-raised: #14191f;
+  --oxide-active: #003d35;
+  --oxide-border: #252b33;
+  --oxide-border-soft: #171d24;
+  --oxide-text: #d8dde6;
+  --oxide-muted: #8a929e;
+  --oxide-dim: #636b76;
+  --oxide-green: #00d084;
+  --oxide-green-soft: #06281f;
+  --oxide-amber: #f3bd5d;
+  --oxide-amber-soft: #2c2211;
+  --oxide-red: #ff6d61;
+  --oxide-red-soft: #2e1514;
+  --oxide-blue: #80a7ff;
+  --oxide-blue-soft: #121d35;
+  --oxide-violet: #b698ff;
+  --oxide-violet-soft: #201932;
+  --font-body: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  min-width: 320px;
+  margin: 0;
+  background: var(--oxide-black);
+  color: var(--oxide-text);
+  font-family: var(--font-body);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  outline-color: var(--oxide-green);
+}
+
+.bg-oxide-black {
+  background-color: var(--oxide-black);
+}
+
+.bg-oxide-shell {
+  background-color: var(--oxide-shell);
+}
+
+.bg-oxide-shell\/95 {
+  background-color: rgb(11 15 20 / 0.95);
+}
+
+.bg-oxide-panel {
+  background-color: var(--oxide-panel);
+}
+
+.bg-oxide-raised {
+  background-color: var(--oxide-raised);
+}
+
+.bg-oxide-raised\/60 {
+  background-color: rgb(20 25 31 / 0.6);
+}
+
+.bg-oxide-active {
+  background-color: var(--oxide-active);
+}
+
+.bg-oxide-active\/35 {
+  background-color: rgb(0 61 53 / 0.35);
+}
+
+.bg-oxide-green,
+.bg-oxide-green\/45,
+.bg-oxide-green\/55 {
+  background-color: var(--oxide-green);
+}
+
+.bg-oxide-green\/45 {
+  opacity: 0.45;
+}
+
+.bg-oxide-green\/55 {
+  opacity: 0.55;
+}
+
+.bg-oxide-green-soft {
+  background-color: var(--oxide-green-soft);
+}
+
+.bg-oxide-amber-soft {
+  background-color: var(--oxide-amber-soft);
+}
+
+.bg-oxide-red-soft {
+  background-color: var(--oxide-red-soft);
+}
+
+.bg-oxide-blue-soft {
+  background-color: var(--oxide-blue-soft);
+}
+
+.bg-oxide-violet-soft {
+  background-color: var(--oxide-violet-soft);
+}
+
+.border-oxide-border,
+.divide-oxide-border > :not(:last-child) {
+  border-color: var(--oxide-border);
+}
+
+.border-oxide-active {
+  border-color: var(--oxide-active);
+}
+
+.border-oxide-green,
+.border-oxide-green\/50 {
+  border-color: var(--oxide-green);
+}
+
+.border-oxide-green\/50 {
+  border-color: rgb(0 208 132 / 0.5);
+}
+
+.border-oxide-amber\/50 {
+  border-color: rgb(243 189 93 / 0.5);
+}
+
+.border-oxide-red\/50 {
+  border-color: rgb(255 109 97 / 0.5);
+}
+
+.border-oxide-blue\/50 {
+  border-color: rgb(128 167 255 / 0.5);
+}
+
+.border-oxide-violet\/50 {
+  border-color: rgb(182 152 255 / 0.5);
+}
+
+.text-oxide-text {
+  color: var(--oxide-text);
+}
+
+.text-oxide-muted {
+  color: var(--oxide-muted);
+}
+
+.text-oxide-dim {
+  color: var(--oxide-dim);
+}
+
+.text-oxide-green {
+  color: var(--oxide-green);
+}
+
+.text-oxide-amber {
+  color: var(--oxide-amber);
+}
+
+.text-oxide-red {
+  color: var(--oxide-red);
+}
+
+.text-oxide-blue {
+  color: var(--oxide-blue);
+}
+
+.text-oxide-violet {
+  color: var(--oxide-violet);
+}
+
+.hover\:border-oxide-border:hover {
+  border-color: var(--oxide-border);
+}
+
+.hover\:border-oxide-muted:hover {
+  border-color: var(--oxide-muted);
+}
+
+.hover\:border-oxide-green:hover {
+  border-color: var(--oxide-green);
+}
+
+.hover\:bg-oxide-panel:hover {
+  background-color: var(--oxide-panel);
+}
+
+.hover\:bg-oxide-raised:hover {
+  background-color: var(--oxide-raised);
+}
+
+.hover\:bg-oxide-raised\/60:hover {
+  background-color: rgb(20 25 31 / 0.6);
+}
+
+.hover\:bg-oxide-green-soft:hover {
+  background-color: var(--oxide-green-soft);
+}
+
+.hover\:text-oxide-text:hover {
+  color: var(--oxide-text);
+}
+
+.focus\:border-oxide-green:focus {
+  border-color: var(--oxide-green);
+}
+
+.oxide-button {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px solid var(--oxide-border);
+  background: var(--oxide-raised);
+  padding: 0.5rem 0.75rem;
+  color: var(--oxide-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.oxide-button:hover {
+  border-color: var(--oxide-muted);
+  background: var(--oxide-panel);
+}
+
+.oxide-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.oxide-button-primary {
+  border-color: var(--oxide-active);
+  background: var(--oxide-active);
+  color: var(--oxide-green);
+}
+
+.oxide-button-primary:hover {
+  border-color: var(--oxide-green);
+  background: var(--oxide-green-soft);
+}
+
+.oxide-button-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--oxide-muted);
+}
+
+.oxide-button-quiet:hover {
+  border-color: var(--oxide-border);
+  background: var(--oxide-raised);
+  color: var(--oxide-text);
+}
+
+.oxide-field {
+  min-height: 2.5rem;
+  width: 100%;
+  border: 1px solid var(--oxide-border);
+  background: var(--oxide-black);
+  padding: 0.5rem 0.75rem;
+  color: var(--oxide-text);
+  font-size: 0.875rem;
+}
+
+.oxide-field::placeholder {
+  color: var(--oxide-dim);
+}
+
+.oxide-field:focus {
+  border-color: var(--oxide-green);
+}
+
+.oxide-label {
+  display: block;
+  color: var(--oxide-muted);
+  font-family:
+    ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    Liberation Mono,
+    monospace;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+.oxide-panel {
+  border: 1px solid var(--oxide-border);
+  background: var(--oxide-panel);
+}
+
+.oxide-table {
+  width: 100%;
+  border-collapse: collapse;
+  overflow: hidden;
+  border: 1px solid var(--oxide-border);
+  background: var(--oxide-shell);
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.oxide-table th {
+  border-right: 1px solid var(--oxide-border);
+  border-bottom: 1px solid var(--oxide-border);
+  background: var(--oxide-raised);
+  padding: 0.75rem 1rem;
+  color: var(--oxide-muted);
+  font-family:
+    ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    Liberation Mono,
+    monospace;
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.oxide-table th:last-child {
+  border-right: 0;
+}
+
+.oxide-table td {
+  border-right: 1px solid var(--oxide-border);
+  border-bottom: 1px solid var(--oxide-border);
+  padding: 0.75rem 1rem;
+  color: var(--oxide-text);
+  vertical-align: middle;
+}
+
+.oxide-table td:last-child {
+  border-right: 0;
+}
+
+.oxide-table tbody tr:last-child td {
+  border-bottom: 0;
+}

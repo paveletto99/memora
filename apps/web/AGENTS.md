@@ -405,3 +405,6 @@ pnpm prettier:write                     # Fix formatting
 This repository contains specialized workflows for the agent. For task-specific instructions, the agent should refer to the following skills:
 - **[svelte5](../../.github/skills/svelte5/SKILL.md):** Use when asked to write or review Svelte 5 code, including components, routes, and stores.
 - **[sveltekit](../../.github/skills/sveltekit/SKILL.md):** Use when asked about SvelteKit-specific features, such as routing, data loading, and server-side rendering.
+- for markdown use https://markdown.svelte.page/
+
+When a task involves Svelte or SvelteKit, the agent should first consult these skills for best practices and conventions before proceeding with implementation.

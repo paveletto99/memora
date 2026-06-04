@@ -38,3 +38,6 @@ temp/
 .turbo/
 
 .memora/
+
+# SvelteKit outputs
+.svelte-kit/
