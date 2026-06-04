@@ -47,6 +47,15 @@ pnpm --filter @memora/worker start -- job-123
 
 You can also set `MEMORA_WORKER_JOB_ID` instead of passing the job ID as an argument.
 
+## Observability
+
+The worker CLI starts OpenTelemetry before loading the worker runtime. Configure OTLP with standard `OTEL_EXPORTER_OTLP_*` variables and use `OTEL_SERVICE_NAME` or `MEMORA_WORKER_SERVICE_NAME` to set the service name. The default service name is `apps-worker`.
+
+Set `MEMORA_WORKER_TELEMETRY_ENABLED=false` to disable worker telemetry. Executed jobs emit these low-cardinality OTLP metrics:
+
+- `worker.job.runs`: job execution count, labeled by `worker.job.type` and `worker.job.status`
+- `worker.job.duration`: job execution duration in milliseconds, labeled by `worker.job.type` and `worker.job.status`
+
 ## Concrete Flow
 
 The MVP flow is:

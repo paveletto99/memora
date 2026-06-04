@@ -58,11 +58,12 @@ export function startTelemetry(options: TelemetryOptions): NodeSDK {
 }
 
 // ---------------------------------------------------------------------------
-// MCP Server Tracing & Metrics
+// Service Tracing & Metrics
 // ---------------------------------------------------------------------------
 
 const tracer = trace.getTracer("mcp-server");
 const meter = metrics.getMeter("mcp-server");
+const workerMeter = metrics.getMeter("worker");
 
 const TRACE_CONTEXT_KEYS = ["traceparent", "tracestate", "baggage"] as const;
 
@@ -109,6 +110,22 @@ export const genAiTokenUsage = meter.createCounter("gen_ai.client.token.usage", 
   description: "GenAI token usage observed by the client",
   unit: "{token}",
 });
+
+export const workerJobRuns = workerMeter.createCounter("worker.job.runs", {
+  description: "Number of worker jobs executed",
+  unit: "{job}",
+});
+
+export const workerJobDuration = workerMeter.createHistogram("worker.job.duration", {
+  description: "Worker job execution duration",
+  unit: "ms",
+});
+
+export type WorkerJobMetricInput = {
+  durationMs: number;
+  jobType: string;
+  status: "failed" | "succeeded";
+};
 
 export type McpTransport = "stdio" | "sse" | "http";
 
@@ -309,6 +326,16 @@ export function recordHttpResponseMetric(input: HttpResponseMetricInput): void {
     "app.response.status_class": toStatusClass(input.statusCode),
     "app.route.group": input.routeGroup,
   });
+}
+
+export function recordWorkerJobMetric(input: WorkerJobMetricInput): void {
+  const attributes = {
+    "worker.job.status": input.status,
+    "worker.job.type": input.jobType,
+  };
+
+  workerJobRuns.add(1, attributes);
+  workerJobDuration.record(input.durationMs, attributes);
 }
 
 export function extractMcpTraceContext(carrier: McpTraceCarrier | undefined) {

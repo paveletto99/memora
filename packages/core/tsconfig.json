@@ -6,13 +6,6 @@
     "outDir": "./dist",
     "rootDir": "."
   },
-  "include": [
-    "src/**/*",
-    "logger/**/*"
-  ],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "**/*.test.ts"
-  ]
+  "include": ["src/**/*", "logger/**/*"],
+  "exclude": ["node_modules", "dist", "**/*.test.ts"]
 }

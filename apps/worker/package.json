@@ -5,7 +5,7 @@
   "packageManager": "pnpm@11.0.9",
   "private": true,
   "bin": {
-    "memora-worker": "./dist/index.mjs"
+    "memora-worker": "./dist/cli.mjs"
   },
   "files": [
     "./dist/*"
@@ -20,7 +20,7 @@
     "build": "tsdown",
     "dev": "tsdown --watch",
     "lint": "biome check .",
-    "start": "pnpm run tsgo && pnpm run build && node dist/index.mjs",
+    "start": "pnpm run tsgo && pnpm run build && node dist/cli.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "tsgo": "tsgo --noEmit"

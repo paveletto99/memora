@@ -503,6 +503,67 @@ describe("createMemoraWorkerServices", () => {
     }
   });
 
+  it("records worker job metrics for succeeded and failed jobs", async () => {
+    const harness = await createHarness();
+    const recordedMetrics: Array<{ durationMs: number; jobType: string; status: string }> = [];
+
+    try {
+      const succeededJob = harness.repositories.jobRuns.createJobRun({
+        ...createQueuedJobRun({
+          id: "job-metrics-succeeded",
+          queuedAt: TIMESTAMP,
+          teamId: "team-1",
+          type: "retrieval_evaluation",
+        }),
+        metadata: {
+          k: 1,
+          relevantIds: ["memory-1"],
+          results: [{ id: "memory-1" }],
+        },
+      });
+      const failedJob = harness.repositories.jobRuns.createJobRun({
+        ...createQueuedJobRun({
+          id: "job-metrics-failed",
+          queuedAt: TIMESTAMP,
+          teamId: "team-1",
+          type: "retrieval_evaluation",
+        }),
+        metadata: {
+          results: [{ id: "memory-1" }],
+        },
+      });
+      const services = createMemoraWorkerServices({
+        artifactTextStore: { readArtifactText: () => "unused" },
+        metricsRecorder: {
+          recordJobMetric(input) {
+            recordedMetrics.push(input);
+          },
+        },
+        now: () => new Date(NOW),
+        repositories: harness.repositories,
+      });
+
+      await services.runJob(succeededJob.id);
+      await expect(services.runJob(failedJob.id)).rejects.toThrow();
+
+      expect(recordedMetrics).toEqual([
+        {
+          durationMs: expect.any(Number),
+          jobType: "retrieval_evaluation",
+          status: "succeeded",
+        },
+        {
+          durationMs: expect.any(Number),
+          jobType: "retrieval_evaluation",
+          status: "failed",
+        },
+      ]);
+      expect(recordedMetrics.every((metric) => metric.durationMs >= 0)).toBe(true);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
   it("generates draft skills from approved memories without publishing them", async () => {
     const harness = await createHarness();
 
