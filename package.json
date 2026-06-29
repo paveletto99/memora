@@ -20,6 +20,7 @@
     "db:migrate": "turbo migrate --filter=@memora/db",
     "db:migrate:dry-run": "turbo migrate:dry-run --filter=@memora/db",
     "db:validate": "turbo validate --filter=@memora/db",
+    "seed:demo": "tsx scripts/seed-demo-memories.ts",
     "tsgo": "tsgo --version",
     "test": "dotenv -e .env -e .env.local -- turbo test",
     "test:ci": "CI=true dotenv -e .env -e .env.local -- turbo test",
@@ -36,6 +37,7 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "@typescript/native-preview": "catalog:",
+    "pptxgenjs": "^4.0.1",
     "ts-node": "catalog:",
     "tsdown": "catalog:",
     "tsx": "catalog:",
