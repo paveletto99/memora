@@ -1,6 +1,3 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import {
   applyMigrations,
   createJobRunRepository,
@@ -11,8 +8,12 @@ import {
   createSkillRepository,
   type MemoryChunkVectorRepository,
   openSQLiteConnection,
+  type SkillRepository,
   type SQLiteConnection,
 } from "@memora/db";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createMemoraWorkerServices, createQueuedJobRun, type WorkerRepositories } from "./worker.js";
 
@@ -22,7 +23,7 @@ const TIMESTAMP = "2026-05-28T10:00:00.000Z";
 type TestHarness = {
   cleanup(): Promise<void>;
   connection: SQLiteConnection;
-  repositories: WorkerRepositories;
+  repositories: WorkerRepositories & { skills: SkillRepository };
 };
 
 describe("createMemoraWorkerServices", () => {
@@ -678,7 +679,7 @@ async function createHarness(options: { memoryChunkVectors?: MemoryChunkVectorRe
   await applyMigrations({ databasePath });
 
   const connection = await openSQLiteConnection({ databasePath });
-  const repositories: WorkerRepositories = {
+  const repositories: WorkerRepositories & { skills: SkillRepository } = {
     jobRuns: createJobRunRepository(connection),
     memories: createMemoryRepository(connection),
     memoryArtifacts: createMemoryArtifactRepository(connection),

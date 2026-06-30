@@ -222,7 +222,7 @@ async function main(): Promise<void> {
     import("@modelcontextprotocol/server"),
     import("./server.js"),
   ]);
-  const runtime = await createMcpServer({ transport: options.mode });
+  const runtime = await createMcpServer();
   const { server } = runtime;
 
   if (options.mode === "http") {

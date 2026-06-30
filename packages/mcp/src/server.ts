@@ -26,42 +26,42 @@ import {
 import { nonEmptyStringSchema } from "@memora/schemas";
 import {
   type ContextPacket,
-  type CreateMemoryCandidateToolInput,
-  type CreateMemoryCandidateToolOutput,
   contextPacketSchema,
   createMemoryCandidateInputSchema,
   createMemoryCandidateOutputSchema,
+  type CreateMemoryCandidateToolInput,
+  type CreateMemoryCandidateToolOutput,
+  getMemoryArtifactInputSchema,
+  getMemoryArtifactOutputSchema,
   type GetMemoryArtifactToolInput,
   type GetMemoryArtifactToolOutput,
+  getMemoryInputSchema,
+  getMemoryOutputSchema,
   type GetMemoryToolInput,
   type GetMemoryToolOutput,
   type GetSkillPromptInput,
-  type GetSkillPromptToolInput,
-  type GetSkillPromptToolOutput,
-  getMemoryArtifactInputSchema,
-  getMemoryArtifactOutputSchema,
-  getMemoryInputSchema,
-  getMemoryOutputSchema,
   getSkillPromptInputSchema,
   getSkillPromptOutputSchema,
-  type ListMemoryConflictsToolInput,
-  type ListMemoryConflictsToolOutput,
+  type GetSkillPromptToolInput,
+  type GetSkillPromptToolOutput,
   listMemoryConflictsInputSchema,
   listMemoryConflictsOutputSchema,
+  type ListMemoryConflictsToolInput,
+  type ListMemoryConflictsToolOutput,
   MAX_CONTEXT_ITEMS,
   type MemoryConflict,
   type ProjectMemoriesResourceOutput,
   projectMemoriesResourceOutputSchema,
   type RetrieveMemoryInput,
-  type RetrieveMemoryToolInput,
   retrieveMemoryInputSchema,
+  type RetrieveMemoryToolInput,
   reviewMemoryConflictPromptInputSchema,
   type SkillResourceOutput,
-  type SuggestSkillFromMemoriesToolInput,
-  type SuggestSkillFromMemoriesToolOutput,
   skillResourceOutputSchema,
   suggestSkillFromMemoriesInputSchema,
   suggestSkillFromMemoriesOutputSchema,
+  type SuggestSkillFromMemoriesToolInput,
+  type SuggestSkillFromMemoriesToolOutput,
 } from "@memora/schemas/mcp";
 
 import {
@@ -1101,7 +1101,6 @@ export async function createMcpServer(options: CreateMcpServerOptions = {}): Pro
           (() => {
             throw new Error("MEMORA_MCP_DATABASE_PATH is not set");
           })(),
-        enableVectorExtension: options.enableVectorSearch ?? process.env.MEMORA_MCP_ENABLE_VECTOR_SEARCH === "true",
       });
       ownsConnection = true;
       const repositories: McpRepositories = {

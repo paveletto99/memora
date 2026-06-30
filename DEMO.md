@@ -37,7 +37,7 @@ The full demo shows the main Team Context Engine lifecycle:
 Use one local SQLite file for all services:
 
 ```bash
-export MEMORA_DATABASE_PATH=.memora/memora.sqlite
+export MEMORA_DATABASE_PATH="$PWD/.memora/memora.sqlite"
 export MEMORA_DB_DATABASE_PATH="$MEMORA_DATABASE_PATH"
 
 export MEMORA_USER_ID=demo-user
@@ -60,14 +60,14 @@ export MEMORA_MCP_PROJECT_IDS="$MEMORA_PROJECT_IDS"
 export MEMORA_MCP_DATABASE_PATH="$MEMORA_DATABASE_PATH"
 export MEMORA_MCP_TRANSPORT=http
 export MEMORA_MCP_HOST=127.0.0.1
-export MEMORA_MCP_PORT=5173
+export MEMORA_MCP_PORT=5174
 
 export MEMORA_WEB_GRAPHQL_ENDPOINT=http://127.0.0.1:4000/graphql
 export MEMORA_WEB_PROJECT_ID=memora
 export MEMORA_WEB_TEAM_ID=team-context-engine
 ```
 
-The DB migration command currently expects `MEMORA_DB_DATABASE_PATH`, so keep it set even though most app packages also understand `MEMORA_DATABASE_PATH`.
+Use an absolute `MEMORA_DATABASE_PATH` from the repository root so package scripts, worker jobs, API, MCP, and seed data all point at the same SQLite file even when `pnpm --filter` runs a script from a package directory.
 
 ## Optional Aspire Dashboard for Copilot Traces
 
@@ -132,14 +132,14 @@ Run these steps from the repository root.
 
 ```bash
 mkdir -p .memora
-MEMORA_DB_DATABASE_PATH="$MEMORA_DATABASE_PATH" pnpm db:migrate
-MEMORA_DB_DATABASE_PATH="$MEMORA_DATABASE_PATH" pnpm db:validate
+pnpm --filter @memora/db migrate -- --database "$MEMORA_DATABASE_PATH"
+pnpm --filter @memora/db validate
 ```
 
 Expected result: migrations complete and validation passes. If migration fails before opening SQLite with an OpenTelemetry/logging error, run the same command again after disabling telemetry for the demo shell:
 
 ```bash
-MEMORA_DB_TELEMETRY_ENABLED=false MEMORA_DB_DATABASE_PATH="$MEMORA_DATABASE_PATH" pnpm db:migrate
+MEMORA_DB_TELEMETRY_ENABLED=false pnpm --filter @memora/db migrate -- --database "$MEMORA_DATABASE_PATH"
 ```
 
 ### 2. Seed Demo Memories
@@ -201,7 +201,7 @@ pnpm --filter @memora/mcp start:http
 Check MCP health:
 
 ```bash
-curl http://127.0.0.1:5173/health
+curl http://127.0.0.1:5174/health
 ```
 
 Expected response:
@@ -396,7 +396,7 @@ Expected result: the approved retrieval design memory appears in the results.
 MCP clients normally call tools through the MCP protocol. For a live demo, keep the MCP HTTP server running and connect your MCP-compatible client to:
 
 ```text
-http://127.0.0.1:5173/mcp
+http://127.0.0.1:5174/mcp
 ```
 
 Call the `retrieve_memory` tool with this input:
@@ -415,6 +415,21 @@ Call the `retrieve_memory` tool with this input:
 ```
 
 Expected result: a `ContextPacket` containing approved memories, excerpts, retrieval signals, omitted counts, conflicts, and prompt hints.
+
+For Copilot in VS Code, make sure the Memora MCP server is registered before using the memory proposal prompt. If your VS Code MCP setup supports streamable HTTP servers, add a server entry equivalent to:
+
+```json
+{
+  "servers": {
+    "memora": {
+      "type": "http",
+      "url": "http://127.0.0.1:5174/mcp"
+    }
+  }
+}
+```
+
+After the MCP server is connected, Copilot should expose Memora tools such as `memora/create_memory_candidate` and `memora/retrieve_memory`.
 
 ### 14. Create a Memory Proposal Through Copilot and MCP
 
@@ -519,17 +534,18 @@ Run these from the repository root.
 | Command | Purpose |
 | --- | --- |
 | `pnpm install` | Install workspace dependencies. |
-| `MEMORA_DB_DATABASE_PATH=.memora/memora.sqlite pnpm db:migrate` | Apply SQLite migrations. |
-| `MEMORA_DB_DATABASE_PATH=.memora/memora.sqlite pnpm db:migrate:dry-run` | Preview migrations without changing the database. |
-| `MEMORA_DB_DATABASE_PATH=.memora/memora.sqlite pnpm db:validate` | Validate migrations against an in-memory database. |
-| `pnpm seed:demo -- --database .memora/memora.sqlite --team team-context-engine --project memora` | Seed 10 approved demo memories and chunks. |
+| `pnpm --filter @memora/db migrate -- --database "$MEMORA_DATABASE_PATH"` | Apply SQLite migrations to the demo database. |
+| `pnpm --filter @memora/db migrate:dry-run -- --database "$MEMORA_DATABASE_PATH"` | Preview migrations without changing the demo database. |
+| `pnpm --filter @memora/db validate` | Validate migrations against an in-memory database. |
+| `pnpm seed:demo -- --database "$MEMORA_DATABASE_PATH" --team team-context-engine --project memora` | Seed 10 approved demo memories and chunks. |
 | `pnpm --filter @memora/api start` | Type-check, build, and start the GraphQL API. |
 | `pnpm --filter @memora/web dev` | Start the SvelteKit web UI in development mode. |
 | `pnpm --filter @memora/worker start` | Type-check, build, and process queued worker jobs. |
 | `pnpm --filter @memora/worker start -- <job-id>` | Process one worker job by ID. |
 | `pnpm --filter @memora/mcp start` | Start the MCP server over stdio. |
 | `pnpm --filter @memora/mcp start:http` | Start the MCP server over streamable HTTP. |
-| `pnpm build` | Build all packages and apps through Turbo. |
+| `pnpm build` | Run the root TypeScript build. |
+| `pnpm build:workspace` | Build packages and apps through Turbo. |
 | `pnpm test` | Run workspace tests with `.env` and `.env.local` loaded. |
 | `pnpm lint` | Run workspace lint tasks. |
 
@@ -540,7 +556,7 @@ Run these from the repository root.
 The API is pointing at an unmigrated database. Stop the API, check `MEMORA_API_DATABASE_PATH`, and rerun:
 
 ```bash
-MEMORA_DB_DATABASE_PATH="$MEMORA_DATABASE_PATH" pnpm db:migrate
+pnpm --filter @memora/db migrate -- --database "$MEMORA_DATABASE_PATH"
 ```
 
 ### Web UI Shows Sample Data Instead of Live Data
