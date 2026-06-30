@@ -30,6 +30,7 @@ For local debugging, the article uses Aspire Dashboard:
 ```bash
 docker run --rm -p 18888:18888 -p 4317:18889 -p 4318:18890 -d --name aspire-dashboard \
   -e ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true \
+  -e OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true \
   mcr.microsoft.com/dotnet/aspire-dashboard:latest
 ```
 

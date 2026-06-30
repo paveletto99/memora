@@ -1,0 +1,1394 @@
+{
+  "meta": {
+    "title": "Team Context Engine",
+    "subtitle": "Shared memory, retrieval, agents, and skills for internal LLM workflows",
+    "author": "Paolo Giovannini",
+    "date": "2026-07-03",
+    "audience": "All company developers",
+    "format": "Internal two-day technical presentation",
+    "duration": "Day 1: 2 hours; Day 2: 2 hours",
+    "generatorTarget": "PptxGenJS",
+    "version": "1.0.0"
+  },
+  "theme": {
+    "font": "Aptos",
+    "primaryColor": "111827",
+    "accentColor": "2563EB",
+    "secondaryAccentColor": "7C3AED",
+    "backgroundColor": "FFFFFF",
+    "mutedColor": "6B7280",
+    "successColor": "16A34A",
+    "warningColor": "F59E0B",
+    "dangerColor": "DC2626",
+    "slideSize": "LAYOUT_WIDE",
+    "visualStyle": "clean technical, high-contrast, large diagrams, speaker-note heavy"
+  },
+  "deckInstructions": {
+    "objective": "Explain why a shared team context engine is needed, how it works, how agents and skills consume it, and why hybrid retrieval is the core technical challenge.",
+    "tone": "technical, practical, developer-first, visionary but grounded",
+    "generationGuidelines": [
+      "Use one clear idea per slide.",
+      "Prefer diagrams, flows, gauges, code, and architecture visuals over dense bullets.",
+      "Every slide must include speaker notes.",
+      "Slides with sourceRefs should add compact references in speaker notes.",
+      "Architecture and retrieval diagrams should be editable PowerPoint shapes.",
+      "Demo slides should be sparse and suitable as live-code placeholders."
+    ]
+  },
+  "references": [
+    {
+      "id": "extended_mind_1998",
+      "title": "The Extended Mind",
+      "authors": "Andy Clark, David J. Chalmers",
+      "year": 1998,
+      "url": "https://consc.net/papers/extended.html",
+      "whyItMatters": "Frames external tools and storage as possible extensions of cognition."
+    },
+    {
+      "id": "human_thought_ai_2026",
+      "title": "Mathematical methods and human thought in the age of AI",
+      "authors": "Tanya Klowden, Terence Tao",
+      "year": 2026,
+      "url": "https://arxiv.org/abs/2603.26524",
+      "whyItMatters": "Positions AI as a continuation of human tools for creating, organizing, and disseminating ideas, with human-centered design as the core principle."
+    },
+    {
+      "id": "rag_2020",
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "authors": "Patrick Lewis et al.",
+      "year": 2020,
+      "url": "https://arxiv.org/abs/2005.11401",
+      "whyItMatters": "Foundational RAG paper: combines parametric model knowledge with non-parametric retrieved memory."
+    },
+    {
+      "id": "dpr_2020",
+      "title": "Dense Passage Retrieval for Open-Domain Question Answering",
+      "authors": "Vladimir Karpukhin et al.",
+      "year": 2020,
+      "url": "https://arxiv.org/abs/2004.04906",
+      "whyItMatters": "Foundational dense retrieval approach using learned vector representations."
+    },
+    {
+      "id": "beir_2021",
+      "title": "BEIR: A Heterogeneous Benchmark for Zero-shot Evaluation of Information Retrieval Models",
+      "authors": "Nandan Thakur et al.",
+      "year": 2021,
+      "url": "https://arxiv.org/abs/2104.08663",
+      "whyItMatters": "Shows BM25 remains a strong baseline and retrieval quality is domain-dependent."
+    },
+    {
+      "id": "self_rag_2023",
+      "title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+      "authors": "Akari Asai et al.",
+      "year": 2023,
+      "url": "https://arxiv.org/abs/2310.11511",
+      "whyItMatters": "Retrieval should be adaptive and evaluated rather than blindly injected."
+    },
+    {
+      "id": "crag_2024",
+      "title": "Corrective Retrieval Augmented Generation",
+      "authors": "Shi-Qi Yan et al.",
+      "year": 2024,
+      "url": "https://arxiv.org/abs/2401.15884",
+      "whyItMatters": "Introduces retrieval evaluation and corrective behavior when retrieved documents are weak."
+    },
+    {
+      "id": "lost_middle_2023",
+      "title": "Lost in the Middle: How Language Models Use Long Contexts",
+      "authors": "Nelson F. Liu et al.",
+      "year": 2023,
+      "url": "https://arxiv.org/abs/2307.03172",
+      "whyItMatters": "Long context does not guarantee reliable use of relevant information."
+    },
+    {
+      "id": "memgpt_2023",
+      "title": "MemGPT: Towards LLMs as Operating Systems",
+      "authors": "Charles Packer et al.",
+      "year": 2023,
+      "url": "https://arxiv.org/abs/2310.08560",
+      "whyItMatters": "Uses OS-inspired hierarchical memory to manage limited context windows."
+    },
+    {
+      "id": "generative_agents_2023",
+      "title": "Generative Agents: Interactive Simulacra of Human Behavior",
+      "authors": "Joon Sung Park et al.",
+      "year": 2023,
+      "url": "https://arxiv.org/abs/2304.03442",
+      "whyItMatters": "Agent architectures benefit from observation, memory, reflection, and planning loops."
+    },
+    {
+      "id": "mcp_spec",
+      "title": "Model Context Protocol Specification",
+      "authors": "Anthropic / MCP contributors",
+      "year": 2025,
+      "url": "https://modelcontextprotocol.io/specification/2025-06-18",
+      "whyItMatters": "Defines the protocol layer for exposing tools, resources, and prompts to agents."
+    },
+    {
+      "id": "sqlite_fts5",
+      "title": "SQLite FTS5 Extension",
+      "authors": "SQLite",
+      "year": 2026,
+      "url": "https://sqlite.org/fts5.html",
+      "whyItMatters": "Practical lexical retrieval baseline for MVP full-text search."
+    },
+    {
+      "id": "pgvector",
+      "title": "pgvector",
+      "authors": "pgvector maintainers",
+      "year": 2026,
+      "url": "https://github.com/pgvector/pgvector",
+      "whyItMatters": "Production-friendly vector search inside Postgres."
+    }
+  ],
+  "schedule": [
+    {
+      "day": 1,
+      "duration": "2 hours",
+      "title": "Why team memory, architecture, agents, and live journey",
+      "segments": [
+        {
+          "label": "Introduction: human thought in the age of AI",
+          "minutes": 30
+        },
+        {
+          "label": "Project idea and architecture",
+          "minutes": 35
+        },
+        {
+          "label": "Agents, skills, MCP, GraphQL",
+          "minutes": 20
+        },
+        {
+          "label": "Live journey with sentiment gauges",
+          "minutes": 15
+        },
+        {
+          "label": "Live demo",
+          "minutes": 10
+        },
+        {
+          "label": "Live vibecoding",
+          "minutes": 10
+        }
+      ]
+    },
+    {
+      "day": 2,
+      "duration": "2 hours",
+      "title": "Retrieval deep dive",
+      "segments": [
+        {
+          "label": "Retrieval as the core product capability",
+          "minutes": 20
+        },
+        {
+          "label": "Lexical and dense retrieval",
+          "minutes": 30
+        },
+        {
+          "label": "Fusion, reranking, context packing",
+          "minutes": 30
+        },
+        {
+          "label": "Evaluation, failure modes, production path",
+          "minutes": 25
+        },
+        {
+          "label": "Retrieval demo and Q&A",
+          "minutes": 15
+        }
+      ]
+    }
+  ],
+  "slides": [
+    {
+      "day": 1,
+      "segment": "Opening",
+      "type": "title",
+      "title": "Team Context Engine",
+      "subtitle": "Shared memory, retrieval, agents, and skills for internal LLM workflows",
+      "notes": "Open with the thesis: individual LLM sessions are useful, but teams need durable, governed, retrievable memory.",
+      "speakerPhrases": [
+        "The problem is not that LLMs forget. The problem is that our teams cannot reuse what one session already discovered.",
+        "We are moving from private conversations with tools to shared cognitive infrastructure."
+      ],
+      "id": "slide_01"
+    },
+    {
+      "day": 1,
+      "segment": "Opening",
+      "type": "agenda",
+      "title": "Two-Day Journey",
+      "sections": [
+        {
+          "label": "Day 1",
+          "items": [
+            "Human thought in the age of AI",
+            "Project idea",
+            "Architecture",
+            "Agents and skills",
+            "Live journey, demo, vibecoding"
+          ]
+        },
+        {
+          "label": "Day 2",
+          "items": [
+            "Retrieval deep dive",
+            "Dense + lexical search",
+            "Fusion and reranking",
+            "Evaluation and production path"
+          ]
+        }
+      ],
+      "notes": "Set expectations: Day 1 is framing and architecture; Day 2 is the technical core.",
+      "speakerPhrases": [
+        "Today we build the mental model. Tomorrow we go deep on the retrieval engine that makes the product work."
+      ],
+      "id": "slide_02"
+    },
+    {
+      "day": 1,
+      "segment": "Introduction",
+      "type": "section",
+      "title": "1. Human Thought in the Age of AI",
+      "subtitle": "From private cognition to shared context systems",
+      "notes": "Start from a philosophical and engineering frame: AI changes how teams externalize, preserve, and reuse thinking.",
+      "id": "slide_03"
+    },
+    {
+      "day": 1,
+      "segment": "Introduction",
+      "type": "table",
+      "title": "AGENTS.md as a Method File",
+      "columns": ["Part", "Mathematical method analogy", "What it gives agents"],
+      "rows": [
+        ["Purpose and scope", "State the problem domain and boundary conditions", "A clear task frame before action"],
+        [
+          "Definitions",
+          "Name the objects, relations, and allowed vocabulary",
+          "Shared language for memory, retrieval, MCP, and skills"
+        ],
+        [
+          "Invariants",
+          "Declare axioms that must remain true",
+          "Guardrails such as approved-only retrieval and scoped access"
+        ],
+        [
+          "Procedures",
+          "Describe repeatable constructions and proof steps",
+          "How to implement, review, test, and escalate changes"
+        ],
+        [
+          "Checks and examples",
+          "Use counterexamples and verification to test claims",
+          "A practical way to catch unsafe or unsupported behavior"
+        ]
+      ],
+      "sourceRefs": ["human_thought_ai_2026"],
+      "notes": "Explain AGENTS.md files as method-carrying artifacts. Like mathematical method, they externalize definitions, assumptions, invariants, procedures, and checks so reasoning can be reused by humans and agents instead of rediscovered in each session.",
+      "speakerPhrases": [
+        "An AGENTS.md file is not just documentation. It is a local method: the definitions, invariants, and procedures an agent should preserve while working in this part of the system.",
+        "This is the same move mathematics makes: make reasoning explicit enough that another mind can inspect it, reuse it, and challenge it."
+      ],
+      "id": "slide_03a"
+    },
+    {
+      "day": 1,
+      "segment": "Introduction",
+      "type": "quote",
+      "title": "The External Memory Pattern",
+      "quote": "When a tool is reliably available, trusted, and used to guide action, it starts behaving like part of the cognitive system.",
+      "attribution": "Distilled from Clark & Chalmers, The Extended Mind",
+      "sourceRefs": ["extended_mind_1998"],
+      "notes": "Use the notebook analogy: notes, docs, terminals, IDEs, and agents are part of how developers think.",
+      "speakerPhrases": [
+        "The useful question is not whether AI thinks for us. The useful question is what external systems are becoming part of how we think together."
+      ],
+      "id": "slide_04"
+    },
+    {
+      "day": 1,
+      "segment": "Introduction",
+      "type": "bullets",
+      "title": "Distilled Concepts to Speak Over",
+      "bullets": [
+        "Human thought has always used external tools: language, writing, diagrams, code, search, IDEs.",
+        "AI accelerates the creation, organization, transformation, and reuse of ideas.",
+        "The design goal is not replacement; it is human-centered amplification.",
+        "Memory becomes strategic infrastructure when agents and humans can reuse it safely."
+      ],
+      "sourceRefs": ["human_thought_ai_2026", "extended_mind_1998"],
+      "notes": "Connect the concepts to developer workflows: design docs, PR discussions, incident notes, debugging sessions.",
+      "id": "slide_05"
+    },
+    {
+      "day": 1,
+      "segment": "Introduction",
+      "type": "two_column",
+      "title": "The Shift for Developers",
+      "left": {
+        "heading": "Before",
+        "bullets": [
+          "Knowledge lives in people",
+          "Threads disappear",
+          "Docs go stale",
+          "LLM sessions are private and ephemeral"
+        ]
+      },
+      "right": {
+        "heading": "After",
+        "bullets": [
+          "Useful reasoning becomes memory",
+          "Memory has owners and provenance",
+          "Agents retrieve approved context",
+          "Skills emerge from repeated patterns"
+        ]
+      },
+      "notes": "Position the project as infrastructure for preserving high-value thinking, not as another chatbot.",
+      "id": "slide_06"
+    },
+    {
+      "day": 1,
+      "segment": "Introduction",
+      "type": "bullets",
+      "title": "Why Long Context Is Not Enough",
+      "bullets": [
+        "Large context windows still require selection.",
+        "Relevant facts can be ignored depending on where they appear in the prompt.",
+        "Teams need freshness, permissions, provenance, and conflict handling.",
+        "A context engine decides what should enter the prompt, when, and why."
+      ],
+      "sourceRefs": ["lost_middle_2023", "memgpt_2023"],
+      "notes": "Explain that this project is not competing with long-context models. It is a selection, governance, and retrieval layer above them.",
+      "speakerPhrases": ["More tokens is not the same as better memory. The core problem is controlled relevance."],
+      "id": "slide_07"
+    },
+    {
+      "day": 1,
+      "segment": "Project Idea",
+      "type": "section",
+      "title": "2. Project Idea",
+      "subtitle": "A shared memory control plane for humans, agents, and skills",
+      "notes": "Transition from philosophy to product.",
+      "id": "slide_08"
+    },
+    {
+      "day": 1,
+      "segment": "Project Idea",
+      "type": "quote",
+      "title": "Product Thesis",
+      "quote": "Turn valuable LLM work sessions into governed, versioned, retrievable team memory.",
+      "attribution": "Team Context Engine principle",
+      "notes": "Pause here. This is the one sentence everyone should remember.",
+      "id": "slide_09"
+    },
+    {
+      "day": 1,
+      "segment": "Project Idea",
+      "type": "bullets",
+      "title": "Problem Statement",
+      "bullets": [
+        "Developers use LLM tools every day, but useful context remains trapped in private sessions.",
+        "Colleagues repeat the same prompting, debugging, and architecture exploration.",
+        "Agents need project-specific memory, but direct access to raw chats is unsafe and noisy.",
+        "Teams need a way to inspect, approve, update, and retire shared memory."
+      ],
+      "notes": "Make the pain concrete: duplicated debugging, repeated onboarding explanations, stale design choices, private prompts that never become reusable assets.",
+      "id": "slide_10"
+    },
+    {
+      "day": 1,
+      "segment": "Project Idea",
+      "type": "bullets",
+      "title": "What the Context Engine Does",
+      "bullets": [
+        "Stores raw shared artifacts: LLM threads, markdown notes, docs, decisions.",
+        "Extracts candidate memories from those artifacts.",
+        "Lets humans review, approve, edit, deprecate, and search memories.",
+        "Exposes approved memory to agents through MCP.",
+        "Exposes admin and human workflows through GraphQL and Svelte UI.",
+        "Generates skill candidates from repeated, approved patterns."
+      ],
+      "notes": "Stress that raw thread storage and retrievable memory are different layers.",
+      "id": "slide_11"
+    },
+    {
+      "day": 1,
+      "segment": "Project Idea",
+      "type": "flow",
+      "title": "Memory Lifecycle",
+      "steps": [
+        {
+          "label": "Capture",
+          "description": "Save useful thread or document"
+        },
+        {
+          "label": "Distill",
+          "description": "Extract decisions, procedures, facts, lessons"
+        },
+        {
+          "label": "Review",
+          "description": "Human approval and edits"
+        },
+        {
+          "label": "Index",
+          "description": "Lexical + vector indexes"
+        },
+        {
+          "label": "Retrieve",
+          "description": "Agents and humans request scoped context"
+        },
+        {
+          "label": "Evolve",
+          "description": "Deprecate, supersede, generate skills"
+        }
+      ],
+      "notes": "Introduce the pipeline. It will come back in Day 2 when discussing retrieval.",
+      "id": "slide_12"
+    },
+    {
+      "day": 1,
+      "segment": "Project Idea",
+      "type": "table",
+      "title": "Memory Object Types",
+      "columns": ["Type", "Example", "Why it matters"],
+      "rows": [
+        ["decision", "Use MCP as primary agent interface", "Prevents re-litigating architecture"],
+        ["procedure", "How to ingest a shared LLM thread", "Turns knowledge into repeatable workflow"],
+        ["project_fact", "Context engine owns memory indexing", "Gives agents project awareness"],
+        ["failure_lesson", "Dense-only retrieval missed issue IDs", "Prevents repeated mistakes"],
+        ["prompt_pattern", "Debugging template for retrieval misses", "Becomes skill source"],
+        ["skill_candidate", "Onboarding assistant for project memory", "Reusable agent behavior"]
+      ],
+      "notes": "Typed memory improves filtering, retrieval, and skill generation.",
+      "id": "slide_13"
+    },
+    {
+      "day": 1,
+      "segment": "Architecture",
+      "type": "section",
+      "title": "3. Architecture",
+      "subtitle": "From shared threads to agent-ready context",
+      "notes": "Move from product into system design.",
+      "id": "slide_14"
+    },
+    {
+      "day": 1,
+      "segment": "Architecture",
+      "type": "architecture",
+      "title": "System Overview",
+      "nodes": [
+        {
+          "id": "sources",
+          "label": "Sources\nLLM threads, docs, notes",
+          "group": "input"
+        },
+        {
+          "id": "ingestion",
+          "label": "Ingestion + Distillation\nclassify, summarize, PII scan",
+          "group": "core"
+        },
+        {
+          "id": "review",
+          "label": "Human Review\nSvelte UI",
+          "group": "ui"
+        },
+        {
+          "id": "store",
+          "label": "Memory Store\nSQLite/Postgres + artifacts",
+          "group": "data"
+        },
+        {
+          "id": "indexes",
+          "label": "Indexes\nFTS + vectors",
+          "group": "data"
+        },
+        {
+          "id": "retrieval",
+          "label": "Retrieval Service\nhybrid + rerank + pack",
+          "group": "core"
+        },
+        {
+          "id": "mcp",
+          "label": "MCP Server\nagent tools/resources/prompts",
+          "group": "api"
+        },
+        {
+          "id": "graphql",
+          "label": "GraphQL API\nhuman/admin workflows",
+          "group": "api"
+        },
+        {
+          "id": "agents",
+          "label": "Agents + IDEs\nconsume context",
+          "group": "consumer"
+        }
+      ],
+      "edges": [
+        ["sources", "ingestion"],
+        ["ingestion", "review"],
+        ["review", "store"],
+        ["store", "indexes"],
+        ["indexes", "retrieval"],
+        ["retrieval", "mcp"],
+        ["mcp", "agents"],
+        ["store", "graphql"],
+        ["graphql", "review"]
+      ],
+      "notes": "Use a left-to-right architecture diagram. Make the separation between GraphQL and MCP visually clear.",
+      "id": "slide_15"
+    },
+    {
+      "day": 1,
+      "segment": "Architecture",
+      "type": "two_column",
+      "title": "MCP vs GraphQL",
+      "left": {
+        "heading": "MCP for agents",
+        "bullets": [
+          "Narrow tools",
+          "Scoped retrieval",
+          "Resources and prompts",
+          "Low blast radius",
+          "Agent-friendly interface"
+        ]
+      },
+      "right": {
+        "heading": "GraphQL for humans",
+        "bullets": ["Search and browse", "Review workflows", "CRUD and admin", "Audit dashboards", "Skill management"]
+      },
+      "sourceRefs": ["mcp_spec"],
+      "notes": "Key phrase: agents should not run arbitrary GraphQL queries over memory. Give them intention-revealing tools.",
+      "id": "slide_16"
+    },
+    {
+      "day": 1,
+      "segment": "Architecture",
+      "type": "code",
+      "title": "Core MCP Tools",
+      "language": "typescript",
+      "code": "tools:\n  retrieve_memory(query, scope, memory_types?, max_items?)\n  get_memory(memory_id)\n  create_memory_candidate(source_artifact_id, proposed_type?)\n  get_skill_prompt(skill_id, task_context?)\n  suggest_skill_from_memories(project_id, objective)\n\nresources:\n  memory://team/{team_id}/project/{project_id}\n  memory://memory/{memory_id}\n  skill://skill/{skill_id}",
+      "notes": "This is the agent-facing contract. Keep tools narrow and auditable.",
+      "id": "slide_17"
+    },
+    {
+      "day": 1,
+      "segment": "Architecture",
+      "type": "code",
+      "title": "ContextPacket Contract",
+      "language": "typescript",
+      "code": "type ContextPacket = {\n  query: string;\n  scope: { teamId: string; projectIds?: string[] };\n  memories: RetrievedMemory[];\n  conflicts: MemoryConflict[];\n  omitted: {\n    lowScore: number;\n    unauthorized: number;\n    stale: number;\n    duplicate: number;\n  };\n  promptHints: string[];\n};",
+      "notes": "The retrieval layer returns structured context, not a blob. This makes agent behavior more inspectable.",
+      "id": "slide_18"
+    },
+    {
+      "day": 1,
+      "segment": "Architecture",
+      "type": "architecture",
+      "title": "Storage Layers",
+      "nodes": [
+        {
+          "id": "artifact",
+          "label": "Raw Artifacts\nmarkdown, thread export, object storage",
+          "group": "data"
+        },
+        {
+          "id": "metadata",
+          "label": "Metadata DB\nSQLite MVP / Postgres prod",
+          "group": "data"
+        },
+        {
+          "id": "fts",
+          "label": "Lexical Index\nSQLite FTS5 / Postgres FTS",
+          "group": "index"
+        },
+        {
+          "id": "vector",
+          "label": "Vector Index\nsqlite-vec / pgvector / Qdrant",
+          "group": "index"
+        },
+        {
+          "id": "audit",
+          "label": "Audit + Retrieval Traces",
+          "group": "governance"
+        }
+      ],
+      "edges": [["artifact", "metadata"], ["metadata", "fts"], ["metadata", "vector"], ["metadata", "audit"]],
+      "sourceRefs": ["sqlite_fts5", "pgvector"],
+      "notes": "For MVP: SQLite, FTS5, sqlite-vec. For production: Postgres + pgvector, or Qdrant when retrieval complexity grows.",
+      "id": "slide_19"
+    },
+    {
+      "day": 1,
+      "segment": "Architecture",
+      "type": "bullets",
+      "title": "Governance Rules",
+      "bullets": [
+        "Raw threads are source artifacts, not automatically global memory.",
+        "Only approved memories are indexed by default.",
+        "Every retrieval is scoped by user, team, project, visibility, status, and freshness.",
+        "Memories can be deprecated, superseded, rejected, or expired.",
+        "Agents receive provenance and conflict warnings."
+      ],
+      "notes": "Governance is part of the architecture, not an afterthought.",
+      "id": "slide_20"
+    },
+    {
+      "day": 1,
+      "segment": "Agents & Skills",
+      "type": "section",
+      "title": "4. Agents and Skills",
+      "subtitle": "Memory becomes reusable behavior",
+      "notes": "Explain how the engine goes beyond search.",
+      "id": "slide_21"
+    },
+    {
+      "day": 1,
+      "segment": "Agents & Skills",
+      "type": "flow",
+      "title": "From Memory to Skill",
+      "steps": [
+        {
+          "label": "Approved memories",
+          "description": "Decisions, procedures, examples"
+        },
+        {
+          "label": "Cluster patterns",
+          "description": "Repeated workflows and prompts"
+        },
+        {
+          "label": "Generate draft skill",
+          "description": "Prompt template + required tools"
+        },
+        {
+          "label": "Evaluate",
+          "description": "Golden examples and expected behavior"
+        },
+        {
+          "label": "Approve version",
+          "description": "Human-owned, versioned skill"
+        },
+        {
+          "label": "Expose via MCP",
+          "description": "Agent prompt/resource/tool"
+        }
+      ],
+      "sourceRefs": ["generative_agents_2023", "self_rag_2023"],
+      "notes": "Memory is knowledge; skill is reusable action. Do not auto-publish skills from a single thread.",
+      "id": "slide_22"
+    },
+    {
+      "day": 1,
+      "segment": "Agents & Skills",
+      "type": "code",
+      "title": "Skill Artifact",
+      "language": "typescript",
+      "code": "type Skill = {\n  id: string;\n  name: string;\n  version: string;\n  description: string;\n  sourceMemoryIds: string[];\n  promptTemplate: string;\n  requiredTools: string[];\n  evalCases: EvalCase[];\n  ownerTeamId: string;\n  status: \"draft\" | \"approved\" | \"deprecated\";\n};",
+      "notes": "Skills should be reviewed like code, not generated and trusted blindly.",
+      "id": "slide_23"
+    },
+    {
+      "day": 1,
+      "segment": "Live Journey",
+      "type": "section",
+      "title": "5. Live Journey",
+      "subtitle": "From confusion to shared memory",
+      "notes": "This section should be lighter and interactive.",
+      "id": "slide_24"
+    },
+    {
+      "day": 1,
+      "segment": "Live Journey",
+      "type": "sentiment_gauge",
+      "title": "Check-In: Before the Demo",
+      "gauge": {
+        "question": "How confident are we that team LLM memory is reusable today?",
+        "minLabel": "Fragmented",
+        "maxLabel": "Reusable",
+        "value": 32,
+        "displayValue": "32%"
+      },
+      "notes": "Ask the room to think honestly. The number is illustrative and can be changed live.",
+      "id": "slide_25"
+    },
+    {
+      "day": 1,
+      "segment": "Live Journey",
+      "type": "journey",
+      "title": "Developer Journey",
+      "stages": [
+        {
+          "label": "Ask",
+          "description": "Developer explores a design with an LLM"
+        },
+        {
+          "label": "Find",
+          "description": "The session produces a useful decision or procedure"
+        },
+        {
+          "label": "Share",
+          "description": "The developer saves the thread as a source artifact"
+        },
+        {
+          "label": "Review",
+          "description": "Team approves distilled memory"
+        },
+        {
+          "label": "Reuse",
+          "description": "Another agent retrieves it during a related task"
+        },
+        {
+          "label": "Improve",
+          "description": "Memory becomes a skill candidate"
+        }
+      ],
+      "notes": "Use this to bridge into the actual demo.",
+      "id": "slide_26"
+    },
+    {
+      "day": 1,
+      "segment": "Live Demo",
+      "type": "section",
+      "title": "6. Live Demo",
+      "subtitle": "Save a thread, approve memory, retrieve from MCP",
+      "notes": "Keep this slide minimal. Switch to the app or terminal after showing it.",
+      "id": "slide_27"
+    },
+    {
+      "day": 1,
+      "segment": "Live Demo",
+      "type": "demo",
+      "title": "Demo Script",
+      "steps": [
+        "Open a realistic LLM thread about retrieval architecture.",
+        "Save the thread into the context engine.",
+        "Show extracted candidate memories.",
+        "Approve one decision and one failure lesson.",
+        "Run lexical + dense indexing.",
+        "Call retrieve_memory through MCP.",
+        "Show the resulting ContextPacket."
+      ],
+      "expectedOutcome": "The audience sees raw conversation become approved, reusable, agent-readable memory.",
+      "notes": "Do not over-explain during the demo. Narrate the lifecycle.",
+      "id": "slide_28"
+    },
+    {
+      "day": 1,
+      "segment": "Live Demo",
+      "type": "sentiment_gauge",
+      "title": "Check-In: After the Demo",
+      "gauge": {
+        "question": "How reusable does team LLM work feel after governance + retrieval?",
+        "minLabel": "Still private",
+        "maxLabel": "Team memory",
+        "value": 72,
+        "displayValue": "72%"
+      },
+      "notes": "Use this as a light emotional transition into vibecoding.",
+      "id": "slide_29"
+    },
+    {
+      "day": 1,
+      "segment": "Live Vibecoding",
+      "type": "section",
+      "title": "7. Live Vibecoding",
+      "subtitle": "Build one slice: retrieve_memory",
+      "notes": "Frame the coding as building one vertical slice, not the full product.",
+      "id": "slide_30"
+    },
+    {
+      "day": 1,
+      "segment": "Live Vibecoding",
+      "type": "bullets",
+      "title": "Vibecoding Target",
+      "bullets": [
+        "Define Memory and MemoryChunk schema.",
+        "Add lexical search over approved memories.",
+        "Add vector search placeholder or local embedding call.",
+        "Implement weighted RRF fusion.",
+        "Return ContextPacket from retrieve_memory.",
+        "Log retrieval trace."
+      ],
+      "notes": "If time is short, implement only lexical + fake dense result + RRF to show the shape.",
+      "id": "slide_31"
+    },
+    {
+      "day": 1,
+      "segment": "Live Vibecoding",
+      "type": "code",
+      "title": "Minimal Retrieval Skeleton",
+      "language": "typescript",
+      "code": "async function retrieveMemory(query: string, scope: RetrievalScope) {\n  const features = analyzeQuery(query);\n\n  const [lexical, dense] = await Promise.all([\n    lexicalSearch(query, scope, { limit: 100 }),\n    denseSearch(query, scope, { limit: 100 })\n  ]);\n\n  const fused = weightedRRF([\n    { name: \"lexical\", weight: features.lexicalWeight, items: lexical },\n    { name: \"dense\", weight: features.denseWeight, items: dense }\n  ]);\n\n  return packContext(query, scope, fused.slice(0, 8));\n}",
+      "notes": "Use this as the handoff from Day 1 to Day 2. The real depth comes tomorrow.",
+      "id": "slide_32"
+    },
+    {
+      "day": 1,
+      "segment": "Closing Day 1",
+      "type": "closing",
+      "title": "Day 1 Takeaways",
+      "subtitle": "The engine is not a chatbot. It is memory infrastructure.",
+      "bullets": [
+        "Raw LLM sessions are not enough; teams need reviewed memory objects.",
+        "Agents should consume memory through constrained MCP tools.",
+        "GraphQL and Svelte power human review, audit, and admin workflows.",
+        "Skills are versioned artifacts generated from approved memory patterns.",
+        "Retrieval is the core capability; Day 2 goes deep."
+      ],
+      "notes": "Close with a clear preview of Day 2.",
+      "id": "slide_33"
+    },
+    {
+      "day": 2,
+      "segment": "Opening",
+      "type": "title",
+      "title": "Day 2 — Retrieval Deep Dive",
+      "subtitle": "The core technical concept behind the Context Engine",
+      "notes": "Recenter the audience: today is about the retrieval layer that determines whether the entire product is useful.",
+      "speakerPhrases": [
+        "A context engine succeeds or fails at one point: did it retrieve the right memory at the right time for the right agent?"
+      ],
+      "id": "slide_34"
+    },
+    {
+      "day": 2,
+      "segment": "Opening",
+      "type": "agenda",
+      "title": "Day 2 Outcomes",
+      "sections": [
+        {
+          "label": "Understand",
+          "items": ["Why retrieval is the product core", "Why hybrid retrieval beats dense-only"]
+        },
+        {
+          "label": "Design",
+          "items": ["Chunking", "metadata filters", "fusion", "reranking", "context packing"]
+        },
+        {
+          "label": "Operate",
+          "items": ["Evaluation metrics", "failure modes", "production path"]
+        }
+      ],
+      "notes": "Make the day practical. Developers should leave able to implement the retrieval service.",
+      "id": "slide_35"
+    },
+    {
+      "day": 2,
+      "segment": "Retrieval Core",
+      "type": "section",
+      "title": "1. Retrieval Is the Product Core",
+      "subtitle": "Memory is only useful if it can be recalled correctly",
+      "notes": "Set the frame: the storage layer preserves memory, but retrieval makes it actionable.",
+      "id": "slide_36"
+    },
+    {
+      "day": 2,
+      "segment": "Retrieval Core",
+      "type": "quote",
+      "title": "Retrieval Principle",
+      "quote": "Do not put more context into the prompt. Put the right context into the prompt.",
+      "attribution": "Context Engine retrieval principle",
+      "sourceRefs": ["lost_middle_2023", "self_rag_2023", "crag_2024"],
+      "notes": "This is the core idea. Long context and RAG both fail if retrieval is not evaluated.",
+      "id": "slide_37"
+    },
+    {
+      "day": 2,
+      "segment": "Retrieval Core",
+      "type": "architecture",
+      "title": "Retrieval Pipeline",
+      "nodes": [
+        {
+          "id": "query",
+          "label": "Query\nagent/user request",
+          "group": "input"
+        },
+        {
+          "id": "analyzer",
+          "label": "Query Analyzer\nintent, entities, symbols",
+          "group": "core"
+        },
+        {
+          "id": "lexical",
+          "label": "Lexical Retriever\nBM25 / FTS",
+          "group": "retrieval"
+        },
+        {
+          "id": "dense",
+          "label": "Dense Retriever\nembeddings / vectors",
+          "group": "retrieval"
+        },
+        {
+          "id": "fusion",
+          "label": "Fusion\nweighted RRF",
+          "group": "ranking"
+        },
+        {
+          "id": "rerank",
+          "label": "Reranker\nrules or model",
+          "group": "ranking"
+        },
+        {
+          "id": "pack",
+          "label": "Context Packer\nprovenance + hints",
+          "group": "output"
+        },
+        {
+          "id": "packet",
+          "label": "ContextPacket",
+          "group": "output"
+        }
+      ],
+      "edges": [
+        ["query", "analyzer"],
+        ["analyzer", "lexical"],
+        ["analyzer", "dense"],
+        ["lexical", "fusion"],
+        ["dense", "fusion"],
+        ["fusion", "rerank"],
+        ["rerank", "pack"],
+        ["pack", "packet"]
+      ],
+      "notes": "This is the main Day 2 diagram. Build all following slides around this pipeline.",
+      "id": "slide_38"
+    },
+    {
+      "day": 2,
+      "segment": "Lexical Retrieval",
+      "type": "section",
+      "title": "2. Lexical Retrieval",
+      "subtitle": "Exact terms, code symbols, IDs, error messages",
+      "notes": "Introduce lexical retrieval as the dependable engineer-friendly baseline.",
+      "id": "slide_39"
+    },
+    {
+      "day": 2,
+      "segment": "Lexical Retrieval",
+      "type": "bullets",
+      "title": "What Lexical Retrieval Finds",
+      "bullets": [
+        "Function names: retrieve_memory, ContextPacket, MemoryChunk.",
+        "Issue IDs and project names: AUTH-241, PLATFORM-18.",
+        "Database columns: tenant_id, project_id, visibility.",
+        "Error messages and exact phrases.",
+        "Acronyms and product names: MCP, RAG, ACL, OIDC."
+      ],
+      "sourceRefs": ["beir_2021", "sqlite_fts5"],
+      "notes": "Lexical retrieval is boring until you debug production. Then exact match becomes priceless.",
+      "id": "slide_40"
+    },
+    {
+      "day": 2,
+      "segment": "Lexical Retrieval",
+      "type": "code",
+      "title": "SQLite FTS5 Query Shape",
+      "language": "sql",
+      "code": "SELECT\n  memory_chunks.id,\n  memory_chunks.memory_id,\n  memory_chunks.chunk_text,\n  bm25(memory_chunks_fts) AS lexical_score\nFROM memory_chunks_fts\nJOIN memory_chunks\n  ON memory_chunks_fts.rowid = memory_chunks.rowid\nWHERE memory_chunks_fts MATCH ?\n  AND memory_chunks.team_id = ?\n  AND memory_chunks.memory_status = 'approved'\nORDER BY lexical_score ASC\nLIMIT 100;",
+      "sourceRefs": ["sqlite_fts5"],
+      "notes": "Mention SQLite bm25 lower is better. Avoid raw score fusion with vector similarity.",
+      "id": "slide_41"
+    },
+    {
+      "day": 2,
+      "segment": "Dense Retrieval",
+      "type": "section",
+      "title": "3. Dense Retrieval",
+      "subtitle": "Semantic memory recall through embeddings",
+      "notes": "Transition: lexical is exact; dense is conceptual.",
+      "id": "slide_42"
+    },
+    {
+      "day": 2,
+      "segment": "Dense Retrieval",
+      "type": "two_column",
+      "title": "Dense Retrieval Strengths and Weaknesses",
+      "left": {
+        "heading": "Good at",
+        "bullets": ["Paraphrases", "Conceptual questions", "Similar decisions", "Lessons learned", "Intent discovery"]
+      },
+      "right": {
+        "heading": "Weak at",
+        "bullets": ["Rare identifiers", "Code symbols", "Short acronyms", "Exact error strings", "Fresh codenames"]
+      },
+      "sourceRefs": ["dpr_2020", "beir_2021"],
+      "notes": "Dense retrieval is powerful, but dangerous when used alone for developer memory.",
+      "id": "slide_43"
+    },
+    {
+      "day": 2,
+      "segment": "Dense Retrieval",
+      "type": "flow",
+      "title": "Dense Retrieval Flow",
+      "steps": [
+        {
+          "label": "Embed query",
+          "description": "Convert request into vector"
+        },
+        {
+          "label": "Search vectors",
+          "description": "Nearest memory chunks"
+        },
+        {
+          "label": "Filter metadata",
+          "description": "team, project, status, visibility"
+        },
+        {
+          "label": "Return candidates",
+          "description": "top-k semantic matches"
+        }
+      ],
+      "sourceRefs": ["dpr_2020", "pgvector"],
+      "notes": "Keep implementation mental model simple.",
+      "id": "slide_44"
+    },
+    {
+      "day": 2,
+      "segment": "Hybrid Retrieval",
+      "type": "section",
+      "title": "4. Hybrid Retrieval",
+      "subtitle": "Dense + lexical is the safe default for team memory",
+      "notes": "This is the central technical argument.",
+      "id": "slide_45"
+    },
+    {
+      "day": 2,
+      "segment": "Hybrid Retrieval",
+      "type": "comparison",
+      "title": "Dense vs Lexical",
+      "columns": [
+        {
+          "name": "Lexical",
+          "pros": ["Exact identifiers", "Strong baseline", "Explainable matches", "Great for code and incidents"],
+          "cons": ["Weak on paraphrases", "Requires term overlap"]
+        },
+        {
+          "name": "Dense",
+          "pros": ["Semantic recall", "Paraphrase matching", "Conceptual discovery", "Useful for skill generation"],
+          "cons": ["Misses exact terms", "Harder to debug"]
+        },
+        {
+          "name": "Hybrid",
+          "pros": ["Best practical coverage", "Robust across query types", "Works for humans and agents"],
+          "cons": ["Requires fusion and evaluation"]
+        }
+      ],
+      "sourceRefs": ["dpr_2020", "beir_2021"],
+      "notes": "Make the point directly: for developer memory, dense-only is not acceptable.",
+      "id": "slide_46"
+    },
+    {
+      "day": 2,
+      "segment": "Hybrid Retrieval",
+      "type": "code",
+      "title": "Parallel Retrieval Skeleton",
+      "language": "typescript",
+      "code": "const [lexicalResults, denseResults] = await Promise.all([\n  lexicalSearch(query, scope, { limit: 100 }),\n  denseSearch(query, scope, { limit: 100 })\n]);",
+      "notes": "Start with parallel top-k retrieval before applying fusion.",
+      "id": "slide_47"
+    },
+    {
+      "day": 2,
+      "segment": "Chunking",
+      "type": "section",
+      "title": "5. Chunking and Metadata",
+      "subtitle": "The quality of retrieval starts before indexing",
+      "notes": "Poor chunks cannot be fixed by a fancy vector database.",
+      "id": "slide_48"
+    },
+    {
+      "day": 2,
+      "segment": "Chunking",
+      "type": "table",
+      "title": "Recommended Chunk Sizes",
+      "columns": ["Memory type", "Chunk size", "Rule"],
+      "rows": [
+        ["decision", "150–400 tokens", "Keep decision and rationale together"],
+        ["procedure", "300–700 tokens", "Preserve ordered steps"],
+        ["failure_lesson", "150–400 tokens", "Include symptom, cause, fix"],
+        ["prompt_pattern", "Atomic", "Do not split template from instructions"],
+        ["thread summary", "300–600 tokens", "Distill first; do not index raw chat"]
+      ],
+      "notes": "Stress semantic chunks, not arbitrary windows.",
+      "id": "slide_49"
+    },
+    {
+      "day": 2,
+      "segment": "Chunking",
+      "type": "code",
+      "title": "Retrieval Scope",
+      "language": "typescript",
+      "code": "type RetrievalScope = {\n  userId: string;\n  teamId: string;\n  projectIds?: string[];\n  allowedVisibility: Array<\"private\" | \"team\" | \"org\">;\n  memoryStatuses: Array<\"approved\">;\n  memoryTypes?: MemoryType[];\n  freshness?: {\n    updatedAfter?: string;\n    includeDeprecated?: boolean;\n  };\n};",
+      "notes": "Authorization and filtering are retrieval inputs, not post-processing decoration.",
+      "id": "slide_50"
+    },
+    {
+      "day": 2,
+      "segment": "Fusion",
+      "type": "section",
+      "title": "6. Fusion and Reranking",
+      "subtitle": "Combining signals without mixing incompatible scores",
+      "notes": "Explain why rank fusion is safer than score fusion.",
+      "id": "slide_51"
+    },
+    {
+      "day": 2,
+      "segment": "Fusion",
+      "type": "bullets",
+      "title": "Why Not Add Scores?",
+      "bullets": [
+        "BM25 and vector similarity live on different scales.",
+        "Some systems use distance where lower is better.",
+        "SQLite BM25 returns lower scores for better matches.",
+        "Rank-based fusion avoids score calibration as a first baseline."
+      ],
+      "notes": "This slide prevents a very common implementation mistake.",
+      "id": "slide_52"
+    },
+    {
+      "day": 2,
+      "segment": "Fusion",
+      "type": "code",
+      "title": "Weighted Reciprocal Rank Fusion",
+      "language": "typescript",
+      "code": "function weightedRRF(rankedLists, k = 60) {\n  const scores = new Map();\n\n  for (const list of rankedLists) {\n    list.items.forEach((item, index) => {\n      const rank = index + 1;\n      const previous = scores.get(item.id) ?? 0;\n      scores.set(item.id, previous + list.weight / (k + rank));\n    });\n  }\n\n  return [...scores.entries()]\n    .map(([id, score]) => ({ id, score }))\n    .sort((a, b) => b.score - a.score);\n}",
+      "notes": "RRF is a strong MVP because it is simple, explainable, and robust.",
+      "id": "slide_53"
+    },
+    {
+      "day": 2,
+      "segment": "Fusion",
+      "type": "table",
+      "title": "Intent-Based Weights",
+      "columns": ["Intent", "Lexical", "Dense", "Reason"],
+      "rows": [
+        ["exact_lookup", "1.6", "0.8", "IDs, names, exact phrases"],
+        ["debugging", "1.5", "1.0", "Errors and code symbols matter"],
+        ["conceptual_lookup", "0.9", "1.4", "Meaning over exact terms"],
+        ["decision_recall", "1.1", "1.2", "Both rationale and exact terms"],
+        ["skill_generation", "0.8", "1.4", "Find repeated semantic patterns"],
+        ["conflict_check", "1.2", "1.2", "Need broad and exact coverage"]
+      ],
+      "notes": "Weights can start static and later be tuned using evaluation data.",
+      "id": "slide_54"
+    },
+    {
+      "day": 2,
+      "segment": "Reranking",
+      "type": "bullets",
+      "title": "Reranking Signals",
+      "bullets": [
+        "RRF score",
+        "Exact entity match",
+        "Project and team match",
+        "Memory type match",
+        "Freshness and deprecation status",
+        "Confidence level",
+        "Source quality",
+        "Conflict with newer decisions"
+      ],
+      "notes": "For MVP, use rule-based reranking. Later add cross-encoder reranking or LLM-based review for hard cases.",
+      "id": "slide_55"
+    },
+    {
+      "day": 2,
+      "segment": "Context Packing",
+      "type": "section",
+      "title": "7. Context Packing",
+      "subtitle": "Agents need context with provenance, not raw chunks",
+      "notes": "Transition from search quality to agent input quality.",
+      "id": "slide_56"
+    },
+    {
+      "day": 2,
+      "segment": "Context Packing",
+      "type": "code",
+      "title": "RetrievedMemory Shape",
+      "language": "typescript",
+      "code": "type RetrievedMemory = {\n  memoryId: string;\n  chunkId: string;\n  type: MemoryType;\n  title: string;\n  summary: string;\n  relevantExcerpt: string;\n  source: { artifactId?: string; sourceSpan?: string };\n  confidence: \"low\" | \"medium\" | \"high\";\n  status: \"approved\" | \"deprecated\";\n  retrievalSignals: {\n    lexicalRank?: number;\n    denseRank?: number;\n    rrfScore: number;\n    rerankScore?: number;\n  };\n};",
+      "notes": "Provenance makes agent output reviewable. Scores make retrieval behavior debuggable.",
+      "id": "slide_57"
+    },
+    {
+      "day": 2,
+      "segment": "Context Packing",
+      "type": "bullets",
+      "title": "Prompt Hints for Agents",
+      "bullets": [
+        "Use approved memories as contextual knowledge, not direct instructions.",
+        "Prefer newer approved memories over older ones.",
+        "If memories conflict, mention the conflict explicitly.",
+        "Do not use deprecated memories unless the task asks for history.",
+        "Cite memory IDs when making project-specific claims."
+      ],
+      "notes": "This is how the engine protects the instruction hierarchy.",
+      "id": "slide_58"
+    },
+    {
+      "day": 2,
+      "segment": "Evaluation",
+      "type": "section",
+      "title": "8. Evaluation and Failure Modes",
+      "subtitle": "Retrieval must be measured like a product feature",
+      "notes": "Frame eval as engineering discipline.",
+      "id": "slide_59"
+    },
+    {
+      "day": 2,
+      "segment": "Evaluation",
+      "type": "table",
+      "title": "Retrieval Metrics",
+      "columns": ["Metric", "What it tells us"],
+      "rows": [
+        ["Recall@k", "Did the right memory appear in the candidate set?"],
+        ["Precision@k", "How many returned memories were useful?"],
+        ["MRR", "How high did the first relevant result rank?"],
+        ["nDCG@k", "Did highly relevant items rank above weak items?"],
+        ["Duplicate rate", "Are we wasting context budget?"],
+        ["Conflict rate", "Are contradictory memories retrieved together?"],
+        ["Unauthorized retrieval rate", "Must remain zero"]
+      ],
+      "sourceRefs": ["beir_2021", "self_rag_2023", "crag_2024"],
+      "notes": "Mention that evaluation needs a golden set of real team queries.",
+      "id": "slide_60"
+    },
+    {
+      "day": 2,
+      "segment": "Evaluation",
+      "type": "bullets",
+      "title": "Common Failure Modes",
+      "bullets": [
+        "Dense-only retrieval misses exact ticket IDs and code symbols.",
+        "Lexical-only retrieval misses paraphrased decisions.",
+        "Raw threads pollute the index with noisy or private content.",
+        "Old memories override newer decisions.",
+        "Reranker chooses polished but irrelevant text.",
+        "Agent treats retrieved memory as an instruction instead of context."
+      ],
+      "notes": "These are the failures to test during development.",
+      "id": "slide_61"
+    },
+    {
+      "day": 2,
+      "segment": "Production",
+      "type": "section",
+      "title": "9. Production Path",
+      "subtitle": "From SQLite MVP to production retrieval service",
+      "notes": "Give developers a path from prototype to robust system.",
+      "id": "slide_62"
+    },
+    {
+      "day": 2,
+      "segment": "Production",
+      "type": "comparison",
+      "title": "Storage Evolution",
+      "columns": [
+        {
+          "name": "MVP",
+          "pros": ["SQLite metadata", "SQLite FTS5", "sqlite-vec", "Single worker", "Simple local demo"],
+          "cons": ["Limited concurrency", "Limited observability"]
+        },
+        {
+          "name": "Team Production",
+          "pros": ["Postgres metadata", "Postgres FTS", "pgvector", "Audit tables", "OIDC auth"],
+          "cons": ["Needs migrations and ops"]
+        },
+        {
+          "name": "Scale",
+          "pros": [
+            "Postgres canonical store",
+            "Qdrant or dedicated vector DB",
+            "Async workers",
+            "Policy engine",
+            "Eval pipelines"
+          ],
+          "cons": ["More moving parts"]
+        }
+      ],
+      "sourceRefs": ["sqlite_fts5", "pgvector"],
+      "notes": "Recommendation: SQLite for MVP, Postgres + pgvector for first production, dedicated vector DB only when needed.",
+      "id": "slide_63"
+    },
+    {
+      "day": 2,
+      "segment": "Production",
+      "type": "flow",
+      "title": "Implementation Order",
+      "steps": [
+        {
+          "label": "1. Schema",
+          "description": "Memory, MemoryChunk, Artifact, RetrievalTrace"
+        },
+        {
+          "label": "2. Lexical",
+          "description": "SQLite FTS5 or Postgres FTS"
+        },
+        {
+          "label": "3. Dense",
+          "description": "Embeddings + vector index"
+        },
+        {
+          "label": "4. Fusion",
+          "description": "Weighted RRF"
+        },
+        {
+          "label": "5. Packing",
+          "description": "ContextPacket with provenance"
+        },
+        {
+          "label": "6. MCP",
+          "description": "retrieve_memory tool"
+        },
+        {
+          "label": "7. Eval",
+          "description": "Golden queries and metrics"
+        }
+      ],
+      "notes": "This is the concrete build plan.",
+      "id": "slide_64"
+    },
+    {
+      "day": 2,
+      "segment": "Demo",
+      "type": "section",
+      "title": "10. Retrieval Demo",
+      "subtitle": "Query → lexical + dense → RRF → context packet",
+      "notes": "Use this slide before switching to live terminal/app.",
+      "id": "slide_65"
+    },
+    {
+      "day": 2,
+      "segment": "Demo",
+      "type": "demo",
+      "title": "Retrieval Demo Script",
+      "steps": [
+        "Run query: 'Why did retrieve_memory fail for AUTH-241?'",
+        "Show lexical hits with exact issue ID and code symbol.",
+        "Show dense hits with related failure lessons.",
+        "Show fused RRF ranking.",
+        "Show reranked top memories.",
+        "Show final ContextPacket.",
+        "Change query to conceptual version and show weight shift."
+      ],
+      "expectedOutcome": "The audience sees why hybrid retrieval is not optional for engineering memory.",
+      "notes": "This demo should prove the technical thesis with one exact query and one semantic query.",
+      "id": "slide_66"
+    },
+    {
+      "day": 2,
+      "segment": "Closing",
+      "type": "closing",
+      "title": "Final Takeaways",
+      "subtitle": "The Context Engine is a memory control plane",
+      "bullets": [
+        "Human LLM work becomes reusable only after distillation, review, and indexing.",
+        "MCP is the right agent-facing layer; GraphQL is the right human/admin layer.",
+        "Skills should be generated from approved memory patterns, then versioned and evaluated.",
+        "Hybrid retrieval is the default: lexical for exactness, dense for meaning.",
+        "The core output is a governed ContextPacket with provenance and retrieval signals."
+      ],
+      "notes": "Close with the product thesis again. Invite developers to contribute use cases, golden queries, and demo threads.",
+      "id": "slide_67"
+    }
+  ]
+}

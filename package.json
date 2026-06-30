@@ -22,7 +22,6 @@
     "db:migrate:dry-run": "turbo migrate:dry-run --filter=@memora/db",
     "db:validate": "turbo validate --filter=@memora/db",
     "seed:demo": "tsx scripts/seed-demo-memories.ts",
-    "generate": "npm run build && node dist/index.js",
     "tsgo": "tsgo --version",
     "test": "dotenv -e .env -e .env.local -- turbo test",
     "test:ci": "CI=true dotenv -e .env -e .env.local -- turbo test",
