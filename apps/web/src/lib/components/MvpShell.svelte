@@ -1,23 +1,24 @@
 <script lang="ts">
+import type { MvpData, WorkbenchView } from "$lib/mvp-data";
 import {
-  Activity,
-  Archive,
-  Blocks,
-  BookOpen,
-  Braces,
-  ChevronsUpDown,
-  FileText,
-  GitCompareArrows,
-  Inbox,
-  PanelLeft,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  UserCircle,
-  Zap,
+    Activity,
+    Archive,
+    Blocks,
+    BookOpen,
+    Braces,
+    ChevronsUpDown,
+    ClipboardList,
+    FileText,
+    GitCompareArrows,
+    Inbox,
+    PanelLeft,
+    Search,
+    ShieldCheck,
+    Sparkles,
+    UserCircle,
+    Zap,
 } from "lucide-svelte";
 import type { Snippet } from "svelte";
-import type { MvpData, WorkbenchView } from "$lib/mvp-data";
 
 type IconComponent = typeof Inbox;
 
@@ -35,6 +36,7 @@ const navItems: Array<{ id: WorkbenchView; label: string; count?: keyof MvpData[
   { icon: Search, id: "search", label: "Search" },
   { count: "openConflicts", icon: GitCompareArrows, id: "conflicts", label: "Conflict Review" },
   { count: "draftSkills", icon: Sparkles, id: "skills", label: "Skill Review" },
+  { count: "workerJobs", icon: ClipboardList, id: "jobs", label: "Worker Jobs" },
   { icon: Activity, id: "audit", label: "Audit / Traces" },
 ];
 
@@ -43,6 +45,7 @@ const viewTitles: Record<WorkbenchView, string> = {
   audit: "Audit / Traces",
   conflicts: "Conflict Review",
   editor: "Memory Editor",
+  jobs: "Worker Jobs",
   review: "Review Queue",
   search: "Search",
   skills: "Skill Review",
@@ -149,13 +152,15 @@ let { activeView, children, onSelectView, stats }: Props = $props();
               <GitCompareArrows class="size-9" />
             {:else if activeView === "skills"}
               <Sparkles class="size-9" />
+            {:else if activeView === "jobs"}
+              <ClipboardList class="size-9" />
             {:else}
               <Activity class="size-9" />
             {/if}
             {viewTitles[activeView]}
           </h1>
         </div>
-        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
           <div class="oxide-panel px-3 py-2">
             <div class="font-mono text-xs uppercase text-oxide-muted">draft</div>
             <div class="text-2xl text-oxide-text">{stats.draftCandidates}</div>
@@ -171,6 +176,10 @@ let { activeView, children, onSelectView, stats }: Props = $props();
           <div class="oxide-panel px-3 py-2">
             <div class="font-mono text-xs uppercase text-oxide-muted">skills</div>
             <div class="text-2xl text-oxide-blue">{stats.draftSkills}</div>
+          </div>
+          <div class="oxide-panel px-3 py-2">
+            <div class="font-mono text-xs uppercase text-oxide-muted">jobs</div>
+            <div class="text-2xl text-oxide-green">{stats.workerJobs}</div>
           </div>
         </div>
       </div>

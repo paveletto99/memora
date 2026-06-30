@@ -1,7 +1,7 @@
 <script lang="ts">
-import { CheckCircle2, FileText, Layers3, Link2, ScrollText } from "lucide-svelte";
 import { formatDate, memoryTypeLabel, statusTone } from "$lib/format";
 import type { ApprovedMemory, MemoryArtifact, ReviewCandidate } from "$lib/mvp-data";
+import { CheckCircle2, FileText, Layers3, Link2, Play, ScrollText } from "lucide-svelte";
 import Pill from "./Pill.svelte";
 
 type Props = {
@@ -41,9 +41,15 @@ const linkedMemories = $derived(memories.filter((memory) => memory.sourceArtifac
   <section class="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_360px]">
     <div class="oxide-panel min-w-0">
       <div class="border-b border-oxide-border px-4 py-3">
-        <div class="flex flex-wrap items-center gap-2">
-          <Pill tone="warning">raw source artifact</Pill>
-          <Pill>{selectedArtifact.suggestedVisibility}</Pill>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <Pill tone="warning">raw source artifact</Pill>
+            <Pill>{selectedArtifact.suggestedVisibility}</Pill>
+          </div>
+          <form method="POST" action="?/enqueueExtraction">
+            <input type="hidden" name="artifactId" value={selectedArtifact.id} />
+            <button class="oxide-button oxide-button-primary" type="submit"><Play class="size-4" /> Queue extraction</button>
+          </form>
         </div>
         <h2 class="mt-3 flex items-center gap-2 text-2xl font-medium text-oxide-text">
           <FileText class="size-6 text-oxide-green" /> {selectedArtifact.title}
@@ -107,6 +113,10 @@ const linkedMemories = $derived(memories.filter((memory) => memory.sourceArtifac
             <article class="px-4 py-3">
               <div class="flex items-start gap-2 text-sm text-oxide-text"><CheckCircle2 class="mt-0.5 size-4 text-oxide-green" /> {memory.title}</div>
               <p class="mt-2 text-xs leading-5 text-oxide-muted">{memory.summary}</p>
+              <form class="mt-3" method="POST" action="?/enqueueIndexing">
+                <input type="hidden" name="memoryId" value={memory.id} />
+                <button class="oxide-button oxide-button-quiet" type="submit"><Play class="size-4" /> Queue indexing</button>
+              </form>
             </article>
           {:else}
             <div class="px-4 py-5 text-sm text-oxide-muted">No approved memory linked.</div>

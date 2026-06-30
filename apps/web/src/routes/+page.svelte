@@ -8,6 +8,7 @@ import MvpShell from "$lib/components/MvpShell.svelte";
 import ReviewQueue from "$lib/components/ReviewQueue.svelte";
 import SearchView from "$lib/components/SearchView.svelte";
 import SkillReview from "$lib/components/SkillReview.svelte";
+import WorkerJobs from "$lib/components/WorkerJobs.svelte";
 import { createEditorDraft, type EditorDraft, type WorkbenchView } from "$lib/mvp-data";
 import type { ActionData, PageData } from "./$types";
 
@@ -164,6 +165,8 @@ function openConflict(conflictId: string): void {
     {:else}
       <EmptyState title="No skill drafts" description="Generated skills will appear here after they are created for review." />
     {/if}
+  {:else if activeView === "jobs"}
+    <WorkerJobs jobs={data.mvp.jobs} onOpenArtifact={openArtifact} />
   {:else}
     {#if selectedTrace}
       <AuditTraceView

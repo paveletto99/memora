@@ -1,4 +1,4 @@
-import { recordWorkerJobMetric, type WorkerJobMetricInput } from "@memora/core";
+import { createHash } from "node:crypto";
 import type {
   JobRunRepository,
   JobRunType,
@@ -26,7 +26,6 @@ import {
   type RetrievalEvaluationMetrics,
   type Memory as RetrievalMemory,
 } from "@memora/retrieval";
-import { createHash } from "node:crypto";
 
 const MEMORY_SCAN_LIMIT = 1000;
 const JOB_SCAN_LIMIT = 100;
@@ -64,14 +63,9 @@ export type WorkerRepositories = {
   skills?: SkillRepository;
 };
 
-export type WorkerMetricsRecorder = {
-  recordJobMetric(input: WorkerJobMetricInput): void;
-};
-
 export type MemoraWorkerDependencies = {
   artifactTextStore: ArtifactTextStore;
   embeddingProvider?: DenseEmbeddingProvider;
-  metricsRecorder?: WorkerMetricsRecorder;
   now?: () => Date;
   repositories: WorkerRepositories;
 };
@@ -212,9 +206,6 @@ export class MemoraWorkerError extends Error {
 export function createMemoraWorkerServices(dependencies: MemoraWorkerDependencies) {
   const now = dependencies.now ?? (() => new Date());
   const embeddingProvider = dependencies.embeddingProvider ?? createDefaultDenseEmbeddingProvider();
-  const metricsRecorder = dependencies.metricsRecorder ?? {
-    recordJobMetric: recordWorkerJobMetric,
-  };
 
   const services = {
     async ingestArtifact(input: IngestMemoryArtifactInput): Promise<IngestMemoryArtifactResult> {
@@ -368,7 +359,10 @@ export function createMemoraWorkerServices(dependencies: MemoraWorkerDependencie
       assertMemoryCanBeIndexed(memory, dependencies.repositories.memories, now());
 
       if (!dependencies.repositories.memoryChunkVectors) {
-        throw new MemoraWorkerError("InvalidStateError", "Vector indexing requires a memoryChunkVectors repository.");
+        throw new MemoraWorkerError(
+          "InvalidStateError",
+          "Vector indexing requires a memoryChunkVectors repository and the optional vector migration.",
+        );
       }
 
       const chunks = dependencies.repositories.memoryChunks.listMemoryChunksByMemoryId({ memoryId: memory.id });
@@ -613,7 +607,6 @@ export function createMemoraWorkerServices(dependencies: MemoraWorkerDependencie
         startedAt: now().toISOString(),
         status: "running",
       });
-      const startedAtMs = performance.now();
 
       try {
         const result = await runJobByType(startedJob, services, dependencies.repositories, now);
@@ -623,11 +616,6 @@ export function createMemoraWorkerServices(dependencies: MemoraWorkerDependencie
           id: startedJob.id,
           metadata: result,
           startedAt: startedJob.startedAt,
-          status: "succeeded",
-        });
-        metricsRecorder.recordJobMetric({
-          durationMs: performance.now() - startedAtMs,
-          jobType: startedJob.type,
           status: "succeeded",
         });
 
@@ -645,11 +633,6 @@ export function createMemoraWorkerServices(dependencies: MemoraWorkerDependencie
             errorName: error instanceof Error ? error.name : "UnknownError",
           }),
           startedAt: startedJob.startedAt,
-          status: "failed",
-        });
-        metricsRecorder.recordJobMetric({
-          durationMs: performance.now() - startedAtMs,
-          jobType: startedJob.type,
           status: "failed",
         });
 

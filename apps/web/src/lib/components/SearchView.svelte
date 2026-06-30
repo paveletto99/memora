@@ -1,7 +1,7 @@
 <script lang="ts">
-import { ExternalLink, Search } from "lucide-svelte";
 import { confidenceTone, formatDate, memoryTypeLabel, statusTone } from "$lib/format";
 import type { MemoryType, SearchResult } from "$lib/mvp-data";
+import { ExternalLink, Play, Search } from "lucide-svelte";
 import Pill from "./Pill.svelte";
 
 type Props = {
@@ -69,7 +69,7 @@ const visibleResults = $derived(
   </form>
 
   <div class="min-w-0 overflow-x-auto">
-    <table class="oxide-table min-w-[920px]">
+    <table class="oxide-table min-w-[1040px]">
       <thead>
         <tr>
           <th>memory</th>
@@ -77,6 +77,7 @@ const visibleResults = $derived(
           <th>signals</th>
           <th>source</th>
           <th>updated</th>
+          <th>jobs</th>
         </tr>
       </thead>
       <tbody>
@@ -101,10 +102,16 @@ const visibleResults = $derived(
               </button>
             </td>
             <td class="font-mono text-xs text-oxide-muted">{formatDate(result.updatedAt)}</td>
+            <td>
+              <form method="POST" action="?/enqueueIndexing">
+                <input type="hidden" name="memoryId" value={result.memoryId} />
+                <button class="oxide-button oxide-button-quiet" type="submit"><Play class="size-4" /> Index</button>
+              </form>
+            </td>
           </tr>
         {:else}
           <tr>
-            <td colspan="5" class="text-center text-oxide-muted">No approved memories match the current filters.</td>
+            <td colspan="6" class="text-center text-oxide-muted">No approved memories match the current filters.</td>
           </tr>
         {/each}
       </tbody>

@@ -58,6 +58,18 @@ type GraphqlSkill = MvpData["skills"][number] & {
 };
 
 type GraphqlTrace = MvpData["traces"][number];
+type GraphqlJob = Omit<
+  MvpData["jobs"][number],
+  "createdBy" | "errorMessage" | "finishedAt" | "memoryId" | "projectId" | "sourceArtifactId" | "startedAt"
+> & {
+  createdBy?: string | null;
+  errorMessage?: string | null;
+  finishedAt?: string | null;
+  memoryId?: string | null;
+  projectId?: string | null;
+  sourceArtifactId?: string | null;
+  startedAt?: string | null;
+};
 
 type GraphqlAuditEvent = Omit<AuditEvent, "metadata"> & {
   metadataJson?: string;
@@ -68,6 +80,7 @@ type WorkbenchQueryData = {
   auditEvents: GraphqlAuditEvent[];
   memoryArtifacts: GraphqlArtifact[];
   memoryConflicts: GraphqlConflict[];
+  jobRuns: GraphqlJob[];
   reviewQueue: GraphqlMemory[];
   skills: GraphqlSkill[];
   traces: GraphqlTrace[];
@@ -135,6 +148,22 @@ const WEB_MVP_QUERY = /* GraphQL */ `
       memoryBId
       severity
       status
+    }
+    jobRuns(input: { teamId: $teamId, projectId: $projectId, limit: 50 }) {
+      attempts
+      createdBy
+      errorMessage
+      finishedAt
+      id
+      maxAttempts
+      memoryId
+      projectId
+      queuedAt
+      sourceArtifactId
+      startedAt
+      status
+      teamId
+      type
     }
     skills(input: { ownerTeamId: $teamId, projectId: $projectId, limit: 50 }) {
       approvedAt
@@ -327,6 +356,16 @@ function mapWorkbenchData(data: WorkbenchQueryData): MvpData {
       recommendedAction: recommendedConflictAction(conflict.status),
       severity: conflict.severity,
     })),
+    jobs: data.jobRuns.map((job) => ({
+      ...job,
+      createdBy: job.createdBy ?? undefined,
+      errorMessage: job.errorMessage ?? undefined,
+      finishedAt: job.finishedAt ?? undefined,
+      memoryId: job.memoryId ?? undefined,
+      projectId: job.projectId ?? undefined,
+      sourceArtifactId: job.sourceArtifactId ?? undefined,
+      startedAt: job.startedAt ?? undefined,
+    })),
     searchResults,
     skills: data.skills.map((skill) => ({
       approvedAt: skill.approvedAt,
@@ -355,6 +394,7 @@ function mapWorkbenchData(data: WorkbenchQueryData): MvpData {
       draftSkills: data.skills.filter((skill) => skill.status === "draft").length,
       openConflicts: openConflicts.length,
       riskyCandidates: candidates.filter((candidate) => candidate.riskFlags.length > 0).length,
+      workerJobs: data.jobRuns.filter((job) => job.status === "queued" || job.status === "running").length,
     },
     traces: data.traces,
   };

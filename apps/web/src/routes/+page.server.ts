@@ -1,6 +1,6 @@
-import { fail } from "@sveltejs/kit";
 import { env } from "$env/dynamic/private";
 import { executeGraphqlMutation, loadGraphqlMvp } from "$lib/graphql-mvp.server";
+import { fail } from "@sveltejs/kit";
 import type { Actions, PageServerLoad } from "./$types";
 
 const APPROVE_MEMORY_MUTATION = /* GraphQL */ `
@@ -85,6 +85,26 @@ const REJECT_SKILL_MUTATION = /* GraphQL */ `
   }
 `;
 
+const ENQUEUE_EXTRACTION_MUTATION = /* GraphQL */ `
+  mutation EnqueueExtraction($input: EnqueueMemoryCandidateExtractionJobInput!) {
+    enqueueMemoryCandidateExtractionJob(input: $input) {
+      id
+      status
+      type
+    }
+  }
+`;
+
+const ENQUEUE_INDEXING_MUTATION = /* GraphQL */ `
+  mutation EnqueueIndexing($input: EnqueueMemoryIndexingJobsInput!) {
+    enqueueMemoryIndexingJobs(input: $input) {
+      id
+      status
+      type
+    }
+  }
+`;
+
 export const load: PageServerLoad = async ({ fetch }) => ({
   mvp: await loadGraphqlMvp({
     endpoint: graphqlEndpoint(),
@@ -136,6 +156,27 @@ export const actions: Actions = {
     return mutate(fetch, DEPRECATE_SKILL_MUTATION, {
       id: requiredFormString(formData, "skillId"),
       reviewNotes: optionalFormString(formData, "reviewNotes"),
+    });
+  },
+  enqueueExtraction: async ({ fetch, request }) => {
+    const formData = await request.formData();
+
+    return mutate(fetch, ENQUEUE_EXTRACTION_MUTATION, {
+      input: {
+        sourceArtifactId: requiredFormString(formData, "artifactId"),
+        teamId: teamId(),
+      },
+    });
+  },
+  enqueueIndexing: async ({ fetch, request }) => {
+    const formData = await request.formData();
+
+    return mutate(fetch, ENQUEUE_INDEXING_MUTATION, {
+      input: {
+        includeVectorIndexing: false,
+        memoryId: requiredFormString(formData, "memoryId"),
+        teamId: teamId(),
+      },
     });
   },
   dismissConflict: async ({ fetch, request }) => {

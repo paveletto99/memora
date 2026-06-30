@@ -78,6 +78,9 @@ importers:
       dotenv-cli:
         specifier: ^11.0.0
         version: 11.0.0
+      pptxgenjs:
+        specifier: ^4.0.1
+        version: 4.0.1
       vitest:
         specifier: 'catalog:'
         version: 4.1.7(@opentelemetry/api@1.9.1)(@types/node@25.8.0)(vite@8.0.13(@types/node@25.8.0)(esbuild@0.28.0)(jiti@2.7.0)(tsx@4.22.1)(yaml@2.9.0))
@@ -88,9 +91,6 @@ importers:
       '@typescript/native-preview':
         specifier: 'catalog:'
         version: 7.0.0-dev.20260511.1
-      pptxgenjs:
-        specifier: ^4.0.1
-        version: 4.0.1
       ts-node:
         specifier: 'catalog:'
         version: 10.9.2(@types/node@25.8.0)(typescript@6.0.3)

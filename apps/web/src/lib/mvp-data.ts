@@ -1,4 +1,4 @@
-export type WorkbenchView = "review" | "artifact" | "editor" | "search" | "conflicts" | "skills" | "audit";
+export type WorkbenchView = "review" | "artifact" | "editor" | "search" | "conflicts" | "skills" | "jobs" | "audit";
 
 export type MemoryType =
   | "decision"
@@ -11,6 +11,17 @@ export type MemoryType =
   | "open_question";
 
 export type MemoryStatus = "draft" | "approved" | "deprecated" | "rejected";
+export type WorkerJobStatus = "queued" | "running" | "succeeded" | "failed" | "canceled";
+export type WorkerJobType =
+  | "artifact_ingestion"
+  | "memory_candidate_extraction"
+  | "memory_chunking"
+  | "embedding_generation"
+  | "lexical_indexing"
+  | "vector_indexing"
+  | "conflict_detection"
+  | "retrieval_evaluation"
+  | "skill_candidate_generation";
 export type MemoryVisibility = "private" | "team" | "org";
 export type MemoryConfidence = "low" | "medium" | "high";
 export type RiskLevel = "low" | "medium" | "high";
@@ -162,6 +173,23 @@ export type AuditEvent = {
   metadata?: Record<string, string | number>;
 };
 
+export type WorkerJob = {
+  attempts: number;
+  createdBy?: string;
+  errorMessage?: string;
+  finishedAt?: string;
+  id: string;
+  maxAttempts: number;
+  memoryId?: string;
+  projectId?: string;
+  queuedAt: string;
+  sourceArtifactId?: string;
+  startedAt?: string;
+  status: WorkerJobStatus;
+  teamId: string;
+  type: WorkerJobType;
+};
+
 export type EditorDraft = {
   candidateId: string;
   title: string;
@@ -179,6 +207,7 @@ export type MvpData = {
     riskyCandidates: number;
     openConflicts: number;
     draftSkills: number;
+    workerJobs: number;
   };
   candidates: ReviewCandidate[];
   artifacts: MemoryArtifact[];
@@ -188,6 +217,7 @@ export type MvpData = {
   searchResults: SearchResult[];
   traces: RetrievalTrace[];
   auditEvents: AuditEvent[];
+  jobs: WorkerJob[];
 };
 
 export function createEditorDraft(candidate: ReviewCandidate): EditorDraft {
@@ -209,6 +239,7 @@ export const mvpData: MvpData = {
     draftSkills: 1,
     openConflicts: 4,
     riskyCandidates: 5,
+    workerJobs: 3,
   },
   candidates: [
     {
@@ -591,6 +622,49 @@ export const mvpData: MvpData = {
       targetId: "skill-retrieval-review",
       targetType: "skill",
       teamId: "team-context-engine",
+    },
+  ],
+  jobs: [
+    {
+      attempts: 0,
+      createdBy: "alex.chen",
+      id: "job-extract-worker-session",
+      maxAttempts: 3,
+      projectId: "memora",
+      queuedAt: "2026-06-03T09:28:00.000Z",
+      sourceArtifactId: "art-worker-test-session",
+      status: "queued",
+      teamId: "team-context-engine",
+      type: "memory_candidate_extraction",
+    },
+    {
+      attempts: 1,
+      createdBy: "mira.patel",
+      finishedAt: "2026-06-03T09:18:00.000Z",
+      id: "job-chunk-scope-filtering",
+      maxAttempts: 3,
+      memoryId: "mem-approved-scope-filtering",
+      projectId: "memora",
+      queuedAt: "2026-06-03T09:16:00.000Z",
+      startedAt: "2026-06-03T09:17:00.000Z",
+      status: "succeeded",
+      teamId: "team-context-engine",
+      type: "memory_chunking",
+    },
+    {
+      attempts: 2,
+      createdBy: "sam.rivera",
+      errorMessage: "Vector repository unavailable in this demo fixture.",
+      finishedAt: "2026-06-03T09:07:00.000Z",
+      id: "job-vector-logging-hierarchy",
+      maxAttempts: 3,
+      memoryId: "mem-approved-logging-hierarchy",
+      projectId: "memora",
+      queuedAt: "2026-06-03T09:02:00.000Z",
+      startedAt: "2026-06-03T09:06:00.000Z",
+      status: "failed",
+      teamId: "team-context-engine",
+      type: "vector_indexing",
     },
   ],
 };
