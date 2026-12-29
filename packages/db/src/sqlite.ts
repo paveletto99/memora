@@ -7,13 +7,18 @@ export type SQLiteParameter = ArrayBuffer | Uint8Array | bigint | boolean | null
 export type SQLiteStatement = {
   all<TRow = unknown>(...parameters: SQLiteParameter[]): TRow[];
   get<TRow = unknown>(...parameters: SQLiteParameter[]): TRow | undefined;
-  run(...parameters: SQLiteParameter[]): unknown;
+  run(...parameters: SQLiteParameter[]): SQLiteRunResult;
+};
+
+export type SQLiteRunResult = {
+  changes: number;
+  lastInsertRowid: bigint | number;
 };
 
 type SQLiteDriverDatabase = {
   close(): void;
   exec(sql: string): SQLiteDriverDatabase;
-  pragma(source: string, options?: { simple?: boolean }): unknown;
+  pragma(source: string): void;
   prepare(sql: string): SQLiteStatement;
   transaction<T>(callback: (callback: (connection: SQLiteConnection) => T) => T): {
     (callback: (connection: SQLiteConnection) => T): T;

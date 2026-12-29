@@ -3,6 +3,7 @@ import {
   isJSONRPCErrorResponse,
   isJSONRPCResultResponse,
   type JSONRPCMessage,
+  type JSONRPCResultResponse,
   LATEST_PROTOCOL_VERSION,
   type Transport,
 } from "@modelcontextprotocol/server";
@@ -46,9 +47,11 @@ describe("MCP contract", () => {
   });
 });
 
+type RequestResult = JSONRPCResultResponse["result"];
+
 type PendingRequest = {
   reject: (error: Error) => void;
-  resolve: (result: unknown) => void;
+  resolve: (result: RequestResult) => void;
 };
 
 function createInMemoryClient() {
@@ -79,7 +82,7 @@ function createInMemoryClient() {
     notify(method: string): void {
       deliver({ jsonrpc: "2.0", method });
     },
-    request(method: string, params?: Record<string, unknown>): Promise<unknown> {
+    request(method: string, params?: Record<string, unknown>): Promise<RequestResult> {
       const id = nextId++;
 
       return new Promise((resolve, reject) => {
