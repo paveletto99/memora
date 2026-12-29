@@ -124,6 +124,8 @@ This script:
 - builds it to `dist/`
 - starts the HTTP server from the built output
 
+Stop the service with Ctrl-C or SIGTERM: it stops accepting connections, waits for open requests to finish, and closes the database before the process exits.
+
 The `dev` script only runs the build watcher:
 
 ```bash
@@ -530,6 +532,7 @@ The package exports the server helpers from `src/index.ts`:
 - `createMemoraGraphqlServer`
 - `startMemoraGraphqlServer`
 - `resolveCallerFromEnvironment`
+- `makeMemoraGraphqlServer` and `listenMemoraGraphqlServer`: the same server for Effect programs, as a scoped resource; closing the scope stops the HTTP server and closes the database the server opened
 
 Example:
 
