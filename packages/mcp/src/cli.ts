@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { getLogger, initializeLogger } from "@memora/core/logger";
 import { config } from "dotenv";
 import { recordMcpHttpResponse, resolveMcpServiceName, startMcpTelemetry } from "./observability.js";
+import type { CreatedMcpServer } from "./server.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "../../../");
@@ -23,8 +24,6 @@ type CliOptions = {
   mode: TransportMode;
   port: number;
 };
-
-type McpServerRuntime = Awaited<ReturnType<typeof import("./server.js").createMcpServer>>;
 
 function parseCliOptions(argv: string[]): CliOptions {
   const options: CliOptions = {
@@ -149,7 +148,7 @@ async function writeWebResponse(response: Response, nodeResponse: ServerResponse
   });
 }
 
-async function startHttpServer(server: McpServerRuntime["server"], options: CliOptions): Promise<void> {
+async function startHttpServer(server: CreatedMcpServer["server"], options: CliOptions): Promise<void> {
   const [{ WebStandardStreamableHTTPServerTransport }, { createServer }] = await Promise.all([
     import("@modelcontextprotocol/server"),
     import("node:http"),

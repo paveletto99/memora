@@ -30,7 +30,6 @@ export default defineConfig({
     "quality/no-unknown-returns": "off",
     "quality/no-unsafe-dictionary-type": "off",
     "typescript/array-type": "off",
-    "typescript/consistent-type-imports": "off",
     "typescript/no-empty-object-type": "off",
     "typescript/no-misused-promises": "off",
     "typescript/no-non-null-assertion": "off",
