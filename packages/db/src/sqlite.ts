@@ -73,6 +73,9 @@ export async function openSQLiteConnection(options: OpenSQLiteConnectionOptions 
   }
 
   try {
+    // better-sqlite3 ships no type declarations; SQLiteDriverDatabaseConstructor declares the part of
+    // its API this module uses. Loaded here so a missing native binding gets the error below.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- require() returns any
     const SQLiteDatabase = require("better-sqlite3") as SQLiteDriverDatabaseConstructor;
     const rawDatabase = new SQLiteDatabase(databasePath, {
       timeout: 5000,

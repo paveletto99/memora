@@ -77,6 +77,7 @@ export function toEffectRepositories<Subset extends Partial<DatabaseRepositories
   // `wrapped` holds an Effect version of each DatabaseRepositories member present in `repositories`,
   // under its own key, which is what EffectRepositories describes. TypeScript cannot relate entries
   // built at runtime to that mapped type.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see the comment above
   return Object.fromEntries(wrapped) as EffectRepositories<Subset>;
 }
 
@@ -111,5 +112,6 @@ function toEffectRepository<Repository extends Record<string, unknown>>(
   // `methods` holds every method of `repository` under its own name, called with the same arguments
   // and succeeding with the method's return value, which is what EffectRepository describes.
   // TypeScript cannot relate entries built at runtime to that mapped type.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see the comment above
   return Object.fromEntries(methods) as EffectRepository<Repository>;
 }

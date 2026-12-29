@@ -20,9 +20,4 @@ export default defineConfig({
       },
     },
   ],
-  rules: {
-    // Deferred to the Effect migration: Schema decoding replaces the remaining unchecked casts of
-    // parsed JSON, SQLite rows, GraphQL results and MCP tool payloads. Enabled once those land.
-    "typescript/no-unsafe-type-assertion": "off",
-  },
 });
