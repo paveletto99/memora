@@ -58,18 +58,22 @@ describe("db CLI", { timeout: 20_000 }, () => {
     const result = runCli(["migrate"], environmentWithDatabasePath(undefined));
 
     expect(result.stderr).toContain('"level":"ERROR","message":"MEMORA_DB_DATABASE_PATH is not set"');
+    expect(result.stdout).toBe("");
     expect(result.status).toBe(1);
   });
 });
 
-function runCli(arguments_: Array<string>, environment: NodeJS.ProcessEnv): { status: number | null; stderr: string } {
+function runCli(
+  arguments_: Array<string>,
+  environment: NodeJS.ProcessEnv,
+): { status: number | null; stderr: string; stdout: string } {
   const result = spawnSync(process.execPath, ["--import", "tsx", "./src/cli.ts", ...arguments_], {
     cwd: PACKAGE_ROOT,
     encoding: "utf8",
     env: environment,
   });
 
-  return { status: result.status, stderr: result.stderr };
+  return { status: result.status, stderr: result.stderr, stdout: result.stdout };
 }
 
 // An empty value counts as unset and keeps the CLI's dotenv files from supplying one.
