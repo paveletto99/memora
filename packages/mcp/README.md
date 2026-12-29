@@ -132,16 +132,20 @@ Expected response:
 
 ## Typical MCP Client Configuration
 
-For a client that launches an MCP server over `stdio`, configure the command to run the package script or built binary.
+A client that launches the server over `stdio` reads JSON-RPC from the server's stdout. Point it at the built CLI, not at `pnpm --filter @memora/mcp start`: that script type-checks and builds first, and the build's progress output on stdout breaks the client's stream. Build from the repository root, again after pulling changes:
 
-Example shape:
+```bash
+pnpm --filter @memora/mcp build
+```
+
+Example shape, with absolute paths:
 
 ```json
 {
   "mcpServers": {
     "memora": {
-      "command": "pnpm",
-      "args": ["--filter", "@memora/mcp", "start"],
+      "command": "node",
+      "args": ["/absolute/path/to/memora/packages/mcp/dist/cli.mjs", "--transport=stdio"],
       "env": {
         "MEMORA_MCP_DATABASE_PATH": "/absolute/path/to/memora.sqlite",
         "MEMORA_MCP_USER_ID": "agent-1",
@@ -153,12 +157,7 @@ Example shape:
 }
 ```
 
-If you build the package first, you can also run the binary directly:
-
-```bash
-pnpm --filter @memora/mcp build
-node packages/mcp/dist/cli.mjs --transport=stdio
-```
+`--transport=stdio` keeps the client on `stdio` even when `MEMORA_MCP_TRANSPORT=http` is set in the environment.
 
 ## Observability
 
