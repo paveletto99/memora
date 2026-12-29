@@ -136,11 +136,7 @@ pnpm --filter @memora/db migrate -- --database "$MEMORA_DATABASE_PATH"
 pnpm --filter @memora/db validate
 ```
 
-Expected result: migrations complete and validation passes. If migration fails before opening SQLite with an OpenTelemetry/logging error, run the same command again after disabling telemetry for the demo shell:
-
-```bash
-MEMORA_DB_TELEMETRY_ENABLED=false pnpm --filter @memora/db migrate -- --database "$MEMORA_DATABASE_PATH"
-```
+Expected result: migrations complete and validation passes. The db CLI does not start OpenTelemetry; when it fails, it writes the reason to stderr and exits 1.
 
 ### 2. Seed Demo Memories
 

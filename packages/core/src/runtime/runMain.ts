@@ -1,8 +1,8 @@
 import { Cause, Effect, Exit, Predicate, Runtime } from "effect";
 
 // Failures `logFailures` already wrote through the program's logger. runMain reports every other
-// failure on stderr, which covers programs that fail before their logger is configured (a malformed
-// setting read while building the observability layer, LogTape rejecting LOG_LEVEL).
+// failure on stderr, which covers programs that fail before their logger is configured (a setting
+// that fails to parse while the observability layer is built, LogTape failing to configure).
 const loggedFailures = new WeakSet<object>();
 
 // Same behavior as NodeRuntime.runMain in @effect/platform-node-shared 4.2.2, kept here to avoid
