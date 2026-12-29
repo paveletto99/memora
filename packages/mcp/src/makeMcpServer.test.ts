@@ -1,0 +1,200 @@
+import { existsSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "@effect/vitest";
+import {
+  ConflictError,
+  InternalError,
+  InvalidStateError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from "@memora/core/domain";
+import type { MemoraErrorCode } from "@memora/core/domain";
+import { applyMigrationsEffect, createDatabaseRepositories, loadMigrations, openSQLiteConnection } from "@memora/db";
+import { isJSONRPCErrorResponse, isJSONRPCResultResponse, LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/server";
+import type { JSONRPCRequest, JSONRPCResponse, McpServer, RequestId, Transport } from "@modelcontextprotocol/server";
+import { ConfigProvider, Effect, Exit, Scope } from "effect";
+import { environmentConfigProvider } from "./config.js";
+import { createMcpServer, makeMcpServer } from "./server.js";
+import type { CallerIdentity } from "./server.js";
+
+const CALLER: CallerIdentity = { projectIds: ["project-1"], teamId: "team-1", userId: "agent-1" };
+
+const temporaryDirectory = Effect.acquireRelease(
+  Effect.promise(() => mkdtemp(join(tmpdir(), "memora-mcp-server-"))),
+  (directory) => Effect.promise(() => rm(directory, { force: true, recursive: true })),
+);
+
+/** A migrated SQLite database file, removed with its directory when the scope closes. */
+const migratedDatabasePath = Effect.gen(function* () {
+  const databasePath = join(yield* temporaryDirectory, "memora.sqlite");
+  yield* applyMigrationsEffect({ databasePath });
+  return databasePath;
+});
+
+/** Repositories over a migrated in-memory database, closed when the scope closes. */
+const inMemoryRepositories = Effect.gen(function* () {
+  const connection = yield* Effect.acquireRelease(
+    Effect.promise(() => openSQLiteConnection({ databasePath: ":memory:" })),
+    (openConnection) => Effect.sync(() => openConnection.close()),
+  );
+
+  for (const migration of yield* Effect.promise(() => loadMigrations())) {
+    connection.exec(migration.sql);
+  }
+
+  return createDatabaseRepositories(connection);
+});
+
+function toolError(code: MemoraErrorCode, message: string) {
+  return {
+    content: [{ text: `${code}: ${message}`, type: "text" }],
+    isError: true,
+    structuredContent: { error: { code, message } },
+  };
+}
+
+/** An in-memory JSON-RPC client for `server`, connected and initialized until the scope closes. */
+const connectClient = Effect.fnUntraced(function* (server: McpServer) {
+  const pending = new Map<RequestId, (response: JSONRPCResponse) => void>();
+  let nextId = 1;
+
+  const transport: Transport = {
+    async close() {
+      transport.onclose?.();
+    },
+    async send(message) {
+      if ((isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) && message.id !== undefined) {
+        pending.get(message.id)?.(message);
+        pending.delete(message.id);
+      }
+    },
+    async start() {},
+  };
+
+  const request = (method: string, params?: JSONRPCRequest["params"]) =>
+    Effect.promise(
+      () =>
+        new Promise<JSONRPCResponse>((resolve) => {
+          const id = nextId;
+          nextId += 1;
+          pending.set(id, resolve);
+          transport.onmessage?.({ id, jsonrpc: "2.0", method, params });
+        }),
+    );
+
+  yield* Effect.acquireRelease(
+    Effect.promise(() => server.connect(transport)),
+    () => Effect.promise(() => server.close()),
+  );
+  yield* request("initialize", {
+    capabilities: {},
+    clientInfo: { name: "make-mcp-server-test", version: "0.0.0" },
+    protocolVersion: LATEST_PROTOCOL_VERSION,
+  });
+  transport.onmessage?.({ jsonrpc: "2.0", method: "notifications/initialized" });
+
+  return {
+    callTool: (name: string, toolArguments: JSONRPCRequest["params"]) =>
+      request("tools/call", { arguments: toolArguments, name }).pipe(
+        Effect.map((response) => ("result" in response ? response.result : response.error)),
+      ),
+  };
+});
+
+describe("makeMcpServer", () => {
+  it.effect("reports each core error a tool call fails with as `<Tag>: <message>`", () =>
+    Effect.gen(function* () {
+      const repositories = yield* inMemoryRepositories;
+      const failures = [
+        new ValidationError({ message: "Caller scope is malformed." }),
+        new UnauthorizedError({ message: "Caller token expired." }),
+        new NotFoundError({ message: "Caller agent-1 was not found." }),
+        new InvalidStateError({ message: "Caller agent-1 is suspended." }),
+        new ConflictError({ message: "Caller agent-1 changed during the call." }),
+        new InternalError({ message: "Caller lookup failed." }),
+      ];
+
+      for (const failure of failures) {
+        const { server } = yield* makeMcpServer({
+          getCaller: () => {
+            throw failure;
+          },
+          repositories,
+        });
+        const client = yield* connectClient(server);
+
+        expect(yield* client.callTool("get_memory", { memoryId: "memory-1" })).toEqual(
+          toolError(failure._tag, failure.message),
+        );
+      }
+    }),
+  );
+
+  it.effect("fails every tool call with InternalError when the environment names no user", () =>
+    Effect.gen(function* () {
+      const repositories = yield* inMemoryRepositories;
+      const { server } = yield* makeMcpServer({ repositories }).pipe(
+        Effect.provide(ConfigProvider.layer(environmentConfigProvider({ MEMORA_MCP_TEAM_ID: "team-1" }))),
+      );
+      const client = yield* connectClient(server);
+
+      expect(yield* client.callTool("get_memory", { memoryId: "memory-1" })).toEqual(
+        toolError("InternalError", "MEMORA_MCP_USER_ID is not set"),
+      );
+    }),
+  );
+
+  it.effect("reports what a repository threw as InternalError with the repository's message", () =>
+    Effect.gen(function* () {
+      const repositories = yield* inMemoryRepositories;
+      const { server } = yield* makeMcpServer({
+        caller: CALLER,
+        repositories: {
+          ...repositories,
+          memories: {
+            ...repositories.memories,
+            getMemoryById: () => {
+              throw new Error("database disk image is malformed");
+            },
+          },
+        },
+      });
+      const client = yield* connectClient(server);
+
+      expect(yield* client.callTool("get_memory", { memoryId: "memory-1" })).toEqual(
+        toolError("InternalError", "database disk image is malformed"),
+      );
+    }),
+  );
+
+  it.effect("closes the database it opened when its scope closes", () =>
+    Effect.gen(function* () {
+      const databasePath = yield* migratedDatabasePath;
+      const scope = yield* Scope.make();
+
+      yield* makeMcpServer({ caller: CALLER, databasePath }).pipe(Scope.provide(scope));
+      // SQLite keeps the write-ahead log while a connection is open and removes it on the last close.
+      expect(existsSync(`${databasePath}-wal`)).toBe(true);
+
+      yield* Scope.close(scope, Exit.void);
+      expect(existsSync(`${databasePath}-wal`)).toBe(false);
+    }),
+  );
+});
+
+describe("createMcpServer", () => {
+  it.effect("closes the database it opened on close()", () =>
+    Effect.gen(function* () {
+      const databasePath = yield* migratedDatabasePath;
+      const created = yield* Effect.promise(() => createMcpServer({ caller: CALLER, databasePath }));
+
+      expect(existsSync(`${databasePath}-wal`)).toBe(true);
+
+      created.close();
+      expect(existsSync(`${databasePath}-wal`)).toBe(false);
+    }),
+  );
+});
