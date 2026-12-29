@@ -8,7 +8,6 @@ Different SDKs for different environments:
 ```text
 apps/web        Human UI
 apps/api        GraphQL API for UI/admin workflows
-apps/mcp        MCP server for agent-facing tools
 apps/worker     Ingestion, extraction, indexing, evaluation jobs
 
 packages/core       Domain types and lifecycle rules
@@ -16,13 +15,13 @@ packages/db         Database schema, migrations, repositories
 packages/retrieval  Query analysis, lexical/dense retrieval, ranking
 packages/context    ContextPacket construction and prompt packing
 packages/schemas    Shared validation schemas
-packages/auth       Scope and authorization helpers
+packages/mcp        MCP server for agent-facing tools
 ```
 ## Core Server Instrumentation
 
 ### Error Logging
 
-See `logIssue` in @packages/mcp-server/src/telem/logging.ts (documented in @docs/logging.md) for the canonical way to create an Issue and structured log entry.
+Server failures are logged where each interface maps them for its clients: `reportGraphqlFailure` in `apps/api/src/graphqlErrors.ts` (logger `memora.api.graphql`) and `reportMcpFailure` in `packages/mcp/src/failures.ts` (logger `memora.mcp.server`). Both log at error level with the failure's message, its full cause, and, for an unexpected failure, the reference the client receives; errors a client can fix are not logged. Loggers come from `getLogger` in `@memora/core/logger`.
 
 ### Tracing Pattern
 
@@ -281,8 +280,8 @@ Interpretation:
 
 ## References
 
-- Core logging: `packages/core/logger.ts`
-- Tracing helpers: `packages/core/tracing.ts`
+- Core logging: `packages/core/logger/logging.ts` (`@memora/core/logger`); Effect logs reach it through `packages/core/src/runtime/logging.ts`
+- Tracing helpers: `packages/core/src/instrumentation.ts` (MCP operation spans and metrics), `packages/core/src/runtime/observability.ts` (Effect spans backed by OpenTelemetry), `packages/core/src/telemetry.ts` (NodeSDK setup)
 - [OpenTelemetry GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/)
 - [OpenTelemetry MCP semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/mcp/)
 - [OpenTelemetry semantic conventions for user agent](https://opentelemetry.io/docs/specs/semconv/attributes-registry/user-agent/)
