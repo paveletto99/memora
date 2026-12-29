@@ -1,3 +1,4 @@
+import { ValidationError } from "@memora/core/domain";
 import { RERANKING_SCORE_SIGNALS } from "./const.js";
 import type { CandidateReranker, HydratedRetrievalCandidate, QueryFeatures } from "./types.js";
 
@@ -111,6 +112,6 @@ function roundRerankScore(score: number): number {
 
 function assertNonEmptyString(value: string, fieldName: string): void {
   if (value.trim().length === 0) {
-    throw new Error(`${fieldName} must be a non-empty string.`);
+    throw new ValidationError({ message: `${fieldName} must be a non-empty string.` });
   }
 }

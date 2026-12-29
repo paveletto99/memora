@@ -1,3 +1,4 @@
+import { ValidationError } from "@memora/core/domain";
 import { DEFAULT_HYDRATION_LIMIT } from "./const.js";
 import type {
   CandidateHydrationDependencies,
@@ -39,7 +40,7 @@ export async function hydrateCandidates(
 
     assertNonEmptyString(chunkId, "hit.chunkId");
     if (!memoryId) {
-      throw new Error("Fused search hit must include memoryId before hydration.");
+      throw new ValidationError({ message: "Fused search hit must include memoryId before hydration." });
     }
     assertNonEmptyString(memoryId, "hit.memoryId");
 
@@ -103,7 +104,7 @@ async function getChunks(
 
 function normalizePositiveInteger(value: number, fieldName: string): number {
   if (!Number.isInteger(value) || value <= 0) {
-    throw new Error(`${fieldName} must be a positive integer.`);
+    throw new ValidationError({ message: `${fieldName} must be a positive integer.` });
   }
 
   return value;
@@ -111,6 +112,6 @@ function normalizePositiveInteger(value: number, fieldName: string): number {
 
 function assertNonEmptyString(value: string, fieldName: string): void {
   if (value.trim().length === 0) {
-    throw new Error(`${fieldName} must be a non-empty string.`);
+    throw new ValidationError({ message: `${fieldName} must be a non-empty string.` });
   }
 }

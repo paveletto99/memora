@@ -1,3 +1,4 @@
+import { ValidationError } from "@memora/core/domain";
 import {
   ACRONYM_PATTERN,
   CAMEL_OR_PASCAL_SYMBOL_PATTERN,
@@ -211,6 +212,6 @@ function uniqueMemoryTypes(values: ReadonlyArray<MemoryType>): Array<MemoryType>
 
 function assertNonEmptyString(value: string, fieldName: string): void {
   if (value.trim().length === 0) {
-    throw new Error(`${fieldName} must be a non-empty string.`);
+    throw new ValidationError({ message: `${fieldName} must be a non-empty string.` });
   }
 }

@@ -1,3 +1,4 @@
+import { InternalError, ValidationError } from "@memora/core/domain";
 import { DEFAULT_DENSE_EMBEDDING_MODEL, DEFAULT_DENSE_LIMIT } from "./const.js";
 import type {
   DenseEmbedding,
@@ -41,7 +42,7 @@ export function createDenseRetriever(
       return [...results].sort(compareDenseResults).map((result, index) => {
         const chunkId = result.chunkId ?? result.id;
         if (!chunkId) {
-          throw new Error("Dense search result must include chunkId or id.");
+          throw new InternalError({ message: "Dense search result must include chunkId or id." });
         }
 
         return {
@@ -83,7 +84,7 @@ function validateDenseEmbedding(embedding: DenseEmbedding): void {
   const embeddingLength = embedding.length;
 
   if (!Number.isInteger(embeddingLength) || embeddingLength <= 0) {
-    throw new Error("query embedding must contain at least one dimension.");
+    throw new InternalError({ message: "query embedding must contain at least one dimension." });
   }
 }
 
@@ -120,7 +121,7 @@ function normalizeDenseScore(result: DenseMemoryChunkVectorSearchResult): number
 
 function normalizeLimit(limit: number): number {
   if (!Number.isInteger(limit) || limit <= 0) {
-    throw new Error("limit must be a positive integer.");
+    throw new ValidationError({ message: "limit must be a positive integer." });
   }
 
   return limit;
@@ -128,6 +129,6 @@ function normalizeLimit(limit: number): number {
 
 function assertNonEmptyString(value: string, fieldName: string): void {
   if (value.trim().length === 0) {
-    throw new Error(`${fieldName} must be a non-empty string.`);
+    throw new ValidationError({ message: `${fieldName} must be a non-empty string.` });
   }
 }

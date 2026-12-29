@@ -1,3 +1,4 @@
+import { ValidationError } from "@memora/core/domain";
 import type {
   ContextPacket,
   HydratedRetrievalCandidate,
@@ -129,7 +130,7 @@ function parseOptionalTimestamp(value: string | undefined, fieldName: string): D
 
   const parsedDate = new Date(value);
   if (Number.isNaN(parsedDate.valueOf())) {
-    throw new Error(`${fieldName} must be a valid ISO timestamp.`);
+    throw new ValidationError({ message: `${fieldName} must be a valid ISO timestamp.` });
   }
 
   return parsedDate;

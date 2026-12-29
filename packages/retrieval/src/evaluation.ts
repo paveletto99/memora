@@ -1,3 +1,4 @@
+import { ValidationError } from "@memora/core/domain";
 import type { RetrievalEvaluationItem, RetrievalEvaluationMetrics, RetrievalEvaluationOptions } from "./types.js";
 
 export function evaluateRetrievalRanking(
@@ -103,7 +104,7 @@ function relevanceGain(result: RetrievalEvaluationItem, relevantIds: ReadonlySet
 
 function normalizePositiveInteger(value: number, fieldName: string): number {
   if (!Number.isInteger(value) || value <= 0) {
-    throw new Error(`${fieldName} must be a positive integer.`);
+    throw new ValidationError({ message: `${fieldName} must be a positive integer.` });
   }
 
   return value;

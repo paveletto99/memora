@@ -1,3 +1,4 @@
+import { ValidationError } from "@memora/core/domain";
 import { DEFAULT_LEXICAL_LIMIT, QUOTED_TERM_PATTERN, TOKEN_PATTERN } from "./const.js";
 import type {
   LexicalMemoryChunkSearchRepository,
@@ -91,7 +92,7 @@ function uniqueStrings(values: ReadonlyArray<string>): Array<string> {
 
 function normalizeLimit(limit: number): number {
   if (!Number.isInteger(limit) || limit <= 0) {
-    throw new Error("limit must be a positive integer.");
+    throw new ValidationError({ message: "limit must be a positive integer." });
   }
 
   return limit;
@@ -99,6 +100,6 @@ function normalizeLimit(limit: number): number {
 
 function assertNonEmptyString(value: string, fieldName: string): void {
   if (value.trim().length === 0) {
-    throw new Error(`${fieldName} must be a non-empty string.`);
+    throw new ValidationError({ message: `${fieldName} must be a non-empty string.` });
   }
 }

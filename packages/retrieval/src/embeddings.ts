@@ -1,3 +1,4 @@
+import { ValidationError } from "@memora/core/domain";
 import { DEFAULT_DENSE_EMBEDDING_MODEL, TOKEN_PATTERN } from "./const.js";
 import type { DenseEmbeddingProvider, DenseEmbeddingRequest } from "./types.js";
 
@@ -89,7 +90,7 @@ function normalizeEmbeddingInPlace(embedding: Float32Array): void {
 
 function normalizeDimensions(value: number): number {
   if (!Number.isInteger(value) || value <= 0) {
-    throw new Error("dimensions must be a positive integer.");
+    throw new ValidationError({ message: "dimensions must be a positive integer." });
   }
 
   return value;
@@ -97,6 +98,6 @@ function normalizeDimensions(value: number): number {
 
 function assertNonEmptyString(value: string, fieldName: string): void {
   if (value.trim().length === 0) {
-    throw new Error(`${fieldName} must be a non-empty string.`);
+    throw new ValidationError({ message: `${fieldName} must be a non-empty string.` });
   }
 }

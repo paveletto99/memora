@@ -1,3 +1,4 @@
+import { ValidationError } from "@memora/core/domain";
 import { DEFAULT_MAX_CHUNKS_PER_MEMORY } from "./const.js";
 import type { DeduplicateByMemoryOptions, HydratedRetrievalCandidate, MemoryDeduper } from "./types.js";
 
@@ -53,7 +54,7 @@ function normalizeOptionalPositiveInteger(value: number | undefined, fieldName: 
 
 function normalizePositiveInteger(value: number, fieldName: string): number {
   if (!Number.isInteger(value) || value <= 0) {
-    throw new Error(`${fieldName} must be a positive integer.`);
+    throw new ValidationError({ message: `${fieldName} must be a positive integer.` });
   }
 
   return value;
@@ -61,6 +62,6 @@ function normalizePositiveInteger(value: number, fieldName: string): number {
 
 function assertNonEmptyString(value: string, fieldName: string): void {
   if (value.trim().length === 0) {
-    throw new Error(`${fieldName} must be a non-empty string.`);
+    throw new ValidationError({ message: `${fieldName} must be a non-empty string.` });
   }
 }
