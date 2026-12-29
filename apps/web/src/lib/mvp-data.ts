@@ -160,7 +160,7 @@ export type AuditEvent = {
   teamId: string;
   projectId?: string;
   createdAt: string;
-  metadata?: Record<string, string | number>;
+  metadata?: Record<string, unknown>;
 };
 
 export type WorkerJob = {

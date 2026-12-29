@@ -1,96 +1,21 @@
 import { mvpData } from "$lib/mvp-data";
-import type { AuditEvent, MvpData } from "$lib/mvp-data";
-
-type ServerFetch = typeof fetch;
-
-type LoadGraphqlMvpOptions = {
-  endpoint?: string;
-  fetch: ServerFetch;
-  projectId?: string;
-  teamId?: string;
-};
-
-type GraphqlMemory = {
-  body: string;
-  confidence?: MvpData["candidates"][number]["confidence"];
-  createdAt: string;
-  createdBy: string;
-  id: string;
-  projectId?: string;
-  reviewedAt?: string;
-  reviewedBy?: string;
-  reviewNotes?: string;
-  sourceArtifactId?: string;
-  sourceSpan?: string;
-  status: MvpData["candidates"][number]["status"] | MvpData["approvedMemories"][number]["status"] | "rejected";
-  summary: string;
-  teamId: string;
-  title: string;
-  type: MvpData["candidates"][number]["type"];
-  updatedAt: string;
-  visibility: MvpData["candidates"][number]["visibility"];
-};
-
-type GraphqlArtifact = {
-  createdAt: string;
-  createdBy: string;
-  id: string;
-  projectId?: string;
-  rawTextPath: string;
-  sourceType: MvpData["artifacts"][number]["sourceType"];
-  suggestedVisibility: MvpData["artifacts"][number]["suggestedVisibility"];
-  teamId: string;
-  title: string;
-  updatedAt: string;
-};
-
-type GraphqlConflict = {
-  conflictType: MvpData["conflicts"][number]["conflictType"];
-  explanation: string;
-  id: string;
-  memoryAId: string;
-  memoryBId: string;
-  severity: MvpData["conflicts"][number]["severity"];
-  status: "open" | "resolved" | "dismissed";
-};
-
-type GraphqlSkill = MvpData["skills"][number] & {
-  createdAt: string;
-};
-
-type GraphqlTrace = MvpData["traces"][number];
-type GraphqlJob = Omit<
-  MvpData["jobs"][number],
-  "createdBy" | "errorMessage" | "finishedAt" | "memoryId" | "projectId" | "sourceArtifactId" | "startedAt"
-> & {
-  createdBy?: string | null;
-  errorMessage?: string | null;
-  finishedAt?: string | null;
-  memoryId?: string | null;
-  projectId?: string | null;
-  sourceArtifactId?: string | null;
-  startedAt?: string | null;
-};
-
-type GraphqlAuditEvent = Omit<AuditEvent, "metadata"> & {
-  metadataJson?: string;
-};
-
-type WorkbenchQueryData = {
-  approvedMemories: Array<GraphqlMemory>;
-  auditEvents: Array<GraphqlAuditEvent>;
-  memoryArtifacts: Array<GraphqlArtifact>;
-  memoryConflicts: Array<GraphqlConflict>;
-  jobRuns: Array<GraphqlJob>;
-  reviewQueue: Array<GraphqlMemory>;
-  skills: Array<GraphqlSkill>;
-  traces: Array<GraphqlTrace>;
-};
-
-type GraphqlResponse<T> = {
-  data?: T;
-  errors?: Array<{ message: string }>;
-};
+import type { ApprovedMemory, AuditEvent, MemoryArtifact, MvpData, ReviewCandidate, SearchResult } from "$lib/mvp-data";
+import { WebConfig } from "$lib/server/config";
+import { requestGraphql } from "$lib/server/graphql-client";
+import {
+  JobRunStatus,
+  JobRunType,
+  MemoryArtifactSourceType,
+  MemoryConfidence,
+  MemoryConflictSeverity,
+  MemoryConflictStatus,
+  MemoryConflictType,
+  MemoryStatus,
+  MemoryType,
+  MemoryVisibility,
+  SkillStatus,
+} from "@memora/core/domain";
+import { Effect, Option, Schema } from "effect";
 
 const WEB_MVP_QUERY = /* GraphQL */ `
   query WebMvp($teamId: ID!, $projectId: ID!) {
@@ -220,39 +145,155 @@ const WEB_MVP_QUERY = /* GraphQL */ `
   }
 `;
 
-export async function loadGraphqlMvp(options: LoadGraphqlMvpOptions): Promise<MvpData> {
-  if (!options.endpoint) {
-    return mvpData;
-  }
+// Field nullability follows the API's GraphQL schema (apps/api/src/__snapshots__/schema.graphql).
+const NullableString = Schema.NullOr(Schema.String);
+const Ids = Schema.Array(Schema.String);
 
-  try {
-    const data = await requestGraphql<WorkbenchQueryData>(options.fetch, options.endpoint, WEB_MVP_QUERY, {
-      projectId: options.projectId ?? "memora",
-      teamId: options.teamId ?? "team-context-engine",
+const WorkbenchMemory = Schema.Struct({
+  body: Schema.String,
+  confidence: Schema.NullOr(MemoryConfidence),
+  createdAt: Schema.String,
+  createdBy: Schema.String,
+  id: Schema.String,
+  projectId: NullableString,
+  sourceArtifactId: NullableString,
+  sourceSpan: NullableString,
+  status: MemoryStatus,
+  summary: Schema.String,
+  teamId: Schema.String,
+  title: Schema.String,
+  type: MemoryType,
+  updatedAt: Schema.String,
+  visibility: MemoryVisibility,
+});
+
+const WorkbenchQueryData = Schema.Struct({
+  approvedMemories: Schema.Array(WorkbenchMemory),
+  auditEvents: Schema.Array(
+    Schema.Struct({
+      action: Schema.String,
+      actorUserId: Schema.String,
+      createdAt: Schema.String,
+      id: Schema.String,
+      metadataJson: NullableString,
+      projectId: NullableString,
+      targetId: Schema.String,
+      targetType: Schema.String,
+      teamId: Schema.String,
+    }),
+  ),
+  jobRuns: Schema.Array(
+    Schema.Struct({
+      attempts: Schema.Number,
+      createdBy: NullableString,
+      errorMessage: NullableString,
+      finishedAt: NullableString,
+      id: Schema.String,
+      maxAttempts: Schema.Number,
+      memoryId: NullableString,
+      projectId: NullableString,
+      queuedAt: Schema.String,
+      sourceArtifactId: NullableString,
+      startedAt: NullableString,
+      status: JobRunStatus,
+      teamId: Schema.String,
+      type: JobRunType,
+    }),
+  ),
+  memoryArtifacts: Schema.Array(
+    Schema.Struct({
+      createdAt: Schema.String,
+      createdBy: Schema.String,
+      id: Schema.String,
+      projectId: NullableString,
+      rawTextPath: Schema.String,
+      sourceType: MemoryArtifactSourceType,
+      suggestedVisibility: MemoryVisibility,
+      teamId: Schema.String,
+      title: Schema.String,
+      updatedAt: Schema.String,
+    }),
+  ),
+  memoryConflicts: Schema.Array(
+    Schema.Struct({
+      conflictType: MemoryConflictType,
+      explanation: Schema.String,
+      id: Schema.String,
+      memoryAId: Schema.String,
+      memoryBId: Schema.String,
+      severity: MemoryConflictSeverity,
+      status: MemoryConflictStatus,
+    }),
+  ),
+  reviewQueue: Schema.Array(Schema.Struct({ ...WorkbenchMemory.fields, reviewNotes: NullableString })),
+  skills: Schema.Array(
+    Schema.Struct({
+      approvedAt: NullableString,
+      approvedBy: NullableString,
+      createdAt: Schema.String,
+      createdBy: Schema.String,
+      deprecatedAt: NullableString,
+      description: Schema.String,
+      id: Schema.String,
+      isLatestApproved: Schema.Boolean,
+      name: Schema.String,
+      ownerTeamId: Schema.String,
+      parentSkillId: Schema.String,
+      projectId: NullableString,
+      promptTemplate: Schema.String,
+      requiredTools: Ids,
+      reviewNotes: NullableString,
+      sourceMemoryIds: Ids,
+      status: SkillStatus,
+      supersedesSkillId: NullableString,
+      updatedAt: Schema.String,
+      version: Schema.String,
+    }),
+  ),
+  traces: Schema.Array(
+    Schema.Struct({
+      callerUserId: Schema.String,
+      createdAt: Schema.String,
+      denseResultIds: Ids,
+      finalMemoryIds: Ids,
+      fusedResultIds: Ids,
+      id: Schema.String,
+      lexicalResultIds: Ids,
+      omitted: Schema.Struct({
+        duplicate: Schema.Number,
+        lowScore: Schema.Number,
+        stale: Schema.Number,
+        unauthorized: Schema.Number,
+      }),
+      projectIds: Schema.NullOr(Ids),
+      query: Schema.String,
+      teamId: Schema.String,
+    }),
+  ),
+});
+
+type WorkbenchQueryData = typeof WorkbenchQueryData.Type;
+
+const decodeMetadata = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)));
+
+/** Loads the workbench for the configured team and project, or the sample data when the API fails. */
+export function loadWorkbench(fetch: typeof globalThis.fetch): Effect.Effect<MvpData, never, WebConfig> {
+  return Effect.gen(function* () {
+    const { projectId, teamId } = yield* WebConfig;
+    const data = yield* requestGraphql({
+      data: WorkbenchQueryData,
+      fetch,
+      query: WEB_MVP_QUERY,
+      variables: { projectId, teamId },
     });
 
     return mapWorkbenchData(data);
-  } catch {
-    return mvpData;
-  }
-}
-
-export async function executeGraphqlMutation<T>(
-  fetcher: ServerFetch,
-  endpoint: string | undefined,
-  query: string,
-  variables: Record<string, unknown>,
-): Promise<T> {
-  if (!endpoint) {
-    throw new Error("MEMORA_WEB_GRAPHQL_ENDPOINT or MEMORA_GRAPHQL_ENDPOINT is not configured.");
-  }
-
-  return requestGraphql<T>(fetcher, endpoint, query, variables);
+  }).pipe(Effect.catch(() => Effect.succeed(mvpData)));
 }
 
 function mapWorkbenchData(data: WorkbenchQueryData): MvpData {
   const openConflicts = data.memoryConflicts.filter((conflict) => conflict.status === "open");
-  const candidates = data.reviewQueue.map((memory) => ({
+  const candidates = data.reviewQueue.map((memory): ReviewCandidate => ({
     body: memory.body,
     confidence: memory.confidence ?? "medium",
     createdAt: memory.createdAt,
@@ -261,14 +302,14 @@ function mapWorkbenchData(data: WorkbenchQueryData): MvpData {
     possibleConflictIds: openConflicts
       .filter((conflict) => conflict.memoryAId === memory.id || conflict.memoryBId === memory.id)
       .map((conflict) => conflict.id),
-    projectId: memory.projectId,
+    projectId: memory.projectId ?? undefined,
     reviewerNotes: memory.reviewNotes ?? "No reviewer notes recorded yet.",
     riskFlags: openConflicts
       .filter((conflict) => conflict.memoryAId === memory.id || conflict.memoryBId === memory.id)
       .map((conflict) => ({ label: conflict.conflictType.replaceAll("_", " "), level: conflict.severity })),
     sourceArtifactId: memory.sourceArtifactId ?? "artifact-unavailable",
     sourceSpan: memory.sourceSpan ?? "source span unavailable",
-    status: "draft" as const,
+    status: "draft",
     summary: memory.summary,
     teamId: memory.teamId,
     title: memory.title,
@@ -276,14 +317,14 @@ function mapWorkbenchData(data: WorkbenchQueryData): MvpData {
     updatedAt: memory.updatedAt,
     visibility: memory.visibility,
   }));
-  const approvedMemories = data.approvedMemories.map((memory) => ({
+  const approvedMemories = data.approvedMemories.map((memory): ApprovedMemory => ({
     body: memory.body,
     confidence: memory.confidence ?? "medium",
     id: memory.id,
-    projectId: memory.projectId,
+    projectId: memory.projectId ?? undefined,
     sourceArtifactId: memory.sourceArtifactId ?? "artifact-unavailable",
     sourceSpan: memory.sourceSpan ?? "source span unavailable",
-    status: "approved" as const,
+    status: "approved",
     summary: memory.summary,
     tags: [memory.type, memory.visibility],
     teamId: memory.teamId,
@@ -292,7 +333,7 @@ function mapWorkbenchData(data: WorkbenchQueryData): MvpData {
     updatedAt: memory.updatedAt,
     visibility: memory.visibility,
   }));
-  const artifacts = data.memoryArtifacts.map((artifact) => {
+  const artifacts = data.memoryArtifacts.map((artifact): MemoryArtifact => {
     const relatedMemories = [...candidates, ...approvedMemories].filter(
       (memory) => memory.sourceArtifactId === artifact.id,
     );
@@ -302,7 +343,7 @@ function mapWorkbenchData(data: WorkbenchQueryData): MvpData {
       createdBy: artifact.createdBy,
       excerpt: relatedMemories[0]?.summary ?? `Raw source is stored at ${artifact.rawTextPath}.`,
       id: artifact.id,
-      projectId: artifact.projectId,
+      projectId: artifact.projectId ?? undefined,
       rawTextPath: artifact.rawTextPath,
       sourceSpans: relatedMemories.map((memory) => ({
         id: memory.sourceSpan,
@@ -316,7 +357,7 @@ function mapWorkbenchData(data: WorkbenchQueryData): MvpData {
       updatedAt: artifact.updatedAt,
     };
   });
-  const searchResults = approvedMemories.map((memory, index) => ({
+  const searchResults = approvedMemories.map((memory, index): SearchResult => ({
     confidence: memory.confidence,
     denseRank: index + 1,
     excerpt: memory.summary,
@@ -342,7 +383,7 @@ function mapWorkbenchData(data: WorkbenchQueryData): MvpData {
       createdAt: event.createdAt,
       id: event.id,
       metadata: parseMetadata(event.metadataJson),
-      projectId: event.projectId,
+      projectId: event.projectId ?? undefined,
       targetId: event.targetId,
       targetType: event.targetType,
       teamId: event.teamId,
@@ -358,35 +399,41 @@ function mapWorkbenchData(data: WorkbenchQueryData): MvpData {
       severity: conflict.severity,
     })),
     jobs: data.jobRuns.map((job) => ({
-      ...job,
+      attempts: job.attempts,
       createdBy: job.createdBy ?? undefined,
       errorMessage: job.errorMessage ?? undefined,
       finishedAt: job.finishedAt ?? undefined,
+      id: job.id,
+      maxAttempts: job.maxAttempts,
       memoryId: job.memoryId ?? undefined,
       projectId: job.projectId ?? undefined,
+      queuedAt: job.queuedAt,
       sourceArtifactId: job.sourceArtifactId ?? undefined,
       startedAt: job.startedAt ?? undefined,
+      status: job.status,
+      teamId: job.teamId,
+      type: job.type,
     })),
     searchResults,
     skills: data.skills.map((skill) => ({
-      approvedAt: skill.approvedAt,
-      approvedBy: skill.approvedBy,
+      approvedAt: skill.approvedAt ?? undefined,
+      approvedBy: skill.approvedBy ?? undefined,
       createdAt: skill.createdAt,
       createdBy: skill.createdBy,
-      deprecatedAt: skill.deprecatedAt,
+      deprecatedAt: skill.deprecatedAt ?? undefined,
       description: skill.description,
       id: skill.id,
       isLatestApproved: skill.isLatestApproved,
       name: skill.name,
       ownerTeamId: skill.ownerTeamId,
       parentSkillId: skill.parentSkillId,
-      projectId: skill.projectId,
+      projectId: skill.projectId ?? undefined,
       promptTemplate: skill.promptTemplate,
-      reviewNotes: skill.reviewNotes,
-      requiredTools: skill.requiredTools,
-      sourceMemoryIds: skill.sourceMemoryIds,
+      reviewNotes: skill.reviewNotes ?? undefined,
+      requiredTools: [...skill.requiredTools],
+      sourceMemoryIds: [...skill.sourceMemoryIds],
       status: skill.status,
-      supersedesSkillId: skill.supersedesSkillId,
+      supersedesSkillId: skill.supersedesSkillId ?? undefined,
       updatedAt: skill.updatedAt,
       version: skill.version,
     })),
@@ -397,55 +444,27 @@ function mapWorkbenchData(data: WorkbenchQueryData): MvpData {
       riskyCandidates: candidates.filter((candidate) => candidate.riskFlags.length > 0).length,
       workerJobs: data.jobRuns.filter((job) => job.status === "queued" || job.status === "running").length,
     },
-    traces: data.traces,
+    traces: data.traces.map((trace) => ({
+      callerUserId: trace.callerUserId,
+      createdAt: trace.createdAt,
+      denseResultIds: [...trace.denseResultIds],
+      finalMemoryIds: [...trace.finalMemoryIds],
+      fusedResultIds: [...trace.fusedResultIds],
+      id: trace.id,
+      lexicalResultIds: [...trace.lexicalResultIds],
+      omitted: trace.omitted,
+      projectIds: trace.projectIds ? [...trace.projectIds] : [],
+      query: trace.query,
+      teamId: trace.teamId,
+    })),
   };
 }
 
-async function requestGraphql<T>(
-  fetcher: ServerFetch,
-  endpoint: string,
-  query: string,
-  variables: Record<string, unknown>,
-): Promise<T> {
-  const response = await fetcher(endpoint, {
-    body: JSON.stringify({ query, variables }),
-    headers: {
-      "content-type": "application/json",
-    },
-    method: "POST",
-  });
-
-  if (!response.ok) {
-    throw new Error(`GraphQL request failed with HTTP ${response.status}.`);
-  }
-
-  const payload = (await response.json()) as GraphqlResponse<T>;
-
-  if (payload.errors?.length) {
-    throw new Error(payload.errors.map((error) => error.message).join("; "));
-  }
-
-  if (!payload.data) {
-    throw new Error("GraphQL response did not include data.");
-  }
-
-  return payload.data;
+function parseMetadata(value: string | null): AuditEvent["metadata"] {
+  return value ? Option.getOrUndefined(decodeMetadata(value)) : undefined;
 }
 
-function parseMetadata(value: string | undefined): AuditEvent["metadata"] {
-  if (!value) {
-    return undefined;
-  }
-
-  try {
-    const parsed = JSON.parse(value) as Record<string, string | number>;
-    return parsed;
-  } catch {
-    return undefined;
-  }
-}
-
-function recommendedConflictAction(status: GraphqlConflict["status"]): string {
+function recommendedConflictAction(status: MemoryConflictStatus): string {
   if (status === "resolved") {
     return "Resolution has been recorded. Review audit events for the final decision.";
   }

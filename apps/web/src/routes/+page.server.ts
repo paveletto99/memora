@@ -1,8 +1,11 @@
-import { executeGraphqlMutation, loadGraphqlMvp } from "$lib/graphql-mvp.server";
 import { WebConfig } from "$lib/server/config";
+import { executeGraphqlMutation } from "$lib/server/graphql-client";
+import { toReviewActionResult } from "$lib/server/review-actions";
+import type { ReviewActionError } from "$lib/server/review-actions";
 import { webRuntime } from "$lib/server/runtime";
-import { fail } from "@sveltejs/kit";
-import { Option } from "effect";
+import { loadWorkbench } from "$lib/server/workbench";
+import { ValidationError } from "@memora/core/domain";
+import { Effect, Predicate } from "effect";
 import type { Actions, PageServerLoad } from "./$types";
 
 const APPROVE_MEMORY_MUTATION = /* GraphQL */ `
@@ -107,37 +110,27 @@ const ENQUEUE_INDEXING_MUTATION = /* GraphQL */ `
   }
 `;
 
-export const load: PageServerLoad = async ({ fetch }) => {
-  const config = await webConfig();
+const REVIEW_ACTION_COMPLETED = "Review action completed.";
 
-  return {
-    mvp: await loadGraphqlMvp({
-      endpoint: Option.getOrUndefined(config.graphqlEndpoint),
-      fetch,
-      projectId: config.projectId,
-      teamId: config.teamId,
-    }),
-  };
-};
+export const load: PageServerLoad = async ({ fetch }) => ({
+  mvp: await webRuntime.runPromise(loadWorkbench(fetch)),
+});
 
 export const actions: Actions = {
   approveMemory: async ({ fetch, request }) => {
     const formData = await request.formData();
     const candidateId = requiredFormString(formData, "candidateId");
-    const reviewNotes = optionalFormString(formData, "reviewerNotes");
-
-    if (hasEditableCandidateFields(formData)) {
-      const updateResult = await updateCandidate(fetch, formData, candidateId);
-
-      if (!updateResult.ok) {
-        return updateResult.failure;
-      }
-    }
-
-    return mutate(fetch, APPROVE_MEMORY_MUTATION, {
+    const approve = executeGraphqlMutation(fetch, APPROVE_MEMORY_MUTATION, {
       id: candidateId,
-      reviewNotes,
+      reviewNotes: optionalFormString(formData, "reviewerNotes"),
     });
+
+    return runAction(
+      hasEditableCandidateFields(formData)
+        ? Effect.andThen(updateCandidate(fetch, formData, candidateId), approve)
+        : approve,
+      REVIEW_ACTION_COMPLETED,
+    );
   },
   approveSkill: async ({ fetch, request }) => {
     const formData = await request.formData();
@@ -166,24 +159,27 @@ export const actions: Actions = {
   },
   enqueueExtraction: async ({ fetch, request }) => {
     const formData = await request.formData();
+    const sourceArtifactId = requiredFormString(formData, "artifactId");
 
-    return mutate(fetch, ENQUEUE_EXTRACTION_MUTATION, {
-      input: {
-        sourceArtifactId: requiredFormString(formData, "artifactId"),
-        teamId: (await webConfig()).teamId,
-      },
-    });
+    return runAction(
+      Effect.flatMap(WebConfig, ({ teamId }) =>
+        executeGraphqlMutation(fetch, ENQUEUE_EXTRACTION_MUTATION, { input: { sourceArtifactId, teamId } }),
+      ),
+      REVIEW_ACTION_COMPLETED,
+    );
   },
   enqueueIndexing: async ({ fetch, request }) => {
     const formData = await request.formData();
+    const memoryId = requiredFormString(formData, "memoryId");
 
-    return mutate(fetch, ENQUEUE_INDEXING_MUTATION, {
-      input: {
-        includeVectorIndexing: false,
-        memoryId: requiredFormString(formData, "memoryId"),
-        teamId: (await webConfig()).teamId,
-      },
-    });
+    return runAction(
+      Effect.flatMap(WebConfig, ({ teamId }) =>
+        executeGraphqlMutation(fetch, ENQUEUE_INDEXING_MUTATION, {
+          input: { includeVectorIndexing: false, memoryId, teamId },
+        }),
+      ),
+      REVIEW_ACTION_COMPLETED,
+    );
   },
   dismissConflict: async ({ fetch, request }) => {
     const formData = await request.formData();
@@ -224,64 +220,36 @@ export const actions: Actions = {
   saveCandidate: async ({ fetch, request }) => {
     const formData = await request.formData();
     const candidateId = requiredFormString(formData, "candidateId");
-    const updateResult = await updateCandidate(fetch, formData, candidateId);
 
-    if (!updateResult.ok) {
-      return updateResult.failure;
-    }
-
-    return {
-      message: "Draft candidate saved.",
-      ok: true,
-    };
+    return runAction(updateCandidate(fetch, formData, candidateId), "Draft candidate saved.");
   },
 };
 
-async function mutate(fetcher: typeof fetch, query: string, variables: Record<string, unknown>) {
-  try {
-    await executeGraphqlMutation(fetcher, await graphqlEndpoint(), query, variables);
-
-    return {
-      message: "Review action completed.",
-      ok: true,
-    };
-  } catch (error) {
-    return fail(400, {
-      error: error instanceof Error ? error.message : "Review action failed.",
-      ok: false,
-    });
-  }
+// Form actions run their effects here, so every action reports failures the same way.
+function runAction(effect: Effect.Effect<unknown, ReviewActionError, WebConfig>, message: string) {
+  return webRuntime.runPromise(toReviewActionResult(effect, message));
 }
 
-async function updateCandidate(fetcher: typeof fetch, formData: FormData, candidateId: string) {
-  try {
-    await executeGraphqlMutation(fetcher, await graphqlEndpoint(), UPDATE_MEMORY_CANDIDATE_MUTATION, {
-      input: {
-        body: requiredFormString(formData, "body"),
-        confidence: requiredFormString(formData, "confidence"),
-        id: candidateId,
-        reviewNotes: optionalFormString(formData, "reviewerNotes"),
-        summary: requiredFormString(formData, "summary"),
-        title: requiredFormString(formData, "title"),
-        type: requiredFormString(formData, "type"),
-        visibility: requiredFormString(formData, "visibility"),
-      },
-    });
-
-    return { ok: true as const };
-  } catch (error) {
-    return {
-      failure: fail(400, {
-        error: error instanceof Error ? error.message : "Candidate update failed.",
-        ok: false,
-      }),
-      ok: false as const,
-    };
-  }
+function mutate(fetcher: typeof fetch, query: string, variables: Record<string, unknown>) {
+  return runAction(executeGraphqlMutation(fetcher, query, variables), REVIEW_ACTION_COMPLETED);
 }
 
-async function graphqlEndpoint(): Promise<string | undefined> {
-  return Option.getOrUndefined((await webConfig()).graphqlEndpoint);
+// Missing candidate fields are reported on the page (400), unlike a missing id, which is a 500.
+function updateCandidate(fetcher: typeof fetch, formData: FormData, candidateId: string) {
+  return Effect.try({
+    catch: (error) =>
+      new ValidationError({ message: Predicate.isError(error) ? error.message : "Candidate update failed." }),
+    try: () => ({
+      body: requiredFormString(formData, "body"),
+      confidence: requiredFormString(formData, "confidence"),
+      id: candidateId,
+      reviewNotes: optionalFormString(formData, "reviewerNotes"),
+      summary: requiredFormString(formData, "summary"),
+      title: requiredFormString(formData, "title"),
+      type: requiredFormString(formData, "type"),
+      visibility: requiredFormString(formData, "visibility"),
+    }),
+  }).pipe(Effect.flatMap((input) => executeGraphqlMutation(fetcher, UPDATE_MEMORY_CANDIDATE_MUTATION, { input })));
 }
 
 function hasEditableCandidateFields(formData: FormData): boolean {
@@ -307,8 +275,4 @@ function requiredFormString(formData: FormData, fieldName: string): string {
   }
 
   return value;
-}
-
-function webConfig() {
-  return webRuntime.runPromise(WebConfig);
 }
