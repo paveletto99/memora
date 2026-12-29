@@ -93,7 +93,6 @@ Use existing packages where appropriate:
 ```text
 packages/core       Domain types and memory status/type definitions
 packages/schemas    Shared validation schemas
-packages/auth       Scope and authorization helpers
 packages/db         Primitive lexical/vector query adapters, if implemented there
 packages/context    ContextPacket construction after retrieval
 ```

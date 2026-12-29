@@ -72,7 +72,7 @@ Expected callers:
 
 ```text
 apps/api          GraphQL service/resolver layer
-apps/mcp          MCP service layer
+packages/mcp      MCP service layer
 apps/worker       ingestion/indexing jobs
 packages/core     domain services, if architecture allows
 packages/retrieval primitive lexical/vector search adapters

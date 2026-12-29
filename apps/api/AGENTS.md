@@ -70,7 +70,6 @@ Use existing packages where possible:
 ```text
 packages/core       Domain types, lifecycle rules, state transitions
 packages/schemas    Shared input/output validation schemas
-packages/auth       Caller scope and authorization helpers
 packages/db         Repositories and persistence
 packages/retrieval  Retrieval pipeline, if API exposes human search/debug views
 packages/context    ContextPacket shaping, if displaying retrieval output

@@ -25,9 +25,8 @@ Direct human instructions in the current task take precedence over this file.
 ## Repository Boundaries
 
 ```text
-apps/web        Human UI
+apps/web        Human UI (SvelteKit)
 apps/api        GraphQL API for UI/admin workflows
-apps/mcp        MCP server for agent-facing tools
 apps/worker     Ingestion, extraction, indexing, evaluation jobs
 
 packages/core       Domain types and lifecycle rules
@@ -35,13 +34,14 @@ packages/db         Database schema, migrations, repositories
 packages/retrieval  Query analysis, lexical/dense retrieval, ranking
 packages/context    ContextPacket construction and prompt packing
 packages/schemas    Shared validation schemas
-packages/auth       Scope and authorization helpers
+packages/mcp        MCP server for agent-facing tools
 
-agents          Agent behavior specs
-skills          Reusable task procedures
+.agents/skills  Reusable task procedures (agent skills)
 prompts         Reusable LLM prompts
 docs            Architecture references
 ```
+
+Authorization helpers are not extracted into a shared package yet. Caller scope checks live in `apps/api/src/server.ts` and `packages/mcp/src/server.ts`.
 
 Respect these boundaries. Do not move logic across them without repository evidence and an explicit reason.
 
@@ -166,7 +166,7 @@ For these tasks, include risks, rollback notes, and tests.
 
 ## Development Commands
 
-Use these commands when available:
+Requires Node 26 (see `.nvmrc`). After switching Node versions, rebuild the native SQLite binding with `pnpm rebuild -r better-sqlite3`.
 
 ```bash
 pnpm install
@@ -174,7 +174,6 @@ pnpm lint
 pnpm test
 pnpm build
 pnpm db:migrate
-pnpm eval:retrieval
 ```
 
 If a command is missing or fails, report the command, failure, likely missing setup, and next smallest validation step.

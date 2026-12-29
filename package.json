@@ -17,8 +17,7 @@
   "type": "module",
   "scripts": {
     "bootstrap": "pnpm -w install",
-    "build": "tsc -p tsconfig.json",
-    "build:workspace": "turbo build",
+    "build": "turbo build",
     "build:lib": "turbo build --filter='./packages/*'",
     "build:app": "turbo build --filter='./apps/*'",
     "db:migrate": "turbo migrate --filter=@memora/db",

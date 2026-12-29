@@ -69,7 +69,6 @@ Use existing packages where possible:
 ```text
 packages/core       Domain types and lifecycle rules
 packages/schemas    Job payload and extraction result validation
-packages/auth       Scope helpers when jobs act on behalf of users/teams
 packages/db         Repositories, job state, indexes
 packages/retrieval  Evaluation helpers or retrieval diagnostics
 packages/context    ContextPacket helpers only if needed for evaluation

@@ -15,7 +15,7 @@ Act as a conservative implementation assistant. Prioritize correctness, scope en
 This file applies to:
 
 ```text
-apps/mcp/**
+packages/mcp/**
 ```
 
 Follow the root `AGENTS.md` plus this file. This file is more specific for MCP server work.
@@ -86,7 +86,6 @@ Use existing packages where possible:
 ```text
 packages/core       Domain types and lifecycle rules
 packages/schemas    Zod schemas for tool inputs and outputs
-packages/auth       Caller scope and authorization helpers
 packages/retrieval  Query analysis and retrieval pipeline
 packages/context    ContextPacket construction
 packages/db         Repositories and persistence

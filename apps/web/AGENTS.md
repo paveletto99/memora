@@ -362,43 +362,24 @@ For small mechanical edits, be concise but still mention tests and risks when re
 
 ## SvelteKit Usage
 
-SvelteKit application living. Most frontend commands run from inside that directory or via pnpm --filter web <script> from the repo root.
+Run commands from the repository root:
 
-Building and Running
-Install dependencies (from the repo root):
+```bash
+pnpm --filter @memora/web dev       # Vite dev server on http://localhost:5173
+pnpm --filter @memora/web build
+pnpm --filter @memora/web check     # svelte-kit sync + svelte-check
+pnpm --filter @memora/web preview
+```
 
-pnpm install
-pnpm playwright install chromium-headless-shell  # Install necessary Playwright browsers
-Development server options:
-
-pnpm dev:live      # Use production crates.io backend
-pnpm dev:staging   # Use staging backend
-pnpm dev:local     # Use local backend (requires backend setup)
-
-Build for production:
-
-pnpm build
-Testing
-Run tests:
-
-pnpm --filter web test        # Vitest unit/component tests
-pnpm e2e:web                            # Playwright end-to-end tests (from repo root)
-pnpm e2e:web <test_file>                # Run a specific Playwright spec
-Code quality (from the repo root unless noted):
-
-pnpm lint:web                            # Run ESLint
-pnpm prettier:check                     # Check formatting
-pnpm prettier:write                     # Fix formatting
+Server-side load functions and form actions call the GraphQL API at `MEMORA_WEB_GRAPHQL_ENDPOINT` (falls back to `MEMORA_GRAPHQL_ENDPOINT`, then `MEMORA_API_GRAPHQL_URL`). Start the API first; `DEMO.md` lists the full local setup. The web app has no automated tests yet.
 
 ### Architecture and Conventions
 
 * Use Svelte 5 runes ($state, $derived, $effect) for reactivity; avoid the legacy <script> reactivity patterns.
-* Routes live under /src/routes/ and follow SvelteKit's file-based conventions; data loading happens in +page.ts / +page.server.ts load functions.
-* Shared state goes in /src/lib/ (stores, services); reusable UI in  /src/lib/components/.
-* Components are styled with scoped <style> blocks in .svelte files.
-* Accessibility is critical; use semantic HTML, ARIA attributes, and verify with the e2e a11y fixtures.
-* MSW mocks for tests live in /packages/crates-io-msw/; define handlers for API endpoints.
-* Visual regression testing uses Percy (via Playwright) and Chromatic via Storybook
+* Routes live under `src/routes/`; data loading and form actions happen in `+page.server.ts`.
+* Server-only code (GraphQL client, observability) lives in `src/lib/*.server.ts` and `src/lib/server/`.
+* Reusable UI lives in `src/lib/components/` and is styled with Tailwind CSS utility classes.
+* Accessibility is critical; use semantic HTML and ARIA attributes.
 * Follow existing component patterns for consistency; search for similar components before creating new ones.
 
 ### Capabilities & Skills

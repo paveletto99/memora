@@ -74,7 +74,6 @@ Use existing packages where appropriate:
 ```text
 packages/core       ContextPacket, Memory, RetrievedMemory, conflict types
 packages/schemas    Shared output schemas
-packages/auth       Scope types if needed
 packages/retrieval  Ranked retrieval candidates as input
 ```
 
