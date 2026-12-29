@@ -170,6 +170,10 @@ Tool, prompt, and resource handlers extract W3C context from MCP request metadat
 
 The server returns structured JSON in MCP `structuredContent` and a text rendering of that same payload in `content`.
 
+A failed tool call returns `isError: true`, `<code>: <message>` in `content`, and `{ "error": { "code", "message" } }` in `structuredContent`. The code is one of `ValidationError`, `UnauthorizedError`, `NotFoundError`, `InvalidStateError`, `ConflictError`, or `InternalError`. A failed resource read returns a JSON-RPC error with the same message.
+
+A database or retrieval failure can name files, tables, or hosts, so clients get `InternalError` with `Unexpected server failure (reference <id>). See the server logs for details.` instead. The server logs every `InternalError` at error level under `memora.mcp.server` (JSON lines on stderr) with its full cause; for a hidden failure the record's `reference` matches the one the client got. Errors the client can fix are not logged.
+
 ### `retrieve_memory`
 
 Use this to retrieve approved team memory as a `ContextPacket`.

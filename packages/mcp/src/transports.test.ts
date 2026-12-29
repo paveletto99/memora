@@ -1,5 +1,7 @@
+import { createServer, request as httpRequest } from "node:http";
 import { PassThrough } from "node:stream";
-import { describe, expect, it } from "@effect/vitest";
+import { beforeEach, describe, expect, it } from "@effect/vitest";
+import type { getLogger } from "@memora/core/logger";
 import {
   isJSONRPCErrorResponse,
   isJSONRPCResultResponse,
@@ -7,8 +9,34 @@ import {
   McpServer,
 } from "@modelcontextprotocol/server";
 import type { RequestId } from "@modelcontextprotocol/server";
-import { Effect, Fiber } from "effect";
-import { serveStdio } from "./transports.js";
+import { Effect, Exit, Fiber } from "effect";
+import { vi } from "vitest";
+import { serveHttp, serveStdio } from "./transports.js";
+
+// The properties of the record logged for an HTTP request that failed unexpectedly.
+type HttpFailureLogProperties = {
+  readonly cause: string;
+  readonly error: { readonly type: string };
+  readonly http: { readonly route: string };
+  readonly reference: string;
+};
+
+const { entrypointLogErrorMock } = vi.hoisted(() => ({
+  entrypointLogErrorMock: vi.fn<(message: string, properties: () => HttpFailureLogProperties) => void>(),
+}));
+
+// Captures the HTTP transport's error logs under `memora.mcp.entrypoint`; other loggers stay real.
+vi.mock("@memora/core/logger", async (importOriginal) => {
+  const actual = await importOriginal<{ getLogger: typeof getLogger }>();
+
+  return {
+    ...actual,
+    getLogger: (...args: Parameters<typeof actual.getLogger>) =>
+      [args[0]].flat().join(".") === "mcp.entrypoint" ? { error: entrypointLogErrorMock } : actual.getLogger(...args),
+  };
+});
+
+const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 
 const INITIALIZE = JSON.stringify({
   id: 1,
@@ -86,6 +114,48 @@ describe("serveStdio", () => {
   );
 });
 
+describe("serveHttp", () => {
+  beforeEach(() => {
+    entrypointLogErrorMock.mockClear();
+  });
+
+  it.live("answers a request that fails unexpectedly with a reference to its log record", () =>
+    Effect.gen(function* () {
+      const port = yield* availablePort;
+      const serving = yield* serveHttp(new McpServer({ name: "http-test", version: "0.0.0" }), {
+        host: "127.0.0.1",
+        mode: "http",
+        port,
+      }).pipe(Effect.scoped, Effect.forkChild);
+      yield* untilListening(port);
+
+      // Building the web request for the MCP transport throws: `new Request` refuses TRACE.
+      const response = yield* send({ method: "TRACE", path: "/mcp", port });
+
+      expect(entrypointLogErrorMock.mock.calls.map(([message, properties]) => [message, properties()])).toEqual([
+        [
+          "mcp_http_request_failed",
+          {
+            cause: expect.stringContaining("TypeError: 'TRACE' HTTP method is unsupported."),
+            error: { type: "TypeError" },
+            http: { route: "/mcp" },
+            reference: expect.stringMatching(UUID),
+          },
+        ],
+      ]);
+      const reference = entrypointLogErrorMock.mock.calls[0]?.[1]().reference;
+      expect(response).toEqual({
+        body: JSON.stringify({
+          error: `Unexpected server failure (reference ${reference}). See the server logs for details.`,
+        }),
+        status: 500,
+      });
+
+      yield* Fiber.interrupt(serving);
+    }),
+  );
+});
+
 /** An MCP server with one tool, `wait`, that answers once `finished` resolves. */
 function serverWithWaitingTool(finished: Promise<void>): McpServer {
   const server = new McpServer({ name: "stdio-test", version: "0.0.0" });
@@ -124,6 +194,71 @@ function eventually(condition: () => boolean) {
   return Effect.gen(function* () {
     while (!condition()) {
       yield* Effect.sleep("5 millis");
+    }
+  }).pipe(Effect.timeout("5 seconds"));
+}
+
+/** A TCP port on 127.0.0.1 that nothing listened on a moment ago. */
+const availablePort = Effect.promise(
+  () =>
+    new Promise<number>((resolve, reject) => {
+      const probe = createServer();
+
+      probe.once("error", reject);
+      probe.listen(0, "127.0.0.1", () => {
+        const address = probe.address();
+
+        probe.close(() => {
+          if (address === null || typeof address === "string") {
+            reject(new Error("The probe server has no TCP address."));
+            return;
+          }
+
+          resolve(address.port);
+        });
+      });
+    }),
+);
+
+/** Sends one HTTP request to 127.0.0.1:`port` and reads the whole response. */
+function send(options: {
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly method: string;
+  readonly path: string;
+  readonly port: number;
+}) {
+  return Effect.tryPromise(
+    () =>
+      new Promise<{ body: string; status: number | undefined }>((resolve, reject) => {
+        const request = httpRequest(
+          {
+            headers: options.headers,
+            host: "127.0.0.1",
+            method: options.method,
+            path: options.path,
+            port: options.port,
+          },
+          (response) => {
+            let body = "";
+
+            response.setEncoding("utf8");
+            response.on("data", (chunk: string) => {
+              body += chunk;
+            });
+            response.on("end", () => resolve({ body, status: response.statusCode }));
+          },
+        );
+
+        request.on("error", reject);
+        request.end();
+      }),
+  );
+}
+
+function untilListening(port: number) {
+  return Effect.gen(function* () {
+    while (Exit.isFailure(yield* Effect.exit(send({ method: "GET", path: "/health", port })))) {
+      yield* Effect.sleep("10 millis");
     }
   }).pipe(Effect.timeout("5 seconds"));
 }

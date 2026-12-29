@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "@effect/vitest";
+import { beforeEach, describe, expect, it } from "@effect/vitest";
 import {
   ConflictError,
   InternalError,
@@ -12,15 +12,46 @@ import {
   ValidationError,
 } from "@memora/core/domain";
 import type { MemoraErrorCode } from "@memora/core/domain";
+import type { getLogger } from "@memora/core/logger";
 import { applyMigrationsEffect, createDatabaseRepositories, loadMigrations, openSQLiteConnection } from "@memora/db";
-import { isJSONRPCErrorResponse, isJSONRPCResultResponse, LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/server";
+import {
+  isJSONRPCErrorResponse,
+  isJSONRPCResultResponse,
+  LATEST_PROTOCOL_VERSION,
+  ProtocolErrorCode,
+} from "@modelcontextprotocol/server";
 import type { JSONRPCRequest, JSONRPCResponse, McpServer, RequestId, Transport } from "@modelcontextprotocol/server";
 import { ConfigProvider, Effect, Exit, Scope } from "effect";
+import { vi } from "vitest";
 import { environmentConfigProvider } from "./config.js";
 import { createMcpServer, makeMcpServer } from "./server.js";
 import type { CallerIdentity } from "./server.js";
 
+// The properties of a failed request's log record.
+type FailureLogProperties = {
+  readonly cause: string;
+  readonly failure: string;
+  readonly mcp: { readonly methodName: string; readonly targetName: string };
+  readonly reference?: string;
+};
+
+const { failureLogMock } = vi.hoisted(() => ({
+  failureLogMock: vi.fn<(message: string, properties: FailureLogProperties) => void>(),
+}));
+
+// Captures what the server logs for failed requests under `memora.mcp.server`; other loggers stay real.
+vi.mock("@memora/core/logger", async (importOriginal) => {
+  const actual = await importOriginal<{ getLogger: typeof getLogger }>();
+
+  return {
+    ...actual,
+    getLogger: (...args: Parameters<typeof actual.getLogger>) =>
+      [args[0]].flat().join(".") === "mcp.server" ? { error: failureLogMock } : actual.getLogger(...args),
+  };
+});
+
 const CALLER: CallerIdentity = { projectIds: ["project-1"], teamId: "team-1", userId: "agent-1" };
+const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 
 const temporaryDirectory = Effect.acquireRelease(
   Effect.promise(() => mkdtemp(join(tmpdir(), "memora-mcp-server-"))),
@@ -101,10 +132,29 @@ const connectClient = Effect.fnUntraced(function* (server: McpServer) {
       request("tools/call", { arguments: toolArguments, name }).pipe(
         Effect.map((response) => ("result" in response ? response.result : response.error)),
       ),
+    readResource: (uri: string) =>
+      request("resources/read", { uri }).pipe(
+        Effect.map((response) => ("result" in response ? response.result : response.error)),
+      ),
   };
 });
 
+/** Repositories whose `getMemoryById` throws what a corrupt SQLite file makes the driver throw. */
+const corruptRepositories = Effect.map(inMemoryRepositories, (repositories) => ({
+  ...repositories,
+  memories: {
+    ...repositories.memories,
+    getMemoryById: () => {
+      throw new Error("database disk image is malformed");
+    },
+  },
+}));
+
 describe("makeMcpServer", () => {
+  beforeEach(() => {
+    failureLogMock.mockClear();
+  });
+
   it.effect("reports each core error a tool call fails with as `<Tag>: <message>`", () =>
     Effect.gen(function* () {
       const repositories = yield* inMemoryRepositories;
@@ -147,26 +197,57 @@ describe("makeMcpServer", () => {
     }),
   );
 
-  it.effect("reports what a repository threw as InternalError with the repository's message", () =>
+  it.effect("hides what a repository threw from a tool call behind a reference to its log record", () =>
     Effect.gen(function* () {
-      const repositories = yield* inMemoryRepositories;
-      const { server } = yield* makeMcpServer({
-        caller: CALLER,
-        repositories: {
-          ...repositories,
-          memories: {
-            ...repositories.memories,
-            getMemoryById: () => {
-              throw new Error("database disk image is malformed");
-            },
-          },
-        },
-      });
+      const { server } = yield* makeMcpServer({ caller: CALLER, repositories: yield* corruptRepositories });
       const client = yield* connectClient(server);
 
-      expect(yield* client.callTool("get_memory", { memoryId: "memory-1" })).toEqual(
-        toolError("InternalError", "database disk image is malformed"),
+      const result = yield* client.callTool("get_memory", { memoryId: "memory-1" });
+
+      expect(failureLogMock.mock.calls).toEqual([
+        [
+          "MCP request failed: {failure}",
+          {
+            cause: expect.stringContaining("[cause]: Error: database disk image is malformed"),
+            failure: expect.stringContaining("database disk image is malformed"),
+            mcp: { methodName: "tools/call", targetName: "get_memory" },
+            reference: expect.stringMatching(UUID),
+          },
+        ],
+      ]);
+      const reference = failureLogMock.mock.calls[0]?.[1].reference;
+      expect(result).toEqual(
+        toolError(
+          "InternalError",
+          `Unexpected server failure (reference ${reference}). See the server logs for details.`,
+        ),
       );
+    }),
+  );
+
+  it.effect("hides what a repository threw from a resource read behind a reference to its log record", () =>
+    Effect.gen(function* () {
+      const { server } = yield* makeMcpServer({ caller: CALLER, repositories: yield* corruptRepositories });
+      const client = yield* connectClient(server);
+
+      const error = yield* client.readResource("memory://memory/memory-1");
+
+      expect(failureLogMock.mock.calls).toEqual([
+        [
+          "MCP request failed: {failure}",
+          {
+            cause: expect.stringContaining("[cause]: Error: database disk image is malformed"),
+            failure: expect.stringContaining("database disk image is malformed"),
+            mcp: { methodName: "resources/read", targetName: "memory" },
+            reference: expect.stringMatching(UUID),
+          },
+        ],
+      ]);
+      const reference = failureLogMock.mock.calls[0]?.[1].reference;
+      expect(error).toEqual({
+        code: ProtocolErrorCode.InternalError,
+        message: `Unexpected server failure (reference ${reference}). See the server logs for details.`,
+      });
     }),
   );
 

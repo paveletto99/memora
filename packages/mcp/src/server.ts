@@ -1,4 +1,4 @@
-import type { InternalError } from "@memora/core/domain";
+import { InternalError } from "@memora/core/domain";
 import { logTapeLoggerLayer } from "@memora/core/runtime";
 import {
   createMemoryArtifactRepository,
@@ -69,7 +69,7 @@ import {
   resolveDatabasePath,
   resolveVectorSearch,
 } from "./config.js";
-import { throwVisibleError, toolErrorResult } from "./failures.js";
+import { reportMcpFailure, throwVisibleError, toolErrorResult } from "./failures.js";
 import { mcpMemoryRetrievalLayer } from "./retrieval.js";
 import type { RetrievalTrace } from "./retrieval.js";
 import { MemoraMcpTools, memoraMcpToolsLayer } from "./tools.js";
@@ -147,8 +147,9 @@ type McpToolsRuntime = ManagedRuntime.ManagedRuntime<MemoraMcpTools, unknown>;
 
 /**
  * Synchronous facade over MemoraMcpTools for callers that do not run Effect; only retrieveMemory
- * returns a Promise. A failed call throws (or rejects with) the error behind its tool error result:
- * a core error, or what a repository threw.
+ * returns a Promise. A failed call throws (or rejects with) the error behind it: a core error, or
+ * what a repository threw. Unlike a tool error result, which hides a repository's message from MCP
+ * clients, nothing is hidden or logged, since the caller runs in the same process.
  */
 export function createMemoraMcpServices(dependencies: MemoraMcpDependencies) {
   // The layer holds no resources, so the runtime needs no disposal.
@@ -353,16 +354,29 @@ function registerSurface(
     call: (tools: MemoraMcpToolsShape) => Effect.Effect<A, McpToolError>,
   ): Promise<Exit.Exit<A, unknown>> =>
     isClosed()
-      ? Promise.resolve(Exit.die(new Error("The MCP server is closed.")))
+      ? Promise.resolve(Exit.fail(new InternalError({ message: "The MCP server is closed." })))
       : runtime.runPromiseExit(Effect.flatMap(MemoraMcpTools, call));
 
   const runTool = <A extends Record<string, unknown>>(
+    toolName: string,
     call: (tools: MemoraMcpToolsShape) => Effect.Effect<A, McpToolError>,
   ): Promise<CallToolResult> =>
-    run(call).then((exit) => (Exit.isSuccess(exit) ? toolSuccessResult(exit.value) : toolErrorResult(exit.cause)));
+    run(call).then((exit) =>
+      Exit.isSuccess(exit) ? toolSuccessResult(exit.value) : toolErrorResult(exit.cause, toolName),
+    );
 
-  const readResource = <A>(call: (tools: MemoraMcpToolsShape) => Effect.Effect<A, McpToolError>): Promise<A> =>
-    run(call).then((exit) => (Exit.isSuccess(exit) ? exit.value : throwVisibleError(exit.cause)));
+  // The SDK answers a resource read that throws with a JSON-RPC error carrying the error's message.
+  const readResource = <A>(
+    resourceName: string,
+    call: (tools: MemoraMcpToolsShape) => Effect.Effect<A, McpToolError>,
+  ): Promise<A> =>
+    run(call).then((exit) => {
+      if (Exit.isSuccess(exit)) {
+        return exit.value;
+      }
+
+      throw reportMcpFailure(exit.cause, { methodName: "resources/read", targetName: resourceName });
+    });
 
   const tools = {
     create_memory_candidate: server.registerTool(
@@ -372,7 +386,7 @@ function registerSurface(
         inputSchema: createMemoryCandidateInputSchema,
         outputSchema: createMemoryCandidateOutputSchema,
       },
-      (input) => runTool((tools) => tools.createMemoryCandidate(input)),
+      (input) => runTool("create_memory_candidate", (tools) => tools.createMemoryCandidate(input)),
     ),
 
     get_memory: server.registerTool(
@@ -382,7 +396,7 @@ function registerSurface(
         inputSchema: getMemoryInputSchema,
         outputSchema: getMemoryOutputSchema,
       },
-      (input) => runTool((tools) => tools.getMemory(input)),
+      (input) => runTool("get_memory", (tools) => tools.getMemory(input)),
     ),
 
     get_memory_artifact: server.registerTool(
@@ -392,7 +406,7 @@ function registerSurface(
         inputSchema: getMemoryArtifactInputSchema,
         outputSchema: getMemoryArtifactOutputSchema,
       },
-      (input) => runTool((tools) => tools.getMemoryArtifact(input)),
+      (input) => runTool("get_memory_artifact", (tools) => tools.getMemoryArtifact(input)),
     ),
 
     get_skill_prompt: server.registerTool(
@@ -402,7 +416,7 @@ function registerSurface(
         inputSchema: getSkillPromptInputSchema,
         outputSchema: getSkillPromptOutputSchema,
       },
-      (input) => runTool((tools) => tools.getSkillPrompt(input)),
+      (input) => runTool("get_skill_prompt", (tools) => tools.getSkillPrompt(input)),
     ),
 
     list_memory_conflicts: server.registerTool(
@@ -412,7 +426,7 @@ function registerSurface(
         inputSchema: listMemoryConflictsInputSchema,
         outputSchema: listMemoryConflictsOutputSchema,
       },
-      (input) => runTool((tools) => tools.listMemoryConflicts(input)),
+      (input) => runTool("list_memory_conflicts", (tools) => tools.listMemoryConflicts(input)),
     ),
 
     retrieve_memory: server.registerTool(
@@ -422,7 +436,7 @@ function registerSurface(
         inputSchema: retrieveMemoryInputSchema,
         outputSchema: contextPacketSchema,
       },
-      (input) => runTool((tools) => tools.retrieveMemory(input)),
+      (input) => runTool("retrieve_memory", (tools) => tools.retrieveMemory(input)),
     ),
 
     suggest_skill_from_memories: server.registerTool(
@@ -432,7 +446,7 @@ function registerSurface(
         inputSchema: suggestSkillFromMemoriesInputSchema,
         outputSchema: suggestSkillFromMemoriesOutputSchema,
       },
-      (input) => runTool((tools) => tools.suggestSkillFromMemories(input)),
+      (input) => runTool("suggest_skill_from_memories", (tools) => tools.suggestSkillFromMemories(input)),
     ),
   };
 
@@ -570,7 +584,7 @@ function registerSurface(
         return createResourceResult(
           uri,
           getMemoryArtifactOutputSchema,
-          await readResource((tools) => tools.getMemoryArtifact(input)),
+          await readResource("memory_artifact", (tools) => tools.getMemoryArtifact(input)),
         );
       },
     ),
@@ -584,7 +598,11 @@ function registerSurface(
       },
       async (uri, variables) => {
         const input = { memoryId: readTemplateVariable(variables, "memoryId") };
-        return createResourceResult(uri, getMemoryOutputSchema, await readResource((tools) => tools.getMemory(input)));
+        return createResourceResult(
+          uri,
+          getMemoryOutputSchema,
+          await readResource("memory", (tools) => tools.getMemory(input)),
+        );
       },
     ),
 
@@ -605,7 +623,7 @@ function registerSurface(
         return createResourceResult(
           uri,
           projectMemoriesResourceOutputSchema,
-          await readResource((tools) => tools.getProjectMemoriesResource(input)),
+          await readResource("project_memories", (tools) => tools.getProjectMemoriesResource(input)),
         );
       },
     ),
@@ -622,7 +640,7 @@ function registerSurface(
         return createResourceResult(
           uri,
           skillResourceOutputSchema,
-          await readResource((tools) => tools.getSkillResource(input)),
+          await readResource("skill", (tools) => tools.getSkillResource(input)),
         );
       },
     ),

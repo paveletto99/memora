@@ -12,7 +12,7 @@ import {
   WebStandardStreamableHTTPServerTransport,
 } from "@modelcontextprotocol/server";
 import type { JSONRPCMessage, McpServer, MessageExtraInfo, RequestId, Transport } from "@modelcontextprotocol/server";
-import { Deferred, Effect, Predicate } from "effect";
+import { Cause, Deferred, Effect, Predicate } from "effect";
 import type { CliOptions } from "./config.js";
 import { recordMcpHttpResponse } from "./observability.js";
 
@@ -110,21 +110,26 @@ async function handleRequest(
     await writeWebResponse(webResponse, response);
     recordMcpHttpResponse({ ...routeInfo, statusCode: webResponse.status });
   } catch (error) {
+    // The error's message can name files or hosts, so the client gets a reference to the log record.
+    const reference = crypto.randomUUID();
+
     response.statusCode = 500;
     response.setHeader("content-type", "application/json");
     response.end(
       JSON.stringify({
-        error: error instanceof Error ? error.message : "Unknown error",
+        error: `Unexpected server failure (reference ${reference}). See the server logs for details.`,
       }),
     );
     recordMcpHttpResponse({ ...routeInfo, statusCode: 500 });
     logger.error("mcp_http_request_failed", () => ({
+      cause: Cause.pretty(Cause.die(error)),
       error: {
         type: error instanceof Error ? error.name : "_OTHER",
       },
       http: {
         route: routeInfo.route,
       },
+      reference,
     }));
   }
 }
