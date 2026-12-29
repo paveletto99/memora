@@ -166,6 +166,8 @@ The CLI starts OpenTelemetry before loading the MCP server surface. Configure OT
 
 Tool, prompt, and resource handlers extract W3C context from MCP request metadata (`_meta.traceparent`, `_meta.tracestate`, and `_meta.baggage`) so spans can correlate with Copilot GenAI traces when the client forwards that metadata.
 
+Each tool call, prompt request, and resource read runs in a `tools/call <tool>`, `prompts/get <prompt>`, or `resources/read <resource>` span that parents the spans of the work it does. It records the `mcp.server.operation.*` metrics (tool calls also `mcp.tool.*`) and logs its start and end under `memora.mcp.observability`. Spans and metrics report the transport the CLI serves; an embedder passes `transport` to `makeMcpServer`, or `MEMORA_MCP_TRANSPORT`, then `MCP_TRANSPORT`, applies. The protocol version comes from `MCP_PROTOCOL_VERSION`, then `MEMORA_MCP_PROTOCOL_VERSION`, and defaults to `2025-06-18`.
+
 ## Tool Usage
 
 The server returns structured JSON in MCP `structuredContent` and a text rendering of that same payload in `content`.

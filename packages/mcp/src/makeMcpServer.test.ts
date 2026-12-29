@@ -35,18 +35,46 @@ type FailureLogProperties = {
   readonly reference?: string;
 };
 
-const { failureLogMock } = vi.hoisted(() => ({
+// The properties of an operation's start or end record.
+type OperationLogProperties = {
+  readonly error?: { readonly type: string };
+  readonly mcp: {
+    readonly methodName: string;
+    readonly result?: string;
+    readonly targetName: string;
+    readonly traceContext: string;
+    readonly transport: string;
+  };
+};
+
+const { failureLogMock, operationLogMock } = vi.hoisted(() => ({
   failureLogMock: vi.fn<(message: string, properties: FailureLogProperties) => void>(),
+  operationLogMock: vi.fn<(level: "info" | "warn", message: string, properties: OperationLogProperties) => void>(),
 }));
 
-// Captures what the server logs for failed requests under `memora.mcp.server`; other loggers stay real.
+// Captures what the server logs for failed requests (`memora.mcp.server`) and for each operation
+// (`memora.mcp.observability`); other loggers stay real.
 vi.mock("@memora/core/logger", async (importOriginal) => {
   const actual = await importOriginal<{ getLogger: typeof getLogger }>();
+  const operationLogger = {
+    info: (message: string, properties: () => OperationLogProperties) =>
+      operationLogMock("info", message, properties()),
+    warn: (message: string, properties: () => OperationLogProperties) =>
+      operationLogMock("warn", message, properties()),
+  };
 
   return {
     ...actual,
-    getLogger: (...args: Parameters<typeof actual.getLogger>) =>
-      [args[0]].flat().join(".") === "mcp.server" ? { error: failureLogMock } : actual.getLogger(...args),
+    getLogger: (...args: Parameters<typeof actual.getLogger>) => {
+      switch ([args[0]].flat().join(".")) {
+        case "mcp.observability":
+          return operationLogger;
+        case "mcp.server":
+          return { error: failureLogMock };
+        default:
+          return actual.getLogger(...args);
+      }
+    },
   };
 });
 
@@ -78,6 +106,11 @@ const inMemoryRepositories = Effect.gen(function* () {
 
   return createDatabaseRepositories(connection);
 });
+
+// What an operation's log records say about it when the server reports the `http` transport.
+function httpOperation(methodName: string, targetName: string, traceContext = "absent") {
+  return { methodName, targetName, traceContext, transport: "http" };
+}
 
 function toolError(code: MemoraErrorCode, message: string) {
   return {
@@ -128,8 +161,12 @@ const connectClient = Effect.fnUntraced(function* (server: McpServer) {
   transport.onmessage?.({ jsonrpc: "2.0", method: "notifications/initialized" });
 
   return {
-    callTool: (name: string, toolArguments: JSONRPCRequest["params"]) =>
-      request("tools/call", { arguments: toolArguments, name }).pipe(
+    callTool: (name: string, toolArguments: JSONRPCRequest["params"], meta?: JSONRPCRequest["params"]) =>
+      request("tools/call", { _meta: meta, arguments: toolArguments, name }).pipe(
+        Effect.map((response) => ("result" in response ? response.result : response.error)),
+      ),
+    getPrompt: (name: string, promptArguments: Record<string, string>) =>
+      request("prompts/get", { arguments: promptArguments, name }).pipe(
         Effect.map((response) => ("result" in response ? response.result : response.error)),
       ),
     readResource: (uri: string) =>
@@ -153,7 +190,43 @@ const corruptRepositories = Effect.map(inMemoryRepositories, (repositories) => (
 describe("makeMcpServer", () => {
   beforeEach(() => {
     failureLogMock.mockClear();
+    operationLogMock.mockClear();
   });
+
+  it.effect("observes each tool call, resource read, and prompt with its transport and trace context", () =>
+    Effect.gen(function* () {
+      const repositories = yield* inMemoryRepositories;
+      const { server } = yield* makeMcpServer({ caller: CALLER, repositories, transport: "http" });
+      const client = yield* connectClient(server);
+      yield* client.callTool(
+        "list_memory_conflicts",
+        { projectId: "project-1" },
+        { traceparent: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01" },
+      );
+      yield* client.callTool("get_memory", { memoryId: "memory-1" });
+      yield* client.readResource("memory://memory/memory-1");
+      yield* client.getPrompt("use_team_memory", { query: "release checklist", teamId: "team-1" });
+
+      const conflicts = httpOperation("tools/call", "list_memory_conflicts", "present");
+      const getMemory = httpOperation("tools/call", "get_memory");
+      const memoryResource = httpOperation("resources/read", "memory");
+      const prompt = httpOperation("prompts/get", "use_team_memory");
+      expect(operationLogMock.mock.calls).toEqual([
+        ["info", "mcp_tool_call_started", { mcp: conflicts }],
+        ["info", "mcp_tool_call_completed", { mcp: { ...conflicts, result: "ok" } }],
+        ["info", "mcp_tool_call_started", { mcp: getMemory }],
+        ["warn", "mcp_tool_call_completed", { mcp: { ...getMemory, result: "error" } }],
+        ["info", "mcp_operation_started", { mcp: memoryResource }],
+        [
+          "warn",
+          "mcp_operation_failed",
+          { error: { type: expect.any(String) }, mcp: { ...memoryResource, result: "error" } },
+        ],
+        ["info", "mcp_operation_started", { mcp: prompt }],
+        ["info", "mcp_operation_completed", { mcp: { ...prompt, result: "ok" } }],
+      ]);
+    }),
+  );
 
   it.effect("reports each core error a tool call fails with as `<Tag>: <message>`", () =>
     Effect.gen(function* () {

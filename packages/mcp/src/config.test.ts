@@ -7,6 +7,7 @@ import {
   environmentConfigProvider,
   resolveCaller,
   resolveDatabasePath,
+  resolveObservationSettings,
   resolveVectorSearch,
 } from "./config.js";
 
@@ -251,6 +252,54 @@ describe("cliObservabilitySettings", () => {
       }
 
       expect(telemetry).toEqual({ "": true, "0": true, false: false, FALSE: true, no: true });
+    }),
+  );
+});
+
+function observationSettings(transport: "http" | "sse" | "stdio" | undefined, env: Record<string, string>) {
+  return resolveObservationSettings(transport).pipe(Effect.provide(environment(env)));
+}
+
+describe("resolveObservationSettings", () => {
+  it.effect("reports the transport option over MEMORA_MCP_TRANSPORT, then MCP_TRANSPORT", () =>
+    Effect.gen(function* () {
+      const env = { MCP_TRANSPORT: "sse", MEMORA_MCP_TRANSPORT: "http" };
+
+      expect((yield* observationSettings("stdio", env)).transport).toBe("stdio");
+      expect((yield* observationSettings(undefined, env)).transport).toBe("http");
+      expect(
+        (yield* observationSettings(undefined, { MCP_TRANSPORT: "sse", MEMORA_MCP_TRANSPORT: "" })).transport,
+      ).toBe("sse");
+    }),
+  );
+
+  it.effect("counts tcp as http and any other transport as stdio", () =>
+    Effect.gen(function* () {
+      const transports: Record<string, string> = {};
+
+      for (const value of ["tcp", "websocket", "HTTP"]) {
+        transports[value] = (yield* observationSettings(undefined, { MEMORA_MCP_TRANSPORT: value })).transport;
+      }
+
+      expect(transports).toEqual({ HTTP: "stdio", tcp: "http", websocket: "stdio" });
+      expect((yield* observationSettings(undefined, {})).transport).toBe("stdio");
+    }),
+  );
+
+  it.effect("reads the protocol version from MCP_PROTOCOL_VERSION, then MEMORA_MCP_PROTOCOL_VERSION", () =>
+    Effect.gen(function* () {
+      const versions: Array<Record<string, string>> = [
+        { MCP_PROTOCOL_VERSION: " 2025-11-25 ", MEMORA_MCP_PROTOCOL_VERSION: "2025-03-26" },
+        { MCP_PROTOCOL_VERSION: " ", MEMORA_MCP_PROTOCOL_VERSION: " 2025-03-26 " },
+        {},
+      ];
+      const protocolVersions: Array<string> = [];
+
+      for (const env of versions) {
+        protocolVersions.push((yield* observationSettings(undefined, env)).protocolVersion);
+      }
+
+      expect(protocolVersions).toEqual(["2025-11-25", "2025-03-26", "2025-06-18"]);
     }),
   );
 });

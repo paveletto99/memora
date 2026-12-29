@@ -1,5 +1,7 @@
+import type { McpTransport } from "@memora/core";
 import { InternalError, ValidationError } from "@memora/core/domain";
 import { Config, ConfigProvider, Effect, Option } from "effect";
+import type { McpObservationSettings } from "./observability.js";
 import type { CallerIdentity } from "./tools.js";
 
 // How the MCP server and its CLI read their settings from the environment. Every variable keeps the
@@ -11,6 +13,7 @@ export const MCP_SERVER_VERSION = process.env.npm_package_version ?? "0.0.0";
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 5173;
 const DEFAULT_SERVICE_NAME = "apps-mcp";
+const DEFAULT_MCP_PROTOCOL_VERSION = "2025-06-18";
 
 export type TransportMode = "http" | "stdio";
 
@@ -127,3 +130,38 @@ export const cliObservabilitySettings = Effect.gen(function* () {
     telemetryEnabled: !Option.contains(telemetryEnabled, "false"),
   };
 });
+
+/**
+ * The transport and MCP protocol version that operation spans, metrics, and logs report. The
+ * `transport` option wins over MEMORA_MCP_TRANSPORT, then MCP_TRANSPORT (`http`, `sse`, or `stdio`;
+ * `tcp` counts as `http` and anything else as `stdio`). The protocol version is MCP_PROTOCOL_VERSION,
+ * else MEMORA_MCP_PROTOCOL_VERSION, skipping blank values and trimming the one used, else 2025-06-18.
+ */
+export const resolveObservationSettings = Effect.fnUntraced(function* (transport: McpTransport | undefined) {
+  const memoraTransport = yield* Config.option(Config.String("MEMORA_MCP_TRANSPORT"));
+  const mcpTransport = yield* Config.option(Config.String("MCP_TRANSPORT"));
+  const protocolVersion = [
+    yield* Config.option(Config.String("MCP_PROTOCOL_VERSION")),
+    yield* Config.option(Config.String("MEMORA_MCP_PROTOCOL_VERSION")),
+  ]
+    .map((value) => Option.getOrElse(value, () => "").trim())
+    .find((value) => value.length > 0);
+
+  return {
+    protocolVersion: protocolVersion ?? DEFAULT_MCP_PROTOCOL_VERSION,
+    transport: transport ?? toMcpTransport(Option.getOrUndefined(Option.orElse(memoraTransport, () => mcpTransport))),
+  } satisfies McpObservationSettings;
+});
+
+function toMcpTransport(value: string | undefined): McpTransport {
+  switch (value) {
+    case "http":
+    case "sse":
+    case "stdio":
+      return value;
+    case "tcp":
+      return "http";
+    default:
+      return "stdio";
+  }
+}

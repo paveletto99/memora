@@ -102,7 +102,7 @@ const serve = Effect.fnUntraced(function* (argv: ReadonlyArray<string>) {
   const [{ makeMcpServer }, { serveHttp, serveStdio }] = yield* Effect.promise(() =>
     Promise.all([import("./server.js"), import("./transports.js")]),
   );
-  const { server } = yield* makeMcpServer();
+  const { server } = yield* makeMcpServer({ transport: options.mode });
 
   if (options.mode === "http") {
     return yield* serveHttp(server, options);

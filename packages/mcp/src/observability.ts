@@ -1,12 +1,22 @@
 import { observeMcpOperation, observeMcpTool, recordHttpResponseMetric } from "@memora/core";
 import type { McpTraceCarrier, McpTransport } from "@memora/core";
 import { getLogger } from "@memora/core/logger";
-import { Predicate } from "effect";
+import type { RequestMeta, ServerContext } from "@modelcontextprotocol/server";
+
+/** The transport and MCP protocol version that operation spans, metrics, and logs report. */
+export type McpObservationSettings = {
+  readonly protocolVersion: string;
+  readonly transport: McpTransport;
+};
+
+/** The part of the SDK's request context that observations read. */
+export type McpRequestContext = Pick<ServerContext, "sessionId"> & {
+  readonly mcpReq: Pick<ServerContext["mcpReq"], "_meta" | "id">;
+};
 
 type ObservationTarget = {
-  extra?: unknown;
-  rawInput?: unknown;
-  transport?: McpTransport;
+  readonly context: McpRequestContext;
+  readonly settings: McpObservationSettings;
 };
 
 type McpMethodName = "prompts/get" | "resources/read" | "tools/call";
@@ -20,28 +30,14 @@ type OperationLogProperties = {
   };
 };
 
-const DEFAULT_MCP_PROTOCOL_VERSION = "2025-06-18";
 const TRACE_CARRIER_KEYS = ["traceparent", "tracestate", "baggage"] as const;
 const operationLogger = getLogger(["mcp", "observability"]);
 
-export function resolveMcpTransport(transport?: McpTransport): McpTransport {
-  if (transport) {
-    return transport;
-  }
-
-  const envTransport = process.env.MEMORA_MCP_TRANSPORT ?? process.env.MCP_TRANSPORT;
-
-  if (envTransport === "http" || envTransport === "sse" || envTransport === "stdio") {
-    return envTransport;
-  }
-
-  if (envTransport === "tcp") {
-    return "http";
-  }
-
-  return "stdio";
-}
-
+/**
+ * Runs a tool call inside a `tools/call <tool>` span that continues the W3C trace context in the
+ * request's `_meta`, records the `mcp.tool.*` and `mcp.server.operation.*` metrics, and logs its start
+ * and end under `memora.mcp.observability`. An error result counts as a failed call.
+ */
 export async function observeRegisteredMcpTool<T>(
   options: ObservationTarget & {
     execute: () => Promise<T>;
@@ -49,8 +45,8 @@ export async function observeRegisteredMcpTool<T>(
     toolName: string;
   },
 ): Promise<T> {
-  const traceCarrier = extractMcpTraceCarrier(options.extra, options.rawInput);
-  const transport = resolveMcpTransport(options.transport);
+  const traceCarrier = extractMcpTraceCarrier(options.context.mcpReq._meta);
+  const { protocolVersion, transport } = options.settings;
   const logProperties = createOperationLogProperties("tools/call", options.toolName, transport, traceCarrier);
 
   operationLogger.info("mcp_tool_call_started", () => logProperties);
@@ -59,9 +55,9 @@ export async function observeRegisteredMcpTool<T>(
     const result = await observeMcpTool({
       execute: options.execute,
       isErrorResult: options.isErrorResult,
-      protocolVersion: getMcpProtocolVersion(),
-      requestId: getRequestId(options.extra),
-      sessionId: getSessionId(options.extra),
+      protocolVersion,
+      requestId: options.context.mcpReq.id,
+      sessionId: getSessionId(options.context),
       toolName: options.toolName,
       traceCarrier,
       transport,
@@ -96,6 +92,7 @@ export async function observeRegisteredMcpTool<T>(
   }
 }
 
+/** Runs a prompt request inside a `prompts/get <prompt>` span, as `observeRegisteredMcpResource` does. */
 export async function observeRegisteredMcpPrompt<T>(
   options: ObservationTarget & {
     execute: () => Promise<T>;
@@ -109,6 +106,11 @@ export async function observeRegisteredMcpPrompt<T>(
   });
 }
 
+/**
+ * Runs a resource read inside a `resources/read <resource>` span that continues the W3C trace context
+ * in the request's `_meta`, records the `mcp.server.operation.*` metrics, and logs its start and end
+ * under `memora.mcp.observability`. A thrown error counts as a failed read.
+ */
 export async function observeRegisteredMcpResource<T>(
   options: ObservationTarget & {
     execute: () => Promise<T>;
@@ -131,20 +133,14 @@ export function recordMcpHttpResponse(input: {
   recordHttpResponseMetric(input);
 }
 
-export function extractMcpTraceCarrier(...sources: Array<unknown>): McpTraceCarrier | undefined {
+/** The W3C trace context (`traceparent`, `tracestate`, `baggage`) a request carries in its `_meta`. */
+export function extractMcpTraceCarrier(meta: RequestMeta | undefined): McpTraceCarrier | undefined {
   const carrier: McpTraceCarrier = {};
 
-  for (const source of sources) {
-    const metadata = extractMetadata(source);
-    if (!metadata) {
-      continue;
-    }
-
-    for (const key of TRACE_CARRIER_KEYS) {
-      const value = metadata[key];
-      if (typeof value === "string" && value.trim().length > 0) {
-        carrier[key] = value;
-      }
+  for (const key of TRACE_CARRIER_KEYS) {
+    const value = meta?.[key];
+    if (typeof value === "string" && value.trim().length > 0) {
+      carrier[key] = value;
     }
   }
 
@@ -158,8 +154,8 @@ async function observeRegisteredMcpOperation<T>(
     targetName: string;
   },
 ): Promise<T> {
-  const traceCarrier = extractMcpTraceCarrier(options.extra, options.rawInput);
-  const transport = resolveMcpTransport(options.transport);
+  const traceCarrier = extractMcpTraceCarrier(options.context.mcpReq._meta);
+  const { protocolVersion, transport } = options.settings;
   const logProperties = createOperationLogProperties(options.methodName, options.targetName, transport, traceCarrier);
 
   operationLogger.info("mcp_operation_started", () => logProperties);
@@ -169,9 +165,9 @@ async function observeRegisteredMcpOperation<T>(
       attributes: options.methodName === "prompts/get" ? { "gen_ai.prompt.name": options.targetName } : undefined,
       execute: options.execute,
       methodName: options.methodName,
-      protocolVersion: getMcpProtocolVersion(),
-      requestId: getRequestId(options.extra),
-      sessionId: getSessionId(options.extra),
+      protocolVersion,
+      requestId: options.context.mcpReq.id,
+      sessionId: getSessionId(options.context),
       targetName: options.targetName,
       traceCarrier,
       transport,
@@ -215,43 +211,13 @@ function createOperationLogProperties(
   };
 }
 
-function extractMetadata(source: unknown) {
-  if (Predicate.hasProperty(source, "_meta") && Predicate.isObject(source._meta)) {
-    return source._meta;
-  }
+function getSessionId(context: McpRequestContext): string | undefined {
+  const { sessionId } = context;
 
-  if (
-    Predicate.hasProperty(source, "params") &&
-    Predicate.hasProperty(source.params, "_meta") &&
-    Predicate.isObject(source.params._meta)
-  ) {
-    return source.params._meta;
-  }
-
-  return undefined;
+  return sessionId !== undefined && sessionId.trim().length > 0 ? sessionId : undefined;
 }
 
-function getRequestId(extra: unknown): string | number | undefined {
-  const requestId = Predicate.hasProperty(extra, "requestId") ? extra.requestId : undefined;
-
-  return typeof requestId === "string" || typeof requestId === "number" ? requestId : undefined;
-}
-
-function getSessionId(extra: unknown): string | undefined {
-  const sessionId = Predicate.hasProperty(extra, "sessionId") ? extra.sessionId : undefined;
-
-  return typeof sessionId === "string" && sessionId.trim().length > 0 ? sessionId : undefined;
-}
-
-function getMcpProtocolVersion(): string {
-  return (
-    process.env.MCP_PROTOCOL_VERSION?.trim() ||
-    process.env.MEMORA_MCP_PROTOCOL_VERSION?.trim() ||
-    DEFAULT_MCP_PROTOCOL_VERSION
-  );
-}
-
-function getSafeErrorProperties(error: unknown): Record<string, string> {
+function getSafeErrorProperties(error: unknown): { readonly type: string } {
   if (error instanceof Error) {
     return {
       type: error.name || "Error",
