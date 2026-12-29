@@ -29,6 +29,7 @@
     "@memora/db": "workspace:*",
     "@memora/retrieval": "workspace:*",
     "@memora/schemas": "workspace:*",
+    "dotenv": "catalog:",
     "effect": "catalog:",
     "graphql": "^16.11.0"
   },
