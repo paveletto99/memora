@@ -2,7 +2,6 @@
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
-import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { pathToFileURL } from "node:url";
 import { getLogger, initializeLogger } from "@memora/core/logger";
 import { config } from "dotenv";
@@ -135,13 +134,14 @@ async function writeWebResponse(response: Response, nodeResponse: ServerResponse
     nodeResponse.setHeader(key, value);
   }
 
-  if (!response.body) {
+  const { body } = response;
+  if (!body) {
     nodeResponse.end();
     return;
   }
 
   await new Promise<void>((resolve, reject) => {
-    Readable.fromWeb(response.body as unknown as NodeReadableStream).pipe(nodeResponse);
+    Readable.fromWeb(body).pipe(nodeResponse);
     nodeResponse.on("finish", resolve);
     nodeResponse.on("error", reject);
   });

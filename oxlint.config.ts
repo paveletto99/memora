@@ -24,7 +24,6 @@ export default defineConfig({
     // Temporarily off while adopting the preset; each rule is enabled or justified in its own commit.
     "@nkzw/no-instanceof": "off",
     "import/consistent-type-specifier-style": "off",
-    "quality/no-chained-type-assertions": "off",
     "quality/no-unknown-returns": "off",
     "quality/no-unsafe-dictionary-type": "off",
     "typescript/array-type": "off",
