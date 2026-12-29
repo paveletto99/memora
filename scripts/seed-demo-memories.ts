@@ -43,10 +43,6 @@ const DEFAULT_USER_ID = "demo-seed";
 const SEED_TIMESTAMP = "2026-06-09T12:00:00.000Z";
 
 const demoSources: Record<string, DemoSource> = {
-  biome: {
-    title: "Biome documentation",
-    url: "https://biomejs.dev/",
-  },
   graphql: {
     title: "GraphQL Specification and GraphQL Learn",
     url: "https://spec.graphql.org/",
@@ -62,6 +58,10 @@ const demoSources: Record<string, DemoSource> = {
   otel: {
     title: "OpenTelemetry specification and semantic conventions",
     url: "https://opentelemetry.io/docs/specs/",
+  },
+  oxc: {
+    title: "Oxc documentation for oxlint and oxfmt",
+    url: "https://oxc.rs/",
   },
   pnpmTurbo: {
     title: "pnpm workspace docs and Turborepo docs",
@@ -236,17 +236,18 @@ const demoMemories: ReadonlyArray<DemoMemory> = [
   },
   {
     body: [
-      "Use Biome as the formatting and lint gate for TypeScript support files, package manifests, and configured web files. Keep checks focused when generated output or framework artifacts would create noisy diagnostics outside the changed surface.",
-      "This memory is paraphrased from Biome documentation on format, lint, and check commands, adapted to this workspace's focused lint scripts.",
-      `Sources: ${demoSources.biome.title} (${demoSources.biome.url}).`,
-      "Demo queries: Biome check, lint, formatting, generated output, focused validation.",
+      "Use `pnpm format` (oxfmt) and `pnpm lint` (oxlint with `@cloudflare/oxlint-config`, configured in `oxlint.config.ts`) as the formatting and lint gate. Type-aware lint rules resolve `@memora/*` packages through `dist/`, so `pnpm lint` builds `packages/*` first; build a package's workspace dependencies before linting it on its own with `pnpm exec oxlint <path>`.",
+      "This memory is paraphrased from the workspace's development commands and the Oxc documentation for oxlint and oxfmt.",
+      `Sources: ${demoSources.oxc.title} (${demoSources.oxc.url}).`,
+      "Demo queries: oxlint, oxfmt, lint, formatting, type-aware rules, focused validation.",
     ].join("\n\n"),
-    id: "demo-memory-biome-focused-checks",
-    sourceSpan: "biome-source-pack#focused-checks",
-    sourceTitle: demoSources.biome.title,
-    sourceUrl: demoSources.biome.url,
-    summary: "Use Biome for focused checks and avoid noisy generated/framework output during validation.",
-    title: "Run focused Biome checks for changed surfaces",
+    id: "demo-memory-oxc-lint-format-gate",
+    sourceSpan: "oxc-source-pack#lint-format-gate",
+    sourceTitle: demoSources.oxc.title,
+    sourceUrl: demoSources.oxc.url,
+    summary:
+      "Format with oxfmt and lint with oxlint; build workspace packages first so type-aware rules see their types.",
+    title: "Run oxfmt and oxlint as the lint gate",
     type: "coding_convention",
     visibility: "team",
   },

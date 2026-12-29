@@ -150,7 +150,7 @@ Optional but recommended for a richer live demo: seed 10 approved, source-attrib
 pnpm seed:demo -- --database "$MEMORA_DATABASE_PATH" --team team-context-engine --project memora
 ```
 
-The seed script inserts approved memories and searchable chunks for TypeScript, Svelte 5, SvelteKit, GraphQL, SQLite FTS5, MCP, OpenTelemetry, Vitest, pnpm/Turbo, and Biome. It is idempotent, so it can be rerun before a demo.
+The seed script inserts approved memories and searchable chunks for TypeScript, Svelte 5, SvelteKit, GraphQL, SQLite FTS5, MCP, OpenTelemetry, Vitest, pnpm/Turbo, and oxlint/oxfmt. It is idempotent, so it can be rerun before a demo.
 
 ### 3. Start the GraphQL API
 
