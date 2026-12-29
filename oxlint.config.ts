@@ -23,6 +23,8 @@ export default defineConfig({
   rules: {
     // Temporarily off while adopting the preset; each rule is enabled or justified in its own commit.
     "quality/no-unsafe-dictionary-type": "off",
+    // Deferred to the Effect migration: Schema decoding replaces the remaining unchecked casts of
+    // parsed JSON, SQLite rows, GraphQL results and MCP tool payloads. Enabled once those land.
     "typescript/no-unsafe-type-assertion": "off",
   },
 });
