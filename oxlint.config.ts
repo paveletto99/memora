@@ -28,7 +28,6 @@ export default defineConfig({
     "quality/no-unknown-returns": "off",
     "quality/no-unsafe-dictionary-type": "off",
     "typescript/array-type": "off",
-    "typescript/no-unsafe-return": "off",
     "typescript/no-unsafe-type-assertion": "off",
   },
 });
