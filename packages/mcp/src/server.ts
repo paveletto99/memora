@@ -62,7 +62,13 @@ import type {
 import { ConfigProvider, Effect, Exit, Layer, ManagedRuntime, Scope, Tracer } from "effect";
 import type { Config } from "effect";
 import type { ZodType } from "zod";
-import { environmentConfigProvider, resolveCaller, resolveDatabasePath, resolveVectorSearch } from "./config.js";
+import {
+  environmentConfigProvider,
+  MCP_SERVER_VERSION,
+  resolveCaller,
+  resolveDatabasePath,
+  resolveVectorSearch,
+} from "./config.js";
 import { throwVisibleError, toolErrorResult } from "./failures.js";
 import { mcpMemoryRetrievalLayer } from "./retrieval.js";
 import type { RetrievalTrace } from "./retrieval.js";
@@ -86,7 +92,6 @@ export type { RetrievalTrace } from "./retrieval.js";
 export type { CallerIdentity } from "./tools.js";
 
 const MCP_SERVER_NAME = "memora";
-const DEFAULT_SERVER_VERSION = process.env.npm_package_version ?? "0.0.0";
 
 export type MemoraMcpDependencies = {
   embeddingProvider?: DenseEmbeddingProvider;
@@ -225,7 +230,7 @@ export const makeMcpServer = Effect.fnUntraced(function* (options: CreateMcpServ
 
   const server = new McpServer({
     name: MCP_SERVER_NAME,
-    version: DEFAULT_SERVER_VERSION,
+    version: MCP_SERVER_VERSION,
   });
 
   return { registered: registerSurface(server, runtime), server };

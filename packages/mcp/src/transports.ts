@@ -1,0 +1,289 @@
+import { createServer } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import { Readable } from "node:stream";
+import type { Writable } from "node:stream";
+import { getLogger } from "@memora/core/logger";
+import {
+  isJSONRPCErrorResponse,
+  isJSONRPCNotification,
+  isJSONRPCRequest,
+  isJSONRPCResultResponse,
+  StdioServerTransport,
+  WebStandardStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/server";
+import type { JSONRPCMessage, McpServer, MessageExtraInfo, RequestId, Transport } from "@modelcontextprotocol/server";
+import { Deferred, Effect, Predicate } from "effect";
+import type { CliOptions } from "./config.js";
+import { recordMcpHttpResponse } from "./observability.js";
+
+// The CLI's transports. Each serves the MCP server for the life of the surrounding scope and closes
+// what it opened when the scope closes.
+
+const logger = getLogger(["mcp", "entrypoint"]);
+
+/**
+ * Serves `server` over streamable HTTP at `/mcp`, one MCP session per process, with `/health` beside
+ * it, until interrupted.
+ */
+export const serveHttp = Effect.fnUntraced(function* (server: McpServer, options: CliOptions) {
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    sessionIdGenerator: () => crypto.randomUUID(),
+  });
+
+  yield* connect(server, transport);
+  yield* Effect.acquireRelease(
+    listenHttp(
+      createServer((request, response) => {
+        void handleRequest(transport, request, response, options);
+      }),
+      options,
+    ),
+    closeHttp,
+  );
+  yield* Effect.logInfo(`memora MCP HTTP server listening on http://${options.host}:${options.port}/mcp`);
+
+  return yield* Effect.never;
+});
+
+/**
+ * Serves `server` over stdin and stdout until stdin ends and every request read from it has been
+ * answered, or until the transport closes because stdout failed.
+ */
+export const serveStdio = Effect.fnUntraced(function* (
+  server: McpServer,
+  stdin: Readable = process.stdin,
+  stdout: Writable = process.stdout,
+) {
+  const transport = new DrainingStdioTransport(stdin, stdout);
+
+  yield* connect(server, transport);
+  yield* Deferred.await(transport.drained);
+});
+
+/** Connects `server` to `transport` until the scope closes. Closing the server closes the transport. */
+function connect(server: McpServer, transport: Transport) {
+  return Effect.acquireRelease(
+    Effect.promise(() => server.connect(transport)),
+    () => Effect.promise(() => server.close()),
+  );
+}
+
+function listenHttp(httpServer: Server, options: CliOptions): Effect.Effect<Server, Error> {
+  return Effect.callback<Server, Error>((resume) => {
+    httpServer.once("error", (error) => resume(Effect.fail(error)));
+    httpServer.listen(options.port, options.host, () => resume(Effect.succeed(httpServer)));
+  });
+}
+
+function closeHttp(httpServer: Server): Effect.Effect<void> {
+  return Effect.callback<void>((resume) => {
+    httpServer.close(() => resume(Effect.void));
+    // close() waits for open connections to end, and a client may hold an SSE stream open for good.
+    httpServer.closeAllConnections();
+  });
+}
+
+async function handleRequest(
+  transport: WebStandardStreamableHTTPServerTransport,
+  request: IncomingMessage,
+  response: ServerResponse,
+  options: CliOptions,
+): Promise<void> {
+  const routeInfo = getHttpRouteInfo(request, options);
+
+  try {
+    if (routeInfo.route === "/health") {
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ status: "ok", transport: "http" }));
+      recordMcpHttpResponse({ ...routeInfo, statusCode: 200 });
+      return;
+    }
+
+    if (routeInfo.route === "unmatched") {
+      response.statusCode = 404;
+      response.end("Not Found");
+      recordMcpHttpResponse({ ...routeInfo, statusCode: 404 });
+      return;
+    }
+
+    const webResponse = await transport.handleRequest(toWebRequest(request));
+    await writeWebResponse(webResponse, response);
+    recordMcpHttpResponse({ ...routeInfo, statusCode: webResponse.status });
+  } catch (error) {
+    response.statusCode = 500;
+    response.setHeader("content-type", "application/json");
+    response.end(
+      JSON.stringify({
+        error: error instanceof Error ? error.message : "Unknown error",
+      }),
+    );
+    recordMcpHttpResponse({ ...routeInfo, statusCode: 500 });
+    logger.error("mcp_http_request_failed", () => ({
+      error: {
+        type: error instanceof Error ? error.name : "_OTHER",
+      },
+      http: {
+        route: routeInfo.route,
+      },
+    }));
+  }
+}
+
+function getHttpRouteInfo(
+  request: IncomingMessage,
+  options: CliOptions,
+): { method: string; route: string; routeGroup: string } {
+  const url = new URL(request.url ?? "/", `http://${request.headers.host ?? options.host}`);
+  const method = request.method ?? "GET";
+
+  if (url.pathname === "/health") {
+    return { method, route: "/health", routeGroup: "health" };
+  }
+
+  if (url.pathname === "/mcp") {
+    return { method, route: "/mcp", routeGroup: "mcp" };
+  }
+
+  return { method, route: "unmatched", routeGroup: "unmatched" };
+}
+
+function toWebRequest(request: IncomingMessage): Request {
+  const headers = new Headers();
+
+  for (const [key, value] of Object.entries(request.headers)) {
+    if (Array.isArray(value)) {
+      for (const headerValue of value) {
+        headers.append(key, headerValue);
+      }
+      continue;
+    }
+
+    if (typeof value === "string") {
+      headers.set(key, value);
+    }
+  }
+
+  const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
+  const method = request.method ?? "GET";
+  const hasBody = method !== "GET" && method !== "HEAD";
+  const init: RequestInit & { duplex?: "half" } = {
+    headers,
+    method,
+  };
+
+  if (hasBody) {
+    init.body = Readable.toWeb(request);
+    init.duplex = "half";
+  }
+
+  return new Request(url, init);
+}
+
+async function writeWebResponse(response: Response, nodeResponse: ServerResponse): Promise<void> {
+  nodeResponse.statusCode = response.status;
+  nodeResponse.statusMessage = response.statusText;
+
+  for (const [key, value] of response.headers.entries()) {
+    nodeResponse.setHeader(key, value);
+  }
+
+  const { body } = response;
+  if (!body) {
+    nodeResponse.end();
+    return;
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    Readable.fromWeb(body).pipe(nodeResponse);
+    nodeResponse.on("finish", resolve);
+    nodeResponse.on("error", reject);
+  });
+}
+
+/**
+ * StdioServerTransport that also tells when it may close: `drained` completes once stdin has ended
+ * and every request read from it has been answered (or cancelled), or once the transport has closed
+ * because stdout failed. The SDK transport does not watch for the end of stdin, and closing the server
+ * drops the responses of requests still running.
+ */
+class DrainingStdioTransport implements Transport {
+  readonly drained = Deferred.makeUnsafe<void>();
+  onclose?: () => void;
+  onerror?: (error: Error) => void;
+  onmessage?: <T extends JSONRPCMessage>(message: T, extra?: MessageExtraInfo) => void;
+  readonly #inner: StdioServerTransport;
+  readonly #stdin: Readable;
+  readonly #unanswered = new Set<RequestId>();
+  #stdinEnded = false;
+
+  constructor(stdin: Readable, stdout: Writable) {
+    this.#inner = new StdioServerTransport(stdin, stdout);
+    this.#stdin = stdin;
+  }
+
+  async start(): Promise<void> {
+    this.#inner.onmessage = (message) => {
+      if (isJSONRPCRequest(message)) {
+        this.#unanswered.add(message.id);
+      } else {
+        this.#settle(cancelledRequestId(message));
+      }
+
+      this.onmessage?.(message);
+    };
+    this.#inner.onerror = (error) => {
+      this.onerror?.(error);
+    };
+    this.#inner.onclose = () => {
+      Deferred.doneUnsafe(this.drained, Effect.void);
+      this.onclose?.();
+    };
+
+    const onStdinEnd = (): void => {
+      this.#stdinEnded = true;
+      this.#completeIfDrained();
+    };
+    this.#stdin.once("end", onStdinEnd);
+    this.#stdin.once("close", onStdinEnd);
+
+    await this.#inner.start();
+  }
+
+  async send(message: JSONRPCMessage): Promise<void> {
+    try {
+      await this.#inner.send(message);
+    } finally {
+      if (isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) {
+        this.#settle(message.id);
+      }
+    }
+  }
+
+  close(): Promise<void> {
+    return this.#inner.close();
+  }
+
+  #settle(requestId: RequestId | undefined): void {
+    if (requestId !== undefined && this.#unanswered.delete(requestId)) {
+      this.#completeIfDrained();
+    }
+  }
+
+  #completeIfDrained(): void {
+    if (this.#stdinEnded && this.#unanswered.size === 0) {
+      Deferred.doneUnsafe(this.drained, Effect.void);
+    }
+  }
+}
+
+/** The request a `notifications/cancelled` message cancels, if the SDK will not answer it. */
+function cancelledRequestId(message: JSONRPCMessage): RequestId | undefined {
+  if (!isJSONRPCNotification(message) || message.method !== "notifications/cancelled") {
+    return undefined;
+  }
+
+  const requestId = message.params?.requestId;
+
+  // The SDK ignores a cancellation whose request ID is falsy (0 or ""), so that request is answered.
+  return (Predicate.isString(requestId) || Predicate.isNumber(requestId)) && requestId ? requestId : undefined;
+}

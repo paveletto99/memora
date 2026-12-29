@@ -2,17 +2,32 @@ import { InternalError, ValidationError } from "@memora/core/domain";
 import { Config, ConfigProvider, Effect, Option } from "effect";
 import type { CallerIdentity } from "./tools.js";
 
-// How the MCP server reads its settings from the environment. Every variable keeps the name,
-// precedence, and default it had when the server read `process.env` directly.
+// How the MCP server and its CLI read their settings from the environment. Every variable keeps the
+// name, precedence, and default it had when they read `process.env` directly.
+
+/** The package version: tsdown replaces `process.env.npm_package_version` when it builds dist. */
+export const MCP_SERVER_VERSION = process.env.npm_package_version ?? "0.0.0";
+
+const DEFAULT_HOST = "127.0.0.1";
+const DEFAULT_PORT = 5173;
+const DEFAULT_SERVICE_NAME = "apps-mcp";
+
+export type TransportMode = "http" | "stdio";
+
+export type CliOptions = {
+  readonly host: string;
+  readonly mode: TransportMode;
+  readonly port: number;
+};
 
 /**
- * The environment as the MCP server reads it. Empty values stay values instead of counting as unset,
- * as with the `process.env` reads this replaces: an empty MEMORA_MCP_PROJECT_IDS allows no project,
- * an empty MEMORA_MCP_DATABASE_PATH opens the default database, and an empty MEMORA_MCP_HOST listens
- * on every interface.
+ * The environment as the MCP server reads it (`env` replaces `process.env` in tests). Empty values
+ * stay values instead of counting as unset, as with the `process.env` reads this replaces: an empty
+ * MEMORA_MCP_PROJECT_IDS allows no project, an empty MEMORA_MCP_DATABASE_PATH opens the default
+ * database, and an empty MEMORA_MCP_HOST listens on every interface.
  */
-export function environmentConfigProvider(): ConfigProvider.ConfigProvider {
-  return ConfigProvider.fromEnv({ preserveEmptyStrings: true });
+export function environmentConfigProvider(env?: Record<string, string>): ConfigProvider.ConfigProvider {
+  return ConfigProvider.fromEnv({ env, preserveEmptyStrings: true });
 }
 
 /**
@@ -73,4 +88,44 @@ export const resolveVectorSearch = Effect.fnUntraced(function* (enableVectorSear
   }
 
   return Option.contains(yield* Config.option(Config.String("MEMORA_MCP_ENABLE_VECTOR_SEARCH")), "true");
+});
+
+/**
+ * The CLI's options before its flags apply: MEMORA_MCP_TRANSPORT (`http`, anything else is stdio),
+ * MEMORA_MCP_HOST (default 127.0.0.1), and MEMORA_MCP_PORT (default 5173 when unset or empty;
+ * otherwise parsed with parseInt, so a malformed port fails when the server listens).
+ */
+export const environmentCliOptions = Effect.gen(function* () {
+  const transport = yield* Config.option(Config.String("MEMORA_MCP_TRANSPORT"));
+  const host = yield* Config.String("MEMORA_MCP_HOST").pipe(Config.withDefault(DEFAULT_HOST));
+  const port = yield* Config.option(Config.String("MEMORA_MCP_PORT"));
+
+  return {
+    host,
+    mode: Option.contains(transport, "http") ? "http" : "stdio",
+    port: Option.match(port, {
+      onNone: () => DEFAULT_PORT,
+      onSome: (value) => (value.length === 0 ? DEFAULT_PORT : Number.parseInt(value, 10)),
+    }),
+  } satisfies CliOptions;
+});
+
+/**
+ * The CLI's observability settings. The service name is OTEL_SERVICE_NAME, else
+ * MEMORA_MCP_SERVICE_NAME, else `apps-mcp`, skipping blank values and trimming the one used.
+ * Telemetry is on unless MEMORA_MCP_TELEMETRY_ENABLED is exactly `false`.
+ */
+export const cliObservabilitySettings = Effect.gen(function* () {
+  const serviceName = [
+    yield* Config.option(Config.String("OTEL_SERVICE_NAME")),
+    yield* Config.option(Config.String("MEMORA_MCP_SERVICE_NAME")),
+  ]
+    .map((value) => Option.getOrElse(value, () => "").trim())
+    .find((value) => value.length > 0);
+  const telemetryEnabled = yield* Config.option(Config.String("MEMORA_MCP_TELEMETRY_ENABLED"));
+
+  return {
+    serviceName: serviceName ?? DEFAULT_SERVICE_NAME,
+    telemetryEnabled: !Option.contains(telemetryEnabled, "false"),
+  };
 });

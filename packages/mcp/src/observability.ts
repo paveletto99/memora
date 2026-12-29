@@ -1,7 +1,6 @@
 import { observeMcpOperation, observeMcpTool, recordHttpResponseMetric } from "@memora/core";
 import type { McpTraceCarrier, McpTransport } from "@memora/core";
 import { getLogger } from "@memora/core/logger";
-import { startTelemetry } from "@memora/core/telemetry";
 
 type McpRequestExtra = {
   _meta?: Record<string, unknown>;
@@ -15,34 +14,8 @@ type ObservationTarget = {
   transport?: McpTransport;
 };
 
-const DEFAULT_SERVICE_NAME = "apps-mcp";
 const DEFAULT_MCP_PROTOCOL_VERSION = "2025-06-18";
 const operationLogger = getLogger(["mcp", "observability"]);
-
-export type StartMcpTelemetryOptions = {
-  serviceName?: string;
-  serviceVersion?: string;
-};
-
-export function startMcpTelemetry(options: StartMcpTelemetryOptions = {}): void {
-  if (process.env.MEMORA_MCP_TELEMETRY_ENABLED === "false") {
-    return;
-  }
-
-  startTelemetry({
-    serviceName: resolveMcpServiceName(options.serviceName),
-    serviceVersion: options.serviceVersion ?? process.env.npm_package_version ?? "0.0.0",
-  });
-}
-
-export function resolveMcpServiceName(serviceName?: string): string {
-  return (
-    serviceName?.trim() ||
-    process.env.OTEL_SERVICE_NAME?.trim() ||
-    process.env.MEMORA_MCP_SERVICE_NAME?.trim() ||
-    DEFAULT_SERVICE_NAME
-  );
-}
 
 export function resolveMcpTransport(transport?: McpTransport): McpTransport {
   if (transport) {
