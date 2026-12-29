@@ -1,155 +1,153 @@
+import type { ValidationError } from "@memora/core/domain";
+import { Context, Effect, Layer } from "effect";
 import { DEFAULT_DENSE_LIMIT, DEFAULT_HYDRATION_LIMIT, DEFAULT_LEXICAL_LIMIT, DEFAULT_RRF_K } from "./const.js";
 import { createRetrievalDiagnostics } from "./diagnostics.js";
+import type { RetrievalError } from "./errors.js";
+import { requireNonEmptyString, runHybridSearch, runPipelineAsPromise, runStage } from "./pipeline.js";
 import type {
-  DenseSearchHit,
-  LexicalSearchHit,
   MemoryRetrievalService,
   MemoryRetrievalServiceDependencies,
   MemoryRetrievalServiceOptions,
-  RankedItem,
-  RankedList,
+  RetrievalCandidateFilterResult,
   RetrievalRequest,
   RetrievalResult,
   RetrievalScope,
 } from "./types.js";
 
+export type MemoryRetrievalShape = {
+  readonly retrieveMemory: (
+    input: RetrievalRequest,
+  ) => Effect.Effect<RetrievalResult, ValidationError | RetrievalError>;
+};
+
+/** Builds the ContextPacket for an agent query and records its retrieval trace (MCP `retrieve_memory`). */
+export class MemoryRetrieval extends Context.Service<MemoryRetrieval, MemoryRetrievalShape>()(
+  "@memora/retrieval/MemoryRetrieval",
+) {}
+
+export function memoryRetrievalLayer(
+  dependencies: MemoryRetrievalServiceDependencies,
+  options: MemoryRetrievalServiceOptions = {},
+): Layer.Layer<MemoryRetrieval> {
+  return Layer.sync(MemoryRetrieval, () => makeMemoryRetrieval(dependencies, options));
+}
+
+/** Promise facade over MemoryRetrieval for callers that do not run Effect yet. */
 export function createMemoryRetrievalService(
   dependencies: MemoryRetrievalServiceDependencies,
   options: MemoryRetrievalServiceOptions = {},
 ): MemoryRetrievalService {
+  const retrieval = makeMemoryRetrieval(dependencies, options);
+
   return {
-    async retrieveMemory(input: RetrievalRequest): Promise<RetrievalResult> {
-      assertNonEmptyString(input.query, "query");
+    retrieveMemory: (input) => runPipelineAsPromise(retrieval.retrieveMemory(input)),
+  };
+}
 
-      const scope = normalizeRetrievalScope(input);
-      const features = dependencies.queryAnalyzer.analyzeQuery(input.query);
-      const weights = dependencies.weightChooser.chooseWeights(features);
-      const lexicalLimit = options.lexicalLimit ?? DEFAULT_LEXICAL_LIMIT;
-      const denseLimit = options.denseLimit ?? DEFAULT_DENSE_LIMIT;
+function makeMemoryRetrieval(
+  dependencies: MemoryRetrievalServiceDependencies,
+  options: MemoryRetrievalServiceOptions,
+): MemoryRetrievalShape {
+  const retrieveMemory = Effect.fn("MemoryRetrieval.retrieveMemory")(function* (input: RetrievalRequest) {
+    yield* requireNonEmptyString(input.query, "query");
 
-      const [lexicalResults, denseResults] = await Promise.all([
-        dependencies.lexicalRetriever.searchLexically({
-          includeDeprecated: input.freshness?.includeDeprecated,
-          limit: lexicalLimit,
-          memoryTypes: input.memoryTypes,
-          query: input.query,
-          scope,
-          updatedAfter: input.freshness?.updatedAfter,
-        }),
-        dependencies.denseRetriever.searchDensely({
-          includeDeprecated: input.freshness?.includeDeprecated,
-          limit: denseLimit,
-          memoryTypes: input.memoryTypes,
-          query: input.query,
-          scope,
-          updatedAfter: input.freshness?.updatedAfter,
-        }),
-      ]);
+    const scope = yield* normalizeRetrievalScope(input);
+    const { candidateFilter, traceRecorder } = dependencies;
+    const includeDeprecated = input.freshness?.includeDeprecated;
+    const updatedAfter = input.freshness?.updatedAfter;
 
-      const fusedResults = await dependencies.fusionEngine.fuse(
-        createRankedLists(lexicalResults, denseResults, weights),
-        { k: options.rrfK ?? DEFAULT_RRF_K },
-      );
-      const candidates = await dependencies.hydrator.hydrateCandidates(fusedResults, {
+    const { denseResults, features, fusedResults, lexicalResults, weights } = yield* runHybridSearch(dependencies, {
+      denseLimit: options.denseLimit ?? DEFAULT_DENSE_LIMIT,
+      includeDeprecated,
+      lexicalLimit: options.lexicalLimit ?? DEFAULT_LEXICAL_LIMIT,
+      memoryTypes: input.memoryTypes,
+      query: input.query,
+      rrfK: options.rrfK ?? DEFAULT_RRF_K,
+      scope,
+      updatedAfter,
+    });
+    const candidates = yield* runStage("hydration", () =>
+      dependencies.hydrator.hydrateCandidates(fusedResults, {
         limit: options.hydrationLimit ?? DEFAULT_HYDRATION_LIMIT,
-      });
-      const filtered = dependencies.candidateFilter
-        ? await dependencies.candidateFilter.filterCandidates(candidates, {
-            includeDeprecated: input.freshness?.includeDeprecated,
+      }),
+    );
+    const filtered: RetrievalCandidateFilterResult = candidateFilter
+      ? yield* runStage("filtering", () =>
+          candidateFilter.filterCandidates(candidates, {
+            includeDeprecated,
             memoryTypes: input.memoryTypes,
             query: input.query,
             scope,
-            updatedAfter: input.freshness?.updatedAfter,
-          })
-        : { candidates };
-      const reranked = await dependencies.reranker.rerank(input.query, filtered.candidates, features);
-      const deduped = await dependencies.deduper.dedupeByMemory(reranked, {
+            updatedAfter,
+          }),
+        )
+      : { candidates };
+    const reranked = yield* runStage("reranking", () =>
+      dependencies.reranker.rerank(input.query, filtered.candidates, features),
+    );
+    const deduped = yield* runStage("dedupe", () =>
+      dependencies.deduper.dedupeByMemory(reranked, {
         maxTotalChunks: input.maxItems,
-      });
-      const conflicts = await dependencies.conflictDetector.detectConflicts(deduped);
-      const diagnostics = createRetrievalDiagnostics({
-        denseResults,
-        fusedResults,
-        lexicalResults,
-        omitted: {
-          ...filtered.omitted,
-          duplicate: (filtered.omitted?.duplicate ?? 0) + reranked.length - deduped.length,
-        },
-      });
+      }),
+    );
+    const conflicts = yield* runStage("conflicts", () => dependencies.conflictDetector.detectConflicts(deduped));
+    const diagnostics = createRetrievalDiagnostics({
+      denseResults,
+      fusedResults,
+      lexicalResults,
+      omitted: {
+        ...filtered.omitted,
+        duplicate: (filtered.omitted?.duplicate ?? 0) + reranked.length - deduped.length,
+      },
+    });
 
-      const result = await dependencies.contextBuilder({
+    const result = yield* runStage("context_building", () =>
+      dependencies.contextBuilder({
         candidates: deduped,
         conflicts,
         diagnostics,
         features,
-        includeDeprecated: input.freshness?.includeDeprecated,
+        includeDeprecated,
         query: input.query,
         scope,
-      });
+      }),
+    );
 
-      await dependencies.traceRecorder?.recordRetrievalTrace({
-        diagnostics,
-        features,
-        query: input.query,
-        result,
-        scope,
-        weights,
-      });
+    if (traceRecorder) {
+      yield* runStage("trace_recording", () =>
+        traceRecorder.recordRetrievalTrace({
+          diagnostics,
+          features,
+          query: input.query,
+          result,
+          scope,
+          weights,
+        }),
+      );
+    }
 
-      return result;
-    },
-  };
+    return result;
+  });
+
+  return MemoryRetrieval.of({ retrieveMemory });
 }
 
-function normalizeRetrievalScope(input: RetrievalRequest): RetrievalScope {
+const normalizeRetrievalScope = Effect.fnUntraced(function* (input: RetrievalRequest) {
   const scope: RetrievalScope = {
     projectIds: input.scope?.projectIds ?? input.projectIds,
     teamId: input.scope?.teamId ?? input.teamId,
     userId: input.scope?.userId ?? input.userId,
   };
 
-  assertNonEmptyString(scope.teamId, "teamId");
-  scope.projectIds?.forEach((projectId) => {
-    assertNonEmptyString(projectId, "projectIds");
-  });
+  yield* requireNonEmptyString(scope.teamId, "teamId");
+
+  for (const projectId of scope.projectIds ?? []) {
+    yield* requireNonEmptyString(projectId, "projectIds");
+  }
 
   if (scope.userId) {
-    assertNonEmptyString(scope.userId, "userId");
+    yield* requireNonEmptyString(scope.userId, "userId");
   }
 
   return scope;
-}
-
-function createRankedLists(
-  lexicalResults: ReadonlyArray<LexicalSearchHit>,
-  denseResults: ReadonlyArray<DenseSearchHit>,
-  weights: { dense: number; lexical: number },
-): ReadonlyArray<RankedList> {
-  return [
-    {
-      items: lexicalResults.map(toRankedItem),
-      name: "lexical",
-      weight: weights.lexical,
-    },
-    {
-      items: denseResults.map(toRankedItem),
-      name: "dense",
-      weight: weights.dense,
-    },
-  ];
-}
-
-function toRankedItem(result: LexicalSearchHit | DenseSearchHit): RankedItem {
-  return {
-    chunkId: result.chunkId,
-    id: result.chunkId,
-    memoryId: result.memoryId,
-    score: result.score,
-  };
-}
-
-function assertNonEmptyString(value: string | undefined, fieldName: string): void {
-  if (!value || value.trim().length === 0) {
-    throw new Error(`${fieldName} must be a non-empty string.`);
-  }
-}
+});
