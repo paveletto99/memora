@@ -141,7 +141,7 @@ Then call `startTelemetry` in the entrypoint of each service:
 
 ```typescript
 // index.ts
-import { startTelemetry } from "@memora/core";
+import { startTelemetry } from "@memora/core/telemetry";
 
 startTelemetry({
   serviceName: "apps-api",
