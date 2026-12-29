@@ -3,7 +3,8 @@ import packageJson from "./package.json" with { type: "json" };
 
 export default defineConfig({
   entry: ["src/**/*.ts", "!src/**/*.test.ts"],
-  format: ["cjs", "esm"],
+  format: ["esm"],
+  fixedExtension: true,
   dts: true,
   sourcemap: true,
   clean: true,
