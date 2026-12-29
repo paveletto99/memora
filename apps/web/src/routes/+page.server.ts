@@ -1,6 +1,8 @@
-import { env } from "$env/dynamic/private";
 import { executeGraphqlMutation, loadGraphqlMvp } from "$lib/graphql-mvp.server";
+import { WebConfig } from "$lib/server/config";
+import { webRuntime } from "$lib/server/runtime";
 import { fail } from "@sveltejs/kit";
+import { Option } from "effect";
 import type { Actions, PageServerLoad } from "./$types";
 
 const APPROVE_MEMORY_MUTATION = /* GraphQL */ `
@@ -105,14 +107,18 @@ const ENQUEUE_INDEXING_MUTATION = /* GraphQL */ `
   }
 `;
 
-export const load: PageServerLoad = async ({ fetch }) => ({
-  mvp: await loadGraphqlMvp({
-    endpoint: graphqlEndpoint(),
-    fetch,
-    projectId: projectId(),
-    teamId: teamId(),
-  }),
-});
+export const load: PageServerLoad = async ({ fetch }) => {
+  const config = await webConfig();
+
+  return {
+    mvp: await loadGraphqlMvp({
+      endpoint: Option.getOrUndefined(config.graphqlEndpoint),
+      fetch,
+      projectId: config.projectId,
+      teamId: config.teamId,
+    }),
+  };
+};
 
 export const actions: Actions = {
   approveMemory: async ({ fetch, request }) => {
@@ -164,7 +170,7 @@ export const actions: Actions = {
     return mutate(fetch, ENQUEUE_EXTRACTION_MUTATION, {
       input: {
         sourceArtifactId: requiredFormString(formData, "artifactId"),
-        teamId: teamId(),
+        teamId: (await webConfig()).teamId,
       },
     });
   },
@@ -175,7 +181,7 @@ export const actions: Actions = {
       input: {
         includeVectorIndexing: false,
         memoryId: requiredFormString(formData, "memoryId"),
-        teamId: teamId(),
+        teamId: (await webConfig()).teamId,
       },
     });
   },
@@ -233,7 +239,7 @@ export const actions: Actions = {
 
 async function mutate(fetcher: typeof fetch, query: string, variables: Record<string, unknown>) {
   try {
-    await executeGraphqlMutation(fetcher, graphqlEndpoint(), query, variables);
+    await executeGraphqlMutation(fetcher, await graphqlEndpoint(), query, variables);
 
     return {
       message: "Review action completed.",
@@ -249,7 +255,7 @@ async function mutate(fetcher: typeof fetch, query: string, variables: Record<st
 
 async function updateCandidate(fetcher: typeof fetch, formData: FormData, candidateId: string) {
   try {
-    await executeGraphqlMutation(fetcher, graphqlEndpoint(), UPDATE_MEMORY_CANDIDATE_MUTATION, {
+    await executeGraphqlMutation(fetcher, await graphqlEndpoint(), UPDATE_MEMORY_CANDIDATE_MUTATION, {
       input: {
         body: requiredFormString(formData, "body"),
         confidence: requiredFormString(formData, "confidence"),
@@ -274,8 +280,8 @@ async function updateCandidate(fetcher: typeof fetch, formData: FormData, candid
   }
 }
 
-function graphqlEndpoint(): string | undefined {
-  return env.MEMORA_WEB_GRAPHQL_ENDPOINT ?? env.MEMORA_GRAPHQL_ENDPOINT ?? env.MEMORA_API_GRAPHQL_URL;
+async function graphqlEndpoint(): Promise<string | undefined> {
+  return Option.getOrUndefined((await webConfig()).graphqlEndpoint);
 }
 
 function hasEditableCandidateFields(formData: FormData): boolean {
@@ -293,10 +299,6 @@ function optionalFormString(formData: FormData, fieldName: string): string | und
   return trimmedValue.length > 0 ? trimmedValue : undefined;
 }
 
-function projectId(): string {
-  return env.MEMORA_WEB_PROJECT_ID ?? env.MEMORA_PROJECT_ID ?? "memora";
-}
-
 function requiredFormString(formData: FormData, fieldName: string): string {
   const value = optionalFormString(formData, fieldName);
 
@@ -307,6 +309,6 @@ function requiredFormString(formData: FormData, fieldName: string): string {
   return value;
 }
 
-function teamId(): string {
-  return env.MEMORA_WEB_TEAM_ID ?? env.MEMORA_API_TEAM_ID ?? env.MEMORA_TEAM_ID ?? "team-context-engine";
+function webConfig() {
+  return webRuntime.runPromise(WebConfig);
 }

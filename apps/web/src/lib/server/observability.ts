@@ -1,7 +1,6 @@
-import { env } from "$env/dynamic/private";
+import { WebConfig } from "$lib/server/config";
+import { webRuntime } from "$lib/server/runtime";
 import { getLogger, initializeLogger } from "@memora/core/logger";
-
-const WEB_SERVICE_NAME = "memora-web";
 
 let loggerInitialized = false;
 let loggerInitializationPromise: Promise<void> | undefined;
@@ -14,14 +13,13 @@ export async function initializeWebLogger(): Promise<void> {
   }
 
   if (!loggerInitializationPromise) {
-    loggerInitializationPromise = initializeLogger({ serviceName: resolveWebServiceName() }).then(() => {
-      loggerInitialized = true;
-    });
+    loggerInitializationPromise = webRuntime
+      .runPromise(WebConfig)
+      .then(({ serviceName }) => initializeLogger({ serviceName }))
+      .then(() => {
+        loggerInitialized = true;
+      });
   }
 
   await loggerInitializationPromise;
-}
-
-function resolveWebServiceName(): string {
-  return env.MEMORA_WEB_SERVICE_NAME?.trim() || env.OTEL_SERVICE_NAME?.trim() || WEB_SERVICE_NAME;
 }

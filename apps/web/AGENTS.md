@@ -371,7 +371,7 @@ pnpm --filter @memora/web check     # svelte-kit sync + svelte-check
 pnpm --filter @memora/web preview
 ```
 
-Server-side load functions and form actions call the GraphQL API at `MEMORA_WEB_GRAPHQL_ENDPOINT` (falls back to `MEMORA_GRAPHQL_ENDPOINT`, then `MEMORA_API_GRAPHQL_URL`). Start the API first; `DEMO.md` lists the full local setup. The web app has no automated tests yet.
+Server-side load functions and form actions call the GraphQL API at `MEMORA_WEB_GRAPHQL_ENDPOINT` (falls back to `MEMORA_GRAPHQL_ENDPOINT`, then `MEMORA_API_GRAPHQL_URL`). Start the API first; `DEMO.md` lists the full local setup. Run the web app's tests with `pnpm --filter @memora/web test` (vitest).
 
 ### Architecture and Conventions
 
