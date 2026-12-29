@@ -77,6 +77,9 @@ export type CallerIdentity = {
   userId: string;
 };
 
+/** A caller with a team, which every tool and resource requires; see `requireTeamScope`. */
+type TeamScopedCaller = CallerIdentity & { readonly teamId: string };
+
 export type McpRepositories = {
   memoryArtifacts?: MemoryArtifactRepository;
   memoryChunks: MemoryChunkRepository;
@@ -144,6 +147,10 @@ export function memoraMcpToolsLayer(
 
 function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRetrievalShape): MemoraMcpToolsShape {
   const { caller: resolveCaller, now } = options;
+  // Without a team, the team checks below would have nothing to compare against and would let the
+  // caller reach every team, so each tool and resource refuses such a caller first.
+  const resolveScopedCaller = (scopeName: string) =>
+    Effect.flatMap(resolveCaller, (caller) => requireTeamScope(caller, scopeName));
   const repositories = toEffectRepositories(options.repositories);
 
   const loadSupersededMemoryIds = (teamId: string) =>
@@ -153,7 +160,7 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
     artifactId: string,
     teamId: string,
     projectId: string | undefined,
-    caller: CallerIdentity,
+    caller: TeamScopedCaller,
   ) {
     const artifactRepository = repositories.memoryArtifacts;
     if (!artifactRepository) {
@@ -178,7 +185,7 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
 
   const resolvePersistedSkill = Effect.fnUntraced(function* (
     skillRepository: EffectRepository<SkillRepository>,
-    caller: CallerIdentity,
+    caller: TeamScopedCaller,
     input: GetSkillPromptInput,
   ) {
     if (input.skillId) {
@@ -190,7 +197,7 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
       return skill;
     }
 
-    const teamId = yield* requireCallerTeamId(caller, "get_skill_prompt");
+    const teamId = caller.teamId;
     const skillName = yield* requireSkillName(input);
     const skills = yield* skillRepository.listSkills({
       isLatestApproved: true,
@@ -208,7 +215,7 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
     return skill;
   });
 
-  const resolveSkillMemory = Effect.fnUntraced(function* (caller: CallerIdentity, input: GetSkillPromptInput) {
+  const resolveSkillMemory = Effect.fnUntraced(function* (caller: TeamScopedCaller, input: GetSkillPromptInput) {
     if (input.skillId) {
       const memory = yield* repositories.memories.getMemoryById(input.skillId);
       if (!memory) {
@@ -218,7 +225,7 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
       return memory;
     }
 
-    const teamId = yield* requireCallerTeamId(caller, "get_skill_prompt");
+    const teamId = caller.teamId;
     const skillName = yield* requireSkillName(input);
     const memories = yield* repositories.memories.listMemories({
       limit: MEMORY_SCAN_LIMIT,
@@ -241,7 +248,7 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
     rawInput: CreateMemoryCandidateToolInput,
   ) {
     const input = yield* parseWith(createMemoryCandidateInputSchema, rawInput);
-    const caller = yield* resolveCaller;
+    const caller = yield* resolveScopedCaller("create_memory_candidate");
     const timestamp = now().toISOString();
 
     yield* failIfDefined(teamAccessFailure(input.teamId, caller));
@@ -278,7 +285,7 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
 
   const getMemory = Effect.fn("MemoraMcpTools.getMemory")(function* (rawInput: GetMemoryToolInput) {
     const input = yield* parseWith(getMemoryInputSchema, rawInput);
-    const caller = yield* resolveCaller;
+    const caller = yield* resolveScopedCaller("get_memory");
 
     const memory = yield* repositories.memories.getMemoryById(input.memoryId);
     if (!memory) {
@@ -308,7 +315,7 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
     rawInput: GetMemoryArtifactToolInput,
   ) {
     const input = yield* parseWith(getMemoryArtifactInputSchema, rawInput);
-    const caller = yield* resolveCaller;
+    const caller = yield* resolveScopedCaller("get_memory_artifact");
     const artifactRepository = repositories.memoryArtifacts;
 
     if (!artifactRepository) {
@@ -333,7 +340,7 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
     projectId: string;
     teamId: string;
   }) {
-    const caller = yield* resolveCaller;
+    const caller = yield* resolveScopedCaller("project_memories");
 
     yield* failIfDefined(teamAccessFailure(input.teamId, caller));
     yield* failIfDefined(projectAccessFailure(input.projectId, caller));
@@ -361,7 +368,7 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
   });
 
   const getSkillResource = Effect.fn("MemoraMcpTools.getSkillResource")(function* (input: { skillId: string }) {
-    const caller = yield* resolveCaller;
+    const caller = yield* resolveScopedCaller("skill");
     const skillRepository = repositories.skills;
 
     if (!skillRepository) {
@@ -383,7 +390,7 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
 
   const getSkillPrompt = Effect.fn("MemoraMcpTools.getSkillPrompt")(function* (rawInput: GetSkillPromptToolInput) {
     const input = yield* parseWith(getSkillPromptInputSchema, rawInput);
-    const caller = yield* resolveCaller;
+    const caller = yield* resolveScopedCaller("get_skill_prompt");
     const currentTime = now();
 
     if (repositories.skills) {
@@ -437,8 +444,8 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
     rawInput: ListMemoryConflictsToolInput,
   ) {
     const input = yield* parseWith(listMemoryConflictsInputSchema, rawInput);
-    const caller = yield* resolveCaller;
-    const teamId = yield* requireCallerTeamId(caller, "list_memory_conflicts");
+    const caller = yield* resolveScopedCaller("list_memory_conflicts");
+    const teamId = caller.teamId;
     const currentTime = now();
 
     yield* failIfDefined(projectAccessFailure(input.projectId, caller));
@@ -472,7 +479,7 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
 
   const retrieveMemory = Effect.fn("MemoraMcpTools.retrieveMemory")(function* (rawInput: RetrieveMemoryToolInput) {
     const input = yield* parseWith(retrieveMemoryInputSchema, rawInput);
-    const caller = yield* resolveCaller;
+    const caller = yield* resolveScopedCaller("retrieve_memory");
     const maxItems = normalizeMaxItems(input.maxItems);
 
     yield* Effect.fromResult(parseUpdatedAfter(input.freshness?.updatedAfter));
@@ -503,8 +510,8 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
     rawInput: SuggestSkillFromMemoriesToolInput,
   ) {
     const input = yield* parseWith(suggestSkillFromMemoriesInputSchema, rawInput);
-    const caller = yield* resolveCaller;
-    const teamId = yield* requireCallerTeamId(caller, "suggest_skill_from_memories");
+    const caller = yield* resolveScopedCaller("suggest_skill_from_memories");
+    const teamId = caller.teamId;
     const timestamp = now().toISOString();
 
     yield* failIfDefined(projectAccessFailure(input.projectId, caller));
@@ -648,7 +655,7 @@ export function supersededMemoryIds(memories: ReadonlyArray<PersistedMemory>): S
 
 function memoryArtifactAccessFailure(
   artifact: PersistedMemoryArtifact,
-  caller: CallerIdentity,
+  caller: TeamScopedCaller,
 ): UnauthorizedError | undefined {
   const scopeFailure = teamAccessFailure(artifact.teamId, caller) ?? projectAccessFailure(artifact.projectId, caller);
   if (scopeFailure) {
@@ -664,7 +671,7 @@ function memoryArtifactAccessFailure(
 
 function skillAccessFailure(
   skill: PersistedSkill,
-  caller: CallerIdentity,
+  caller: TeamScopedCaller,
   options: {
     requireApproved?: boolean;
   } = {},
@@ -691,7 +698,7 @@ function skillAccessFailure(
 
 function memoryAccessFailure(
   memory: PersistedMemory,
-  caller: CallerIdentity,
+  caller: TeamScopedCaller,
   currentTime: Date,
   supersededIds: ReadonlySet<string>,
   options: {
@@ -741,8 +748,8 @@ function projectAccessFailure(projectId: string | undefined, caller: CallerIdent
   return new UnauthorizedError({ message: `Caller is not authorized for project ${projectId}.` });
 }
 
-function teamAccessFailure(teamId: string, caller: CallerIdentity): UnauthorizedError | undefined {
-  if (caller.teamId && caller.teamId !== teamId) {
+function teamAccessFailure(teamId: string, caller: TeamScopedCaller): UnauthorizedError | undefined {
+  if (caller.teamId !== teamId) {
     return new UnauthorizedError({ message: `Caller is not authorized for team ${teamId}.` });
   }
 
@@ -767,12 +774,14 @@ function candidateContentFailure(...values: Array<string>): InvalidStateError | 
   return undefined;
 }
 
-function requireCallerTeamId(caller: CallerIdentity, toolName: string): Effect.Effect<string, ValidationError> {
-  return caller.teamId
-    ? Effect.succeed(caller.teamId)
+function requireTeamScope(caller: CallerIdentity, scopeName: string): Effect.Effect<TeamScopedCaller, ValidationError> {
+  const { teamId } = caller;
+
+  return teamId
+    ? Effect.succeed({ ...caller, teamId })
     : Effect.fail(
         new ValidationError({
-          message: `${toolName} requires caller team scope. Set MEMORA_MCP_TEAM_ID or provide an authenticated caller.`,
+          message: `${scopeName} requires caller team scope. Set MEMORA_MCP_TEAM_ID or provide an authenticated caller.`,
         }),
       );
 }
@@ -843,8 +852,8 @@ function toMemoryConflict(conflict: PersistedMemoryConflict): MemoryConflict {
   };
 }
 
-function isSkillVisibleToCaller(skill: PersistedSkill, caller: CallerIdentity): boolean {
-  if (caller.teamId && caller.teamId !== skill.ownerTeamId) {
+function isSkillVisibleToCaller(skill: PersistedSkill, caller: TeamScopedCaller): boolean {
+  if (caller.teamId !== skill.ownerTeamId) {
     return false;
   }
 
@@ -922,8 +931,8 @@ function isExpired(memory: PersistedMemory, currentTime: Date): boolean {
   return !Number.isNaN(expiresAt.valueOf()) && expiresAt <= currentTime;
 }
 
-function isMemoryVisibleToCaller(memory: PersistedMemory, caller: CallerIdentity): boolean {
-  if (caller.teamId && caller.teamId !== memory.teamId) {
+function isMemoryVisibleToCaller(memory: PersistedMemory, caller: TeamScopedCaller): boolean {
+  if (caller.teamId !== memory.teamId) {
     return false;
   }
 

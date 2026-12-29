@@ -33,7 +33,8 @@ export function environmentConfigProvider(env?: Record<string, string>): ConfigP
 /**
  * The caller of every tool call: `getCaller` (asked on each call), else `caller`, else the identity in
  * MEMORA_MCP_USER_ID, MEMORA_MCP_TEAM_ID, and MEMORA_MCP_PROJECT_IDS (comma-separated, untrimmed),
- * read once. Without a user ID each call fails with InternalError.
+ * read once. Without a user ID each call fails with InternalError, and without a team ID each tool
+ * refuses the caller with ValidationError.
  */
 export const resolveCaller = Effect.fnUntraced(function* (injected: {
   readonly caller?: CallerIdentity;

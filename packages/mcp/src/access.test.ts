@@ -12,6 +12,7 @@ import type { CreateMemoryInput, CreateSkillInput, SQLiteConnection } from "@mem
 import { Predicate } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMemoraMcpServices } from "./server.js";
+import type { CallerIdentity } from "./server.js";
 
 // An agent in team-1 limited to project-1. The seeded team-1 records it must not reach belong to
 // project-2 or are private to another user; team-2 records are out of scope.
@@ -191,6 +192,40 @@ describe("MCP scope checks", () => {
     });
     expect(repositories.retrievalTraces.listRetrievalTraces({ teamId: "team-2" })).toEqual([]);
   });
+
+  it.each([{ teamId: undefined }, { teamId: "" }])(
+    "every tool and resource refuses a caller without a team (teamId: $teamId)",
+    async ({ teamId }) => {
+      const teamless = servicesOver(repositories, { projectIds: [], teamId, userId: "agent-1" });
+      const candidate = { sourceArtifactId: "artifact-visible", teamId: "team-1", visibility: "team" } as const;
+
+      expect(failureOf(() => teamless.createMemoryCandidate(candidate))).toEqual(refusal("create_memory_candidate"));
+      expect(failureOf(() => teamless.getMemory({ memoryId: "memory-visible" }))).toEqual(refusal("get_memory"));
+      expect(failureOf(() => teamless.getMemoryArtifact({ artifactId: "artifact-visible" }))).toEqual(
+        refusal("get_memory_artifact"),
+      );
+      expect(
+        failureOf(() => teamless.getProjectMemoriesResource({ projectId: "project-1", teamId: "team-1" })),
+      ).toEqual(refusal("project_memories"));
+      expect(failureOf(() => teamless.getSkillResource({ skillId: "skill-visible" }))).toEqual(refusal("skill"));
+      expect(failureOf(() => teamless.getSkillPrompt({ skillId: "skill-visible" }))).toEqual(
+        refusal("get_skill_prompt"),
+      );
+      expect(failureOf(() => teamless.listMemoryConflicts({ projectId: "project-1" }))).toEqual(
+        refusal("list_memory_conflicts"),
+      );
+      expect(
+        failureOf(() => teamless.suggestSkillFromMemories({ objective: "Review releases", projectId: "project-1" })),
+      ).toEqual(refusal("suggest_skill_from_memories"));
+      await expect(teamless.retrieveMemory({ query: "release checklist", teamId: "team-1" })).rejects.toMatchObject({
+        _tag: "ValidationError",
+        message: refusal("retrieve_memory").message,
+      });
+
+      expect(repositories.memories.listMemories({ status: "draft", teamId: "team-1" })).toEqual([]);
+      expect(repositories.retrievalTraces.listRetrievalTraces({ teamId: "team-1" })).toEqual([]);
+    },
+  );
 });
 
 function createRepositories(sqlite: SQLiteConnection) {
@@ -204,13 +239,24 @@ function createRepositories(sqlite: SQLiteConnection) {
   };
 }
 
-function servicesOver(serviceRepositories: Parameters<typeof createMemoraMcpServices>[0]["repositories"]) {
+function servicesOver(
+  serviceRepositories: Parameters<typeof createMemoraMcpServices>[0]["repositories"],
+  caller: CallerIdentity = CALLER,
+) {
   return createMemoraMcpServices({
-    getCaller: () => CALLER,
+    getCaller: () => caller,
     logRetrievalTrace: () => {},
     now: () => new Date(NOW),
     repositories: serviceRepositories,
   });
+}
+
+// The failure of a call by a caller without a team.
+function refusal(scopeName: string): { message: string; tag: string } {
+  return {
+    message: `${scopeName} requires caller team scope. Set MEMORA_MCP_TEAM_ID or provide an authenticated caller.`,
+    tag: "ValidationError",
+  };
 }
 
 // What a facade call threw: its tag and message.

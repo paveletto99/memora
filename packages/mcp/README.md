@@ -63,7 +63,7 @@ The server resolves caller scope from environment variables when you do not inje
 ### Caller identity and scope
 
 - `MEMORA_MCP_USER_ID`: caller user ID; without it every tool call fails
-- `MEMORA_MCP_TEAM_ID`: caller team ID
+- `MEMORA_MCP_TEAM_ID`: caller team ID; without it every tool call and resource read fails with `ValidationError`
 - `MEMORA_MCP_PROJECT_IDS`: comma-separated allowed project IDs
 
 ### Transport
