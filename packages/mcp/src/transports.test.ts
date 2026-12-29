@@ -119,15 +119,24 @@ describe("serveHttp", () => {
     entrypointLogErrorMock.mockClear();
   });
 
+  it.live("answers a request whose Host header does not form a URL with 400 and keeps serving", () =>
+    Effect.gen(function* () {
+      const { port, serving } = yield* serveHttpOnAvailablePort;
+
+      const malformed = yield* send({ headers: { host: "[" }, method: "GET", path: "/health", port });
+      const health = yield* send({ method: "GET", path: "/health", port });
+
+      expect(malformed).toEqual({ body: "Bad Request", status: 400 });
+      expect(health).toEqual({ body: JSON.stringify({ status: "ok", transport: "http" }), status: 200 });
+      expect(entrypointLogErrorMock).not.toHaveBeenCalled();
+
+      yield* Fiber.interrupt(serving);
+    }),
+  );
+
   it.live("answers a request that fails unexpectedly with a reference to its log record", () =>
     Effect.gen(function* () {
-      const port = yield* availablePort;
-      const serving = yield* serveHttp(new McpServer({ name: "http-test", version: "0.0.0" }), {
-        host: "127.0.0.1",
-        mode: "http",
-        port,
-      }).pipe(Effect.scoped, Effect.forkChild);
-      yield* untilListening(port);
+      const { port, serving } = yield* serveHttpOnAvailablePort;
 
       // Building the web request for the MCP transport throws: `new Request` refuses TRACE.
       const response = yield* send({ method: "TRACE", path: "/mcp", port });
@@ -197,6 +206,20 @@ function eventually(condition: () => boolean) {
     }
   }).pipe(Effect.timeout("5 seconds"));
 }
+
+/** Serves an MCP server without tools over HTTP on 127.0.0.1 until `serving` is interrupted. */
+const serveHttpOnAvailablePort = Effect.gen(function* () {
+  const port = yield* availablePort;
+  const serving = yield* serveHttp(new McpServer({ name: "http-test", version: "0.0.0" }), {
+    host: "127.0.0.1",
+    mode: "http",
+    port,
+  }).pipe(Effect.scoped, Effect.forkChild);
+
+  yield* untilListening(port);
+
+  return { port, serving };
+});
 
 /** A TCP port on 127.0.0.1 that nothing listened on a moment ago. */
 const availablePort = Effect.promise(

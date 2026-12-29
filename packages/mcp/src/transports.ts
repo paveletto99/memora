@@ -89,9 +89,18 @@ async function handleRequest(
   response: ServerResponse,
   options: CliOptions,
 ): Promise<void> {
-  const routeInfo = getHttpRouteInfo(request, options);
+  // The Host header comes from the client and may not form a URL with the request target.
+  const url = URL.parse(request.url ?? "/", `http://${request.headers.host ?? options.host}`);
+  const routeInfo = getHttpRouteInfo(request.method ?? "GET", url);
 
   try {
+    if (url === null) {
+      response.statusCode = 400;
+      response.end("Bad Request");
+      recordMcpHttpResponse({ ...routeInfo, statusCode: 400 });
+      return;
+    }
+
     if (routeInfo.route === "/health") {
       response.setHeader("content-type", "application/json");
       response.end(JSON.stringify({ status: "ok", transport: "http" }));
@@ -106,7 +115,7 @@ async function handleRequest(
       return;
     }
 
-    const webResponse = await transport.handleRequest(toWebRequest(request));
+    const webResponse = await transport.handleRequest(toWebRequest(request, url));
     await writeWebResponse(webResponse, response);
     recordMcpHttpResponse({ ...routeInfo, statusCode: webResponse.status });
   } catch (error) {
@@ -134,25 +143,19 @@ async function handleRequest(
   }
 }
 
-function getHttpRouteInfo(
-  request: IncomingMessage,
-  options: CliOptions,
-): { method: string; route: string; routeGroup: string } {
-  const url = new URL(request.url ?? "/", `http://${request.headers.host ?? options.host}`);
-  const method = request.method ?? "GET";
-
-  if (url.pathname === "/health") {
+function getHttpRouteInfo(method: string, url: URL | null): { method: string; route: string; routeGroup: string } {
+  if (url?.pathname === "/health") {
     return { method, route: "/health", routeGroup: "health" };
   }
 
-  if (url.pathname === "/mcp") {
+  if (url?.pathname === "/mcp") {
     return { method, route: "/mcp", routeGroup: "mcp" };
   }
 
   return { method, route: "unmatched", routeGroup: "unmatched" };
 }
 
-function toWebRequest(request: IncomingMessage): Request {
+function toWebRequest(request: IncomingMessage, url: URL): Request {
   const headers = new Headers();
 
   for (const [key, value] of Object.entries(request.headers)) {
@@ -168,7 +171,6 @@ function toWebRequest(request: IncomingMessage): Request {
     }
   }
 
-  const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
   const method = request.method ?? "GET";
   const hasBody = method !== "GET" && method !== "HEAD";
   const init: RequestInit & { duplex?: "half" } = {
