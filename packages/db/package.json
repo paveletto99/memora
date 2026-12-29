@@ -20,7 +20,8 @@
     "lint": "biome check .",
     "migrate": "node --import tsx ./src/cli.ts migrate",
     "migrate:dry-run": "node --import tsx ./src/cli.ts migrate --dry-run",
-    "test": "node --import tsx ./src/cli.ts validate",
+    "test": "vitest run && node --import tsx ./src/cli.ts validate",
+    "test:watch": "vitest",
     "tsgo": "tsgo --noEmit",
     "validate": "node --import tsx ./src/cli.ts validate"
   },
@@ -35,6 +36,7 @@
     "@types/node": "catalog:",
     "tsdown": "catalog:",
     "tsx": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

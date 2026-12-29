@@ -17,7 +17,7 @@ import {
   type RetrievalTraceRepository,
   type SkillRepository,
   type SQLiteConnection,
-} from "../../db/dist/index.mjs";
+} from "@memora/db";
 import { createMemoraMcpServices, MemoraMcpError } from "./server.js";
 
 const NOW = "2026-05-25T12:00:00.000Z";

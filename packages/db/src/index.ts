@@ -36,6 +36,7 @@ export {
   createMemoryRepository,
   createRetrievalTraceRepository,
   createSkillRepository,
+  MEMORY_CHUNK_VECTOR_DIMENSION,
 } from "./repositories/index.js";
 export type {
   OpenSQLiteConnectionOptions,

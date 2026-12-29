@@ -1,41 +1,40 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { createRetrievalContextBuilder } from "../../context/src/builder.js";
+import { createRetrievalContextBuilder } from "@memora/context";
 import {
   createMemoryChunkRepository,
   createMemoryChunkVectorRepository,
   createMemoryRepository,
   loadMigrations,
+  MEMORY_CHUNK_VECTOR_DIMENSION,
   type MemoryChunkRepository,
   type MemoryChunkVectorRepository,
   type MemoryRepository,
   openSQLiteConnection,
   type PersistedMemory,
   type SQLiteConnection,
-} from "../../db/src/index.js";
-import { MEMORY_CHUNK_VECTOR_DIMENSION } from "../../db/src/repositories/memoryChunkVectorRepository.js";
-import { createMemoryConflictDetector } from "./conflicts.js";
-import { createMemoryDeduper } from "./dedupe.js";
-import { createDenseRetriever } from "./dense.js";
+} from "@memora/db";
 import {
+  createCandidateHydrator,
+  createDenseRetriever,
   createDeterministicEmbeddingProvider,
+  createLexicalRetriever,
+  createMemoryConflictDetector,
+  createMemoryDeduper,
+  createMemoryRetrievalService,
+  createQueryAnalyzer,
+  createRankFusionEngine,
+  createRetrievalCandidateFilter,
+  createRetrievalWeightChooser,
+  createRuleBasedReranker,
+  type DenseEmbeddingProvider,
+  type DenseEmbeddingRequest,
+  type DenseMemoryChunkVectorSearchRepository,
   embedTextDeterministically,
   getDefaultDenseEmbeddingModel,
-} from "./embeddings.js";
-import { createRetrievalCandidateFilter } from "./filter.js";
-import { createRankFusionEngine, createRetrievalWeightChooser } from "./fusion.js";
-import { createCandidateHydrator } from "./hydration.js";
-import { createLexicalRetriever } from "./lexical.js";
-import { createQueryAnalyzer } from "./queryAnalyzer.js";
-import { createRuleBasedReranker } from "./rerank.js";
-import { createMemoryRetrievalService } from "./service.js";
-import type {
-  DenseEmbeddingProvider,
-  DenseEmbeddingRequest,
-  DenseMemoryChunkVectorSearchRepository,
-  RetrievalCandidateFilterInput,
-  Memory as RetrievalMemory,
-  RetrievalTraceRecorderInput,
-} from "./types.js";
+  type RetrievalCandidateFilterInput,
+  type Memory as RetrievalMemory,
+  type RetrievalTraceRecorderInput,
+} from "@memora/retrieval";
+import { afterEach, describe, expect, it } from "vitest";
 
 const NOW = "2026-06-04T00:00:00.000Z";
 const TIMESTAMP = "2026-05-20T09:00:00.000Z";

@@ -3,7 +3,11 @@ import { type AuditEventRepository, createAuditEventRepository } from "./auditEv
 import { createJobRunRepository, type JobRunRepository } from "./jobRunRepository.js";
 import { createMemoryArtifactRepository, type MemoryArtifactRepository } from "./memoryArtifactRepository.js";
 import { createMemoryChunkRepository, type MemoryChunkRepository } from "./memoryChunkRepository.js";
-import { createMemoryChunkVectorRepository, type MemoryChunkVectorRepository } from "./memoryChunkVectorRepository.js";
+import {
+  createMemoryChunkVectorRepository,
+  MEMORY_CHUNK_VECTOR_DIMENSION,
+  type MemoryChunkVectorRepository,
+} from "./memoryChunkVectorRepository.js";
 import { createMemoryConflictRepository, type MemoryConflictRepository } from "./memoryConflictRepository.js";
 import { createMemoryRepository, type MemoryRepository } from "./memoryRepository.js";
 import { createRetrievalTraceRepository, type RetrievalTraceRepository } from "./retrievalTraceRepository.js";
@@ -31,6 +35,7 @@ export {
   createMemoryRepository,
   createRetrievalTraceRepository,
   createSkillRepository,
+  MEMORY_CHUNK_VECTOR_DIMENSION,
 };
 
 export type DatabaseRepositories = {
