@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { ValidationError } from "@memora/core/domain";
 import type { PersistedMemoryArtifact } from "@memora/db";
 import { Context, Effect, Layer } from "effect";
 import { ArtifactTextStoreError } from "./errors.js";
@@ -26,12 +27,35 @@ export class ArtifactTextStorage extends Context.Service<ArtifactTextStorage, Ar
   "@memora/worker/ArtifactTextStorage",
 ) {
   /**
-   * Files under `rootDirectory`, read and written as UTF-8. An absolute `rawTextPath` is used as it
-   * is, and writing creates missing directories.
+   * Files under `rootDirectory`, read and written as UTF-8; writing creates missing directories.
+   * Artifact paths come from API callers and job metadata, so a `rawTextPath` that resolves outside
+   * the root, relative or absolute, fails with a ValidationError cause before any file is touched.
+   * The check is on the path: a symbolic link inside the root can still lead elsewhere.
    */
   static fileSystemLayer(rootDirectory: string): Layer.Layer<ArtifactTextStorage> {
-    const resolvePath = (rawTextPath: string): string =>
-      path.isAbsolute(rawTextPath) ? rawTextPath : path.resolve(rootDirectory, rawTextPath);
+    const root = path.resolve(rootDirectory);
+    const resolvePath = (
+      operation: ArtifactTextStoreError["operation"],
+      rawTextPath: string,
+    ): Effect.Effect<string, ArtifactTextStoreError> => {
+      const artifactPath = path.resolve(root, rawTextPath);
+      const pathFromRoot = path.relative(root, artifactPath);
+      const isInsideRoot =
+        pathFromRoot.length > 0 &&
+        pathFromRoot !== ".." &&
+        !pathFromRoot.startsWith(`..${path.sep}`) &&
+        !path.isAbsolute(pathFromRoot);
+
+      return isInsideRoot
+        ? Effect.succeed(artifactPath)
+        : Effect.fail(
+            new ArtifactTextStoreError({
+              cause: new ValidationError({ message: `Artifact path ${rawTextPath} is outside the artifact root.` }),
+              operation,
+              rawTextPath,
+            }),
+          );
+    };
 
     return Layer.succeed(
       ArtifactTextStorage,
@@ -39,14 +63,14 @@ export class ArtifactTextStorage extends Context.Service<ArtifactTextStorage, Ar
         readArtifactText: Effect.fn("ArtifactTextStorage.readArtifactText")(function* (
           artifact: PersistedMemoryArtifact,
         ) {
-          return yield* tryStore("readArtifactText", artifact.rawTextPath, () =>
-            readFile(resolvePath(artifact.rawTextPath), "utf8"),
-          );
+          const artifactPath = yield* resolvePath("readArtifactText", artifact.rawTextPath);
+
+          return yield* tryStore("readArtifactText", artifact.rawTextPath, () => readFile(artifactPath, "utf8"));
         }),
         writeArtifactText: Effect.fn("ArtifactTextStorage.writeArtifactText")(function* (
           input: WriteArtifactTextInput,
         ) {
-          const artifactPath = resolvePath(input.rawTextPath);
+          const artifactPath = yield* resolvePath("writeArtifactText", input.rawTextPath);
 
           yield* tryStore("writeArtifactText", input.rawTextPath, async () => {
             await mkdir(path.dirname(artifactPath), { recursive: true });

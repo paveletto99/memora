@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
@@ -120,6 +120,96 @@ describe("runWorkerCli", () => {
         metadata: { errorName: "ValidationError" },
         status: "failed",
       });
+    }),
+  );
+
+  it.effect("fails jobs whose artifact path leads outside the artifact root without touching that file", () =>
+    Effect.gen(function* () {
+      const directory = yield* temporaryDirectory;
+      const databasePath = join(directory, "memora.sqlite");
+      const secretPath = join(directory, "secret.md");
+      const env = environment({
+        MEMORA_WORKER_ARTIFACT_ROOT: join(directory, "artifacts"),
+        MEMORA_WORKER_DATABASE_PATH: databasePath,
+      });
+      yield* Effect.promise(() => applyMigrations({ databasePath }));
+      yield* Effect.promise(() => writeFile(secretPath, "Decision: this file must stay private.", "utf8"));
+      yield* withRepositories(databasePath, (repositories) =>
+        Effect.gen(function* () {
+          yield* repositories.memoryArtifacts.createMemoryArtifact({
+            createdAt: TIMESTAMP,
+            createdBy: "user-1",
+            id: "artifact-escaping",
+            rawTextPath: "../secret.md",
+            sourceType: "llm_thread",
+            suggestedVisibility: "team",
+            teamId: "team-1",
+            title: "Escaping artifact",
+            updatedAt: TIMESTAMP,
+          });
+          yield* repositories.jobRuns.createJobRun({
+            ...createQueuedJobRun({
+              id: "job-extract",
+              queuedAt: TIMESTAMP,
+              sourceArtifactId: "artifact-escaping",
+              teamId: "team-1",
+              type: "memory_candidate_extraction",
+            }),
+          });
+          yield* repositories.jobRuns.createJobRun({
+            ...createQueuedJobRun({
+              id: "job-ingest",
+              queuedAt: TIMESTAMP,
+              teamId: "team-1",
+              type: "artifact_ingestion",
+            }),
+            metadata: {
+              rawText: "Decision: replace the stored notes.",
+              rawTextPath: "../secret.md",
+              sourceType: "llm_thread",
+              title: "Escaping ingestion",
+            },
+          });
+        }),
+      );
+
+      for (const [jobId, operation] of [
+        ["job-extract", "readArtifactText"],
+        ["job-ingest", "writeArtifactText"],
+      ] as const) {
+        const error = yield* runWorkerCli([jobId]).pipe(Effect.provide(env), Effect.flip);
+
+        expect(error).toMatchObject({
+          _tag: "ArtifactTextStoreError",
+          cause: { _tag: "ValidationError", message: "Artifact path ../secret.md is outside the artifact root." },
+          operation,
+        });
+      }
+
+      const { jobs, memories } = yield* withRepositories(databasePath, (repositories) =>
+        Effect.all({
+          jobs: Effect.all([
+            repositories.jobRuns.getJobRunById("job-extract"),
+            repositories.jobRuns.getJobRunById("job-ingest"),
+          ]),
+          memories: repositories.memories.listMemories({ teamId: "team-1" }),
+        }),
+      );
+
+      expect(jobs).toEqual([
+        expect.objectContaining({
+          errorMessage: "Artifact path ../secret.md is outside the artifact root.",
+          metadata: expect.objectContaining({ errorName: "ValidationError" }),
+          status: "failed",
+        }),
+        expect.objectContaining({
+          errorMessage: "Artifact path ../secret.md is outside the artifact root.",
+          metadata: expect.objectContaining({ errorName: "ValidationError" }),
+          status: "failed",
+        }),
+      ]);
+      expect(memories).toEqual([]);
+      expect(yield* Effect.promise(() => readFile(secretPath, "utf8"))).toBe("Decision: this file must stay private.");
     }),
   );
 });

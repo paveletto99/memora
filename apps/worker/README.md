@@ -81,6 +81,8 @@ An `artifact_ingestion` job uses `job_runs.metadata` for the artifact payload:
 
 The worker uses the job's `teamId`, `projectId`, and `createdBy` for provenance. If `rawTextPath` is omitted, it writes raw text under `artifacts/<team>/<project>/<artifact>.md` relative to `MEMORA_WORKER_ARTIFACT_ROOT`.
 
+Artifact text is only read and written under `MEMORA_WORKER_ARTIFACT_ROOT` (the working directory when unset). A job whose `rawTextPath` resolves outside it, through `..` or an absolute path, fails with `ValidationError` without touching the file.
+
 ## Vector Indexing
 
 Vector indexing uses the required sqlite-vec migration and extension:

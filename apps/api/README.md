@@ -202,6 +202,8 @@ Example variables:
 }
 ```
 
+`rawTextPath` names the artifact's text file relative to the worker's `MEMORA_WORKER_ARTIFACT_ROOT`. Absolute paths, drive letters, and `..` segments fail with `ValidationError`.
+
 ### List Memory Artifacts
 
 ```graphql

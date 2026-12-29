@@ -10,7 +10,7 @@ export type WorkerRun =
   | { readonly _tag: "Queue"; readonly limit: number };
 
 export type WorkerCliConfig = {
-  /** Root directory for relative artifact `rawTextPath`s. */
+  /** Root directory that artifact `rawTextPath`s resolve under; paths outside it are refused. */
   readonly artifactRoot: string;
   /** SQLite database path; `@memora/db`'s default path when undefined. */
   readonly databasePath: string | undefined;

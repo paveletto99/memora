@@ -575,7 +575,7 @@ export MEMORA_API_PROJECT_IDS=memora
 
 ### Worker Cannot Read the Artifact
 
-The worker resolves relative `rawTextPath` values under `MEMORA_WORKER_ARTIFACT_ROOT`. For this demo, use:
+The worker resolves relative `rawTextPath` values under `MEMORA_WORKER_ARTIFACT_ROOT` and refuses paths outside it. For this demo, use:
 
 ```bash
 export MEMORA_WORKER_ARTIFACT_ROOT=.

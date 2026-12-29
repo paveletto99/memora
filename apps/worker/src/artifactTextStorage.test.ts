@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assert, describe, expect, it } from "@effect/vitest";
@@ -47,6 +47,35 @@ describe("ArtifactTextStorage.fileSystemLayer", () => {
         operation: "readArtifactText",
         rawTextPath: "missing.md",
       });
+    }),
+  );
+
+  it.effect("refuses to read or write paths that resolve outside the root directory", () =>
+    Effect.gen(function* () {
+      const parent = yield* temporaryDirectory;
+      const root = join(parent, "artifacts");
+      const outsidePath = join(parent, "outside.md");
+      yield* Effect.promise(() => writeFile(outsidePath, "Not an artifact", "utf8"));
+      const storage = yield* ArtifactTextStorage.pipe(Effect.provide(ArtifactTextStorage.fileSystemLayer(root)));
+      assert.isDefined(storage.writeArtifactText);
+
+      for (const rawTextPath of ["../outside.md", "notes/../../outside.md", outsidePath, root]) {
+        const readError = yield* storage.readArtifactText(artifactAt(rawTextPath)).pipe(Effect.flip);
+        const writeError = yield* storage.writeArtifactText({ rawTextPath, text: "Overwritten" }).pipe(Effect.flip);
+
+        for (const [error, operation] of [
+          [readError, "readArtifactText"],
+          [writeError, "writeArtifactText"],
+        ] as const) {
+          expect(error).toMatchObject({ _tag: "ArtifactTextStoreError", operation, rawTextPath });
+          expect(error.cause).toMatchObject({
+            _tag: "ValidationError",
+            message: `Artifact path ${rawTextPath} is outside the artifact root.`,
+          });
+        }
+      }
+
+      expect(yield* Effect.promise(() => readFile(outsidePath, "utf8"))).toBe("Not an artifact");
     }),
   );
 });

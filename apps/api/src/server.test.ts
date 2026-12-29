@@ -499,6 +499,50 @@ describe("createMemoraGraphqlServer", () => {
     }
   });
 
+  it("rejects artifact paths that could lead outside the worker's artifact root", async () => {
+    const harness = await createHarness();
+
+    try {
+      for (const rawTextPath of [
+        "../secret.md",
+        "notes/../../secret.md",
+        "/etc/os-release",
+        String.raw`C:\secret.md`,
+      ]) {
+        const result = await harness.server.executeOperation({
+          caller: CALLER,
+          query: `
+            mutation CreateMemoryArtifact($input: CreateMemoryArtifactInput!) {
+              createMemoryArtifact(input: $input) {
+                id
+              }
+            }
+          `,
+          variables: {
+            input: {
+              rawTextPath,
+              sourceType: "llm_thread",
+              suggestedVisibility: "team",
+              teamId: "team-1",
+              title: "Escaping artifact",
+            },
+          },
+        });
+
+        expect(result.errors).toEqual([
+          expect.objectContaining({
+            extensions: { code: "ValidationError" },
+            message: "rawTextPath: Must be a relative path inside the artifact root",
+          }),
+        ]);
+      }
+
+      expect(harness.repositories.memoryArtifacts.listMemoryArtifacts({ teamId: "team-1" })).toEqual([]);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
   it("does not expose inaccessible private artifacts", async () => {
     const harness = await createHarness();
 

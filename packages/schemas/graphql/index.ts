@@ -110,10 +110,18 @@ export const updateMemoryCandidateInputSchema = z.object({
   visibility: memoryVisibilitySchema,
 });
 
+// The worker reads and writes artifact text under its artifact root and refuses paths that resolve
+// outside it. The API cannot see that root, so it rejects what could escape it: absolute paths, drive
+// letters, and `..` segments.
+const artifactRawTextPathSchema = nonEmptyStringSchema.refine(
+  (rawTextPath) => !/^([/\\]|[A-Za-z]:)/.test(rawTextPath) && !rawTextPath.split(/[/\\]/).includes(".."),
+  { message: "Must be a relative path inside the artifact root" },
+);
+
 export const createMemoryArtifactInputSchema = z.object({
   contentHash: nonEmptyStringSchema.optional(),
   projectId: nonEmptyStringSchema.optional(),
-  rawTextPath: nonEmptyStringSchema,
+  rawTextPath: artifactRawTextPathSchema,
   sourceType: memoryArtifactSourceTypeSchema,
   suggestedVisibility: memoryVisibilitySchema,
   teamId: nonEmptyStringSchema,
