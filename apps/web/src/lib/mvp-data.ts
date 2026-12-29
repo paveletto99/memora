@@ -1,30 +1,25 @@
+import type {
+  JobRunStatus,
+  JobRunType,
+  MemoryArtifactSourceType,
+  MemoryConfidence,
+  MemoryConflictSeverity,
+  MemoryConflictType,
+  MemoryStatus,
+  MemoryType,
+  MemoryVisibility,
+  RetrievedMemoryStatus,
+  SkillStatus,
+} from "@memora/core/domain";
+
+export type { MemoryConfidence, MemoryStatus, MemoryType, MemoryVisibility };
+
 export type WorkbenchView = "review" | "artifact" | "editor" | "search" | "conflicts" | "skills" | "jobs" | "audit";
 
-export type MemoryType =
-  | "decision"
-  | "procedure"
-  | "project_fact"
-  | "coding_convention"
-  | "failure_lesson"
-  | "prompt_pattern"
-  | "skill_candidate"
-  | "open_question";
-
-export type MemoryStatus = "draft" | "approved" | "deprecated" | "rejected";
-export type WorkerJobStatus = "queued" | "running" | "succeeded" | "failed" | "canceled";
-export type WorkerJobType =
-  | "artifact_ingestion"
-  | "memory_candidate_extraction"
-  | "memory_chunking"
-  | "embedding_generation"
-  | "lexical_indexing"
-  | "vector_indexing"
-  | "conflict_detection"
-  | "retrieval_evaluation"
-  | "skill_candidate_generation";
-export type MemoryVisibility = "private" | "team" | "org";
-export type MemoryConfidence = "low" | "medium" | "high";
-export type RiskLevel = "low" | "medium" | "high";
+export type WorkerJobStatus = JobRunStatus;
+export type WorkerJobType = JobRunType;
+// Risk flags are derived from open conflicts, so they share the conflict severity scale.
+export type RiskLevel = MemoryConflictSeverity;
 export type BadgeTone = "neutral" | "success" | "warning" | "danger" | "accent" | "violet";
 
 export type ReviewCandidate = {
@@ -53,7 +48,7 @@ export type ReviewCandidate = {
 
 export type MemoryArtifact = {
   id: string;
-  sourceType: "llm_thread" | "markdown" | "document" | "manual_note";
+  sourceType: MemoryArtifactSourceType;
   title: string;
   rawTextPath: string;
   createdBy: string;
@@ -76,7 +71,7 @@ export type ApprovedMemory = {
   title: string;
   summary: string;
   body: string;
-  status: "approved" | "deprecated";
+  status: RetrievedMemoryStatus;
   visibility: MemoryVisibility;
   confidence: MemoryConfidence;
   teamId: string;
@@ -91,13 +86,8 @@ export type MemoryConflict = {
   id: string;
   memoryAId: string;
   memoryBId: string;
-  conflictType:
-    | "contradictory_decision"
-    | "superseded_memory"
-    | "scope_mismatch"
-    | "stale_memory"
-    | "ambiguous_guidance";
-  severity: RiskLevel;
+  conflictType: MemoryConflictType;
+  severity: MemoryConflictSeverity;
   explanation: string;
   recommendedAction: string;
 };
@@ -115,7 +105,7 @@ export type SkillDraft = {
   parentSkillId: string;
   supersedesSkillId?: string;
   isLatestApproved: boolean;
-  status: "draft" | "approved" | "deprecated" | "rejected";
+  status: SkillStatus;
   createdBy: string;
   createdAt: string;
   approvedBy?: string;
@@ -129,7 +119,7 @@ export type SearchResult = {
   memoryId: string;
   title: string;
   type: MemoryType;
-  status: "approved" | "deprecated";
+  status: RetrievedMemoryStatus;
   visibility: MemoryVisibility;
   confidence: MemoryConfidence;
   excerpt: string;

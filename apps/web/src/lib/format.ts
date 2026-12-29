@@ -1,4 +1,4 @@
-import type { BadgeTone, MemoryStatus, MemoryType, RiskLevel } from "$lib/mvp-data";
+import type { BadgeTone, MemoryConfidence, MemoryStatus, MemoryType, RiskLevel } from "$lib/mvp-data";
 
 const dateFormatter = new Intl.DateTimeFormat("en", {
   day: "numeric",
@@ -39,7 +39,7 @@ export function riskTone(level: RiskLevel): BadgeTone {
   return "neutral";
 }
 
-export function confidenceTone(confidence: "low" | "medium" | "high"): BadgeTone {
+export function confidenceTone(confidence: MemoryConfidence): BadgeTone {
   if (confidence === "high") {
     return "success";
   }
