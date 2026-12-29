@@ -1375,7 +1375,7 @@ function isSkillVisibleToCaller(skill: PersistedSkill, caller: CallerIdentity): 
 }
 
 function buildDraftSkillName(objective: string): string {
-  const normalizedObjective = objective.replace(/\s+/g, " ").trim();
+  const normalizedObjective = objective.replaceAll(/\s+/g, " ").trim();
   const maxObjectiveLength = 80;
 
   if (normalizedObjective.length <= maxObjectiveLength) {

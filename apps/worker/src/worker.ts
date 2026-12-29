@@ -993,8 +993,8 @@ function createSkillName(memories: readonly PersistedMemory[]): string {
   const baseName = firstMemory?.title ?? "memory-skill";
   const normalizedName = baseName
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-+|-+$/g, "")
     .slice(0, 64);
 
   return normalizedName.length > 0 ? normalizedName : "memory-skill";
@@ -1042,7 +1042,7 @@ function createArtifactRawTextPath(teamId: string, projectId: string | undefined
 }
 
 function sanitizePathSegment(value: string): string {
-  return value.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "unknown";
+  return value.replaceAll(/[^a-zA-Z0-9._-]+/g, "-").replaceAll(/^-+|-+$/g, "") || "unknown";
 }
 
 function hashArtifactText(value: string): string {
@@ -1317,7 +1317,7 @@ function inferMemoryType(sourceText: string): PersistedMemory["type"] {
 
 function normalizeSourceText(value: string): string {
   assertNonEmptyString(value, "artifact text");
-  return value.replace(/\r\n/g, "\n").trim();
+  return value.replaceAll("\r\n", "\n").trim();
 }
 
 function ensureCandidateContentIsSafe(value: string): void {

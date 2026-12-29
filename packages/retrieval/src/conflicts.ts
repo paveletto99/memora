@@ -282,7 +282,7 @@ function guidanceText(memory: ConflictMemory): string {
 function normalizeText(value: string): string {
   return value
     .toLowerCase()
-    .replace(/[^a-z0-9_/-]+/g, " ")
+    .replaceAll(/[^a-z0-9_/-]+/g, " ")
     .trim();
 }
 
@@ -293,5 +293,5 @@ function createConflictId(conflict: ConflictDraft): string {
 }
 
 function sanitizeIdPart(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9_-]+/g, "-");
+  return value.toLowerCase().replaceAll(/[^a-z0-9_-]+/g, "-");
 }
