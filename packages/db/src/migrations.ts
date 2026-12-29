@@ -175,9 +175,7 @@ function getAppliedMigrationIds(database: SQLiteConnection): Set<string> {
     return new Set();
   }
 
-  const rows = database
-    .prepare(`SELECT id FROM ${MIGRATIONS_TABLE_NAME} ORDER BY id ASC;`)
-    .all() as AppliedMigrationRow[];
+  const rows = database.prepare(`SELECT id FROM ${MIGRATIONS_TABLE_NAME} ORDER BY id ASC;`).all<AppliedMigrationRow>();
 
   return new Set(rows.map((row) => row.id));
 }
@@ -185,7 +183,7 @@ function getAppliedMigrationIds(database: SQLiteConnection): Set<string> {
 function tableExists(database: SQLiteConnection, tableName: string): boolean {
   const row = database
     .prepare("SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1;")
-    .get(tableName) as { found?: number } | undefined;
+    .get<{ found?: number }>(tableName);
 
   return row?.found === 1;
 }

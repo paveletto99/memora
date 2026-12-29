@@ -1562,7 +1562,7 @@ function parseGraphqlHttpRequest(body: string): {
   return {
     operationName: typeof parsedBody.operationName === "string" ? parsedBody.operationName.trim() : undefined,
     query: parsedBody.query.trim(),
-    variables: parsedBody.variables as Record<string, unknown> | undefined,
+    variables: parsedBody.variables,
   };
 }
 

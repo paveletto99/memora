@@ -30,7 +30,6 @@ export default defineConfig({
     "typescript/array-type": "off",
     "typescript/no-misused-promises": "off",
     "typescript/no-non-null-assertion": "off",
-    "typescript/no-unnecessary-type-assertion": "off",
     "typescript/no-unsafe-assignment": "off",
     "typescript/no-unsafe-return": "off",
     "typescript/no-unsafe-type-assertion": "off",
