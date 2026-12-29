@@ -4,11 +4,15 @@ export function parseJsonArray(value: string | null, fieldName: string): string[
   }
 
   const parsed = JSON.parse(value) as unknown;
-  if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== "string")) {
+  if (!isStringArray(parsed)) {
     throw new Error(`${fieldName} must be a JSON array of strings.`);
   }
 
   return parsed;
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
 export function parseJsonRecord(value: string | null, fieldName: string): Record<string, unknown> | undefined {
