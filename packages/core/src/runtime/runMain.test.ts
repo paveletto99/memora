@@ -38,38 +38,67 @@ describe("runMain", () => {
     expect(result.stderr).toBe('logged ["disk full"]\n');
   });
 
-  it("treats SIGTERM as a shutdown: finalizers run and nothing is reported", async () => {
-    const child = spawn(
-      process.execPath,
-      [
-        ...NODE_ARGS,
-        `
-        import { Effect } from "effect";
-        import { logFailures, runMain } from ${RUN_MAIN};
-        runMain(logFailures(Effect.gen(function* () {
-          yield* Effect.addFinalizer(() => Effect.sync(() => process.stderr.write("released\\n")));
-          process.stderr.write("ready\\n");
-          return yield* Effect.never;
-        }).pipe(Effect.scoped)));
+  it("treats SIGTERM as a shutdown: finalizers run, nothing is reported, and the signal ends the process", async () => {
+    const result = await signalProgram(
+      `
+      runMain(logFailures(Effect.gen(function* () {
+        yield* Effect.addFinalizer(() => Effect.sync(() => process.stderr.write("released\\n")));
+        process.stderr.write("ready\\n");
+        return yield* Effect.never;
+      }).pipe(Effect.scoped)));
       `,
-      ],
-      { cwd: PACKAGE_DIR },
+      [{ after: "ready\n", signal: "SIGTERM" }],
     );
-    let stderr = "";
-    let signaled = false;
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderr += chunk.toString();
-      if (!signaled && stderr.includes("ready\n")) {
-        signaled = true;
-        child.kill("SIGTERM");
-      }
-    });
 
-    const exitCode = await new Promise<number | null>((resolve) => {
-      child.on("exit", resolve);
-    });
+    expect(result).toEqual({ code: null, signal: "SIGTERM", stderr: "ready\nreleased\n" });
+  });
 
-    expect(exitCode).toBe(130);
-    expect(stderr).toBe("ready\nreleased\n");
+  it("stops waiting for finalizers at a second signal", async () => {
+    const result = await signalProgram(
+      `
+      runMain(Effect.gen(function* () {
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => process.stderr.write("releasing\\n")).pipe(Effect.andThen(Effect.never)),
+        );
+        process.stderr.write("ready\\n");
+        return yield* Effect.never;
+      }).pipe(Effect.scoped));
+      `,
+      [
+        { after: "ready\n", signal: "SIGTERM" },
+        { after: "releasing\n", signal: "SIGINT" },
+      ],
+    );
+
+    expect(result).toEqual({ code: null, signal: "SIGINT", stderr: "ready\nreleasing\n" });
   });
 });
+
+// Runs a program that imports Effect and runMain in a child process and sends each signal once
+// stderr contains the text before it. Resolves with how the process ended.
+async function signalProgram(
+  source: string,
+  steps: ReadonlyArray<{ readonly after: string; readonly signal: NodeJS.Signals }>,
+): Promise<{ code: number | null; signal: NodeJS.Signals | null; stderr: string }> {
+  const child = spawn(
+    process.execPath,
+    [...NODE_ARGS, `import { Effect } from "effect"; import { logFailures, runMain } from ${RUN_MAIN};\n${source}`],
+    { cwd: PACKAGE_DIR },
+  );
+  let stderr = "";
+  let nextStep = 0;
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString();
+    const step = steps[nextStep];
+    if (step && stderr.includes(step.after)) {
+      nextStep += 1;
+      child.kill(step.signal);
+    }
+  });
+
+  const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>((resolve) => {
+    child.on("exit", (exitCode, exitSignal) => resolve([exitCode, exitSignal]));
+  });
+
+  return { code, signal, stderr };
+}

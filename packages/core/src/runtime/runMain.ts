@@ -5,25 +5,46 @@ import { Cause, Effect, Exit, Predicate, Runtime } from "effect";
 // that fails to parse while the observability layer is built, LogTape failing to configure).
 const loggedFailures = new WeakSet<object>();
 
-// Same behavior as NodeRuntime.runMain in @effect/platform-node-shared 4.2.2, kept here to avoid
-// that package's redis peer and websocket dependencies. SIGINT and SIGTERM interrupt the main fiber
-// so finalizers run (HTTP servers close, SQLite connections close, telemetry flushes) before the
-// process exits with the teardown's exit code.
+// Based on NodeRuntime.runMain in @effect/platform-node-shared 4.2.2, kept here to avoid that
+// package's redis peer and websocket dependencies. SIGINT and SIGTERM interrupt the main fiber so
+// finalizers run (HTTP servers close, SQLite connections close, telemetry flushes). Unlike
+// NodeRuntime.runMain, which then exits 130, the signal is raised again once they are done, so the
+// process ends terminated by it, as it would without a handler; a second signal raises it at once
+// instead of waiting for finalizers that hang.
 const runNodeMain = Runtime.makeRunMain(({ fiber, teardown }) => {
-  let receivedSignal = false;
-  const onSignal = (): void => {
-    receivedSignal = true;
-    fiber.interruptUnsafe(fiber.id);
-  };
+  let receivedSignal: NodeJS.Signals | undefined;
 
-  fiber.addObserver((exit) => {
+  const removeSignalListeners = (): void => {
     process.removeListener("SIGINT", onSignal);
     process.removeListener("SIGTERM", onSignal);
+  };
+  const raiseAgain = (signal: NodeJS.Signals): void => {
+    removeSignalListeners();
+    process.kill(process.pid, signal);
+  };
+  function onSignal(signal: NodeJS.Signals): void {
+    if (receivedSignal !== undefined) {
+      raiseAgain(signal);
+      return;
+    }
+
+    receivedSignal = signal;
+    fiber.interruptUnsafe(fiber.id);
+  }
+
+  fiber.addObserver((exit) => {
+    removeSignalListeners();
     if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause) && !wasLogged(exit.cause)) {
       process.stderr.write(`${Cause.pretty(exit.cause)}\n`);
     }
+
+    if (receivedSignal !== undefined && Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) {
+      raiseAgain(receivedSignal);
+      return;
+    }
+
     teardown(exit, (code) => {
-      if (receivedSignal || code !== 0) {
+      if (receivedSignal !== undefined || code !== 0) {
         process.exit(code);
       }
     });
