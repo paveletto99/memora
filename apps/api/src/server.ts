@@ -11,6 +11,7 @@ import type { GraphqlCallerIdentity } from "@memora/schemas/graphql";
 import { Cause, Context, Effect, Exit, Layer, ManagedRuntime, Predicate, Scope } from "effect";
 import { buildSchema, graphql } from "graphql";
 import type { ExecutionResult, GraphQLArgs } from "graphql";
+import { resolveCallerFromEnvironment } from "./config.js";
 import { graphqlErrorStatus, toGraphqlError } from "./graphqlErrors.js";
 import { GraphqlRepositories } from "./repositories.js";
 import type { ApiRepositories, UnmigratedDatabaseError } from "./repositories.js";
@@ -18,6 +19,7 @@ import { apiMemorySearchLayer, injectedMemorySearchLayer } from "./search.js";
 import { MemoraGraphqlServices } from "./services.js";
 import type { MemoraGraphqlServicesShape } from "./services.js";
 
+export { resolveCallerFromEnvironment } from "./config.js";
 export { UnmigratedDatabaseError } from "./repositories.js";
 export type { MemoraGraphqlServicesShape } from "./services.js";
 
@@ -379,38 +381,4 @@ function sendJson(response: ServerResponse, statusCode: number, payload: unknown
   response.statusCode = statusCode;
   response.setHeader("content-type", "application/json; charset=utf-8");
   response.end(JSON.stringify(payload));
-}
-
-export function resolveCallerFromEnvironment(environment: NodeJS.ProcessEnv = process.env): GraphqlCallerIdentity {
-  const userId =
-    normalizeOptionalString(environment.MEMORA_API_USER_ID) ??
-    normalizeOptionalString(environment.MEMORA_USER_ID) ??
-    "graphql-user";
-
-  return {
-    projectIds: parseCommaSeparatedList(environment.MEMORA_API_PROJECT_IDS ?? environment.MEMORA_PROJECT_IDS),
-    teamId:
-      normalizeOptionalString(environment.MEMORA_API_TEAM_ID) ?? normalizeOptionalString(environment.MEMORA_TEAM_ID),
-    userId,
-  };
-}
-
-function normalizeOptionalString(value: string | undefined): string | undefined {
-  if (!value) {
-    return undefined;
-  }
-
-  const normalizedValue = value.trim();
-  return normalizedValue.length > 0 ? normalizedValue : undefined;
-}
-
-function parseCommaSeparatedList(value: string | undefined): Array<string> {
-  if (!value) {
-    return [];
-  }
-
-  return value
-    .split(",")
-    .map((segment) => segment.trim())
-    .filter((segment) => segment.length > 0);
 }
