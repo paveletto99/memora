@@ -1123,8 +1123,9 @@ export async function createMcpServer(options: CreateMcpServerOptions = {}): Pro
     version: DEFAULT_SERVER_VERSION,
   });
 
+  const { caller } = options;
   const registered = registerMemoraMcpSurface(server, {
-    getCaller: options.getCaller ?? (options.caller ? () => options.caller! : undefined),
+    getCaller: options.getCaller ?? (caller ? () => caller : undefined),
     logRetrievalTrace: options.logRetrievalTrace,
     embeddingProvider: options.embeddingProvider,
     now: options.now,
@@ -1329,6 +1330,14 @@ function toMemoryConflict(conflict: PersistedMemoryConflict): MemoryConflict {
   };
 }
 
+function requireSkillName(input: GetSkillPromptInput): string {
+  if (!input.skillName) {
+    throw new MemoraMcpError("ValidationError", "Provide either skillId or skillName.");
+  }
+
+  return input.skillName;
+}
+
 function resolvePersistedSkill(
   repository: SkillRepository,
   caller: CallerIdentity,
@@ -1344,7 +1353,7 @@ function resolvePersistedSkill(
   }
 
   const teamId = requireCallerTeamId(caller, "get_skill_prompt");
-  const skillName = input.skillName!;
+  const skillName = requireSkillName(input);
   const skill = repository
     .listSkills({
       isLatestApproved: true,
@@ -1694,7 +1703,7 @@ function resolveSkillMemory(
   }
 
   const teamId = requireCallerTeamId(caller, "get_skill_prompt");
-  const skillName = input.skillName!;
+  const skillName = requireSkillName(input);
   const memory = repositories.memories
     .listMemories({
       limit: MEMORY_SCAN_LIMIT,
