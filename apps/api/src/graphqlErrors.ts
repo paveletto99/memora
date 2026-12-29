@@ -1,6 +1,9 @@
 import { isMemoraError } from "@memora/core/domain";
-import { Predicate } from "effect";
+import { getLogger } from "@memora/core/logger";
+import { Cause, Predicate } from "effect";
 import { GraphQLError } from "graphql";
+
+const logger = getLogger(["api", "graphql"]);
 
 /** One problem zod found in a GraphQL input. */
 export type InputIssue = {
@@ -11,6 +14,25 @@ export type InputIssue = {
 /** The ValidationError message for rejected input: `<path>: <message>` per issue, joined with "; ". */
 export function describeInputIssues(issues: ReadonlyArray<InputIssue>): string {
   return issues.map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`).join("; ");
+}
+
+/**
+ * The GraphQL error clients receive for a failed request (see `toGraphqlError`). A failure reported
+ * as InternalError is the server's to fix, so it is logged at error level with its full cause, under
+ * `memora.api.graphql`; failures a client can fix are not logged.
+ */
+export function reportGraphqlFailure(cause: Cause.Cause<unknown>): GraphQLError {
+  const failure = Cause.squash(cause);
+  const error = toGraphqlError(failure);
+
+  if (error.extensions.code === "InternalError") {
+    logger.error("GraphQL request failed: {failure}", {
+      cause: Cause.pretty(cause),
+      failure: Predicate.isError(failure) ? failure.message : String(failure),
+    });
+  }
+
+  return error;
 }
 
 /**

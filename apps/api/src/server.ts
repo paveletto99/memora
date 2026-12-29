@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { Server as HttpServer, IncomingMessage, ServerResponse } from "node:http";
-import { ValidationError } from "@memora/core/domain";
+import { InternalError, ValidationError } from "@memora/core/domain";
 import { getLogger, initializeLogger } from "@memora/core/logger";
 import { logTapeLoggerLayer } from "@memora/core/runtime";
 import type { PersistenceError } from "@memora/db";
@@ -12,7 +12,7 @@ import { Cause, Context, Effect, Exit, Layer, ManagedRuntime, Predicate, Scope }
 import { buildSchema, graphql } from "graphql";
 import type { ExecutionResult, GraphQLArgs } from "graphql";
 import { resolveCallerFromEnvironment } from "./config.js";
-import { graphqlErrorStatus, toGraphqlError } from "./graphqlErrors.js";
+import { graphqlErrorStatus, reportGraphqlFailure } from "./graphqlErrors.js";
 import { GraphqlRepositories } from "./repositories.js";
 import type { ApiRepositories, UnmigratedDatabaseError } from "./repositories.js";
 import { apiMemorySearchLayer, injectedMemorySearchLayer } from "./search.js";
@@ -115,7 +115,9 @@ export const makeMemoraGraphqlServer: (
     const getCaller = options.getCaller ?? (() => resolveCallerFromEnvironment());
     const run: RunResolver = (effect) =>
       closed
-        ? Promise.reject(toGraphqlError(new Error("The GraphQL server is closed.")))
+        ? Promise.reject(
+            reportGraphqlFailure(Cause.fail(new InternalError({ message: "The GraphQL server is closed." }))),
+          )
         : runResolver(runtime, effect);
     const executeOperation = (input: ExecuteMemoraGraphqlOperationInput): Promise<ExecutionResult> =>
       graphql({
@@ -246,12 +248,13 @@ function createRootValue(services: MemoraGraphqlServicesShape, caller: GraphqlCa
   };
 }
 
-// Runs a resolver's effect on the server runtime. A failure is thrown as the GraphQL error clients see.
+// Runs a resolver's effect on the server runtime. A failure is reported and thrown as the GraphQL error
+// clients see.
 async function runResolver<A, E>(runtime: GraphqlRuntime, effect: Effect.Effect<A, E>): Promise<A> {
   const exit = await runtime.runPromiseExit(effect);
 
   if (Exit.isFailure(exit)) {
-    throw toGraphqlError(Cause.squash(exit.cause));
+    throw reportGraphqlFailure(exit.cause);
   }
 
   return exit.value;
@@ -295,7 +298,7 @@ async function handleHttpRequest(
 
     sendJson(response, 200, result);
   } catch (error) {
-    const graphqlError = toGraphqlError(error);
+    const graphqlError = reportGraphqlFailure(Cause.die(error));
 
     sendJson(response, graphqlErrorStatus(graphqlError), {
       errors: [

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest";
+import { beforeEach, describe, expect, it } from "@effect/vitest";
 import {
   ConflictError,
   InternalError,
@@ -10,8 +10,16 @@ import {
 import type { MemoraError } from "@memora/core/domain";
 import { PersistenceError } from "@memora/db";
 import { RetrievalError } from "@memora/retrieval";
+import { Cause } from "effect";
 import { GraphQLError } from "graphql";
-import { graphqlErrorStatus, toGraphqlError } from "./graphqlErrors.js";
+import { vi } from "vitest";
+import { graphqlErrorStatus, reportGraphqlFailure, toGraphqlError } from "./graphqlErrors.js";
+
+const { loggerErrorMock } = vi.hoisted(() => ({ loggerErrorMock: vi.fn() }));
+
+vi.mock("@memora/core/logger", () => ({
+  getLogger: () => ({ error: loggerErrorMock }),
+}));
 
 function reported(error: unknown): { code: unknown; message: string; status: number } {
   const graphqlError = toGraphqlError(error);
@@ -23,16 +31,16 @@ function reported(error: unknown): { code: unknown; message: string; status: num
   };
 }
 
-describe("toGraphqlError", () => {
-  const coreErrors: ReadonlyArray<[MemoraError, number]> = [
-    [new ValidationError({ message: "teamId: Invalid input: expected string, received undefined" }), 400],
-    [new UnauthorizedError({ message: "Caller is not authorized for team team-2." }), 400],
-    [new NotFoundError({ message: "Memory memory-1 was not found." }), 400],
-    [new InvalidStateError({ message: "Invalid memory status transition: rejected -> approved." }), 400],
-    [new ConflictError({ message: "Memory memory-1 must be draft before it can transition to approved." }), 400],
-    [new InternalError({ message: "Failed to update memory memory-1." }), 500],
-  ];
+const coreErrors: ReadonlyArray<[MemoraError, number]> = [
+  [new ValidationError({ message: "teamId: Invalid input: expected string, received undefined" }), 400],
+  [new UnauthorizedError({ message: "Caller is not authorized for team team-2." }), 400],
+  [new NotFoundError({ message: "Memory memory-1 was not found." }), 400],
+  [new InvalidStateError({ message: "Invalid memory status transition: rejected -> approved." }), 400],
+  [new ConflictError({ message: "Memory memory-1 must be draft before it can transition to approved." }), 400],
+  [new InternalError({ message: "Failed to update memory memory-1." }), 500],
+];
 
+describe("toGraphqlError", () => {
   it.each(coreErrors)("reports %s with its tag as the code", (error, status) => {
     expect(reported(error)).toEqual({ code: error._tag, message: error.message, status });
   });
@@ -87,5 +95,88 @@ describe("toGraphqlError", () => {
       status: 500,
     });
     expect(reported("not an error")).toEqual({ code: "InternalError", message: "Unknown GraphQL error.", status: 500 });
+  });
+});
+
+describe("reportGraphqlFailure", () => {
+  beforeEach(() => {
+    loggerErrorMock.mockClear();
+  });
+
+  it("logs an InternalError at error level with its cause and reports it unchanged", () => {
+    const failure = new InternalError({ message: "Failed to update memory memory-1." });
+    const error = reportGraphqlFailure(Cause.fail(failure));
+
+    expect({ code: error.extensions.code, message: error.message }).toEqual({
+      code: "InternalError",
+      message: "Failed to update memory memory-1.",
+    });
+    expect(loggerErrorMock.mock.calls).toEqual([
+      [
+        "GraphQL request failed: {failure}",
+        {
+          cause: expect.stringContaining("InternalError: Failed to update memory memory-1."),
+          failure: "Failed to update memory memory-1.",
+        },
+      ],
+    ]);
+  });
+
+  it("logs a repository failure with its operation and the driver error behind it", () => {
+    const driverError = Object.assign(new Error("database is locked"), { name: "SqliteError" });
+
+    reportGraphqlFailure(
+      Cause.fail(new PersistenceError({ cause: driverError, operation: "MemoryRepository.getMemoryById" })),
+    );
+
+    expect(loggerErrorMock.mock.calls).toEqual([
+      [
+        "GraphQL request failed: {failure}",
+        {
+          cause: expect.stringMatching(
+            /^PersistenceError: MemoryRepository\.getMemoryById failed: database is locked\n[\s\S]*\[cause\]: SqliteError: database is locked\n/,
+          ),
+          failure: "MemoryRepository.getMemoryById failed: database is locked",
+        },
+      ],
+    ]);
+  });
+
+  it("logs defects, including values that are not errors", () => {
+    reportGraphqlFailure(Cause.die(new TypeError("Cannot read properties of undefined")));
+    reportGraphqlFailure(Cause.die("not an error"));
+
+    expect(loggerErrorMock.mock.calls).toEqual([
+      [
+        "GraphQL request failed: {failure}",
+        {
+          cause: expect.stringContaining("TypeError: Cannot read properties of undefined\n    at "),
+          failure: "Cannot read properties of undefined",
+        },
+      ],
+      ["GraphQL request failed: {failure}", { cause: "Error: not an error", failure: "not an error" }],
+    ]);
+  });
+
+  it("does not log failures a client can fix", () => {
+    const zodError = Object.assign(new Error("invalid"), {
+      issues: [{ message: "Invalid input", path: ["input", "teamId"] }],
+      name: "ZodError",
+    });
+    const notFoundInRepository = new PersistenceError({
+      cause: new NotFoundError({ message: "Memory memory-1 was not found." }),
+      operation: "MemoryRepository.getMemoryById",
+    });
+    const clientErrors = [
+      ...coreErrors.flatMap(([error]) => (error._tag === "InternalError" ? [] : [error])),
+      zodError,
+      notFoundInRepository,
+      new GraphQLError("Cannot query field.", { extensions: { code: "GRAPHQL_VALIDATION_FAILED" } }),
+    ];
+
+    for (const error of clientErrors) {
+      expect(reportGraphqlFailure(Cause.fail(error)).extensions.code).not.toBe("InternalError");
+    }
+    expect(loggerErrorMock).not.toHaveBeenCalled();
   });
 });

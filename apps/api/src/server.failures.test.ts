@@ -1,14 +1,23 @@
 import type { IncomingMessage } from "node:http";
-import { describe, expect, it } from "@effect/vitest";
+import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { UnauthorizedError } from "@memora/core/domain";
 import { createDatabaseRepositories, loadMigrations, openSQLiteConnection } from "@memora/db";
 import type { GraphqlCallerIdentity } from "@memora/schemas/graphql";
 import { Effect } from "effect";
 import type { ExecutionResult } from "graphql";
+import { vi } from "vitest";
 import { listenMemoraGraphqlServer, makeMemoraGraphqlServer } from "./server.js";
 import type { MemoraGraphqlServer } from "./server.js";
 
+const { loggerErrorMock } = vi.hoisted(() => ({ loggerErrorMock: vi.fn() }));
+
+vi.mock("@memora/core/logger", () => ({
+  getLogger: () => ({ error: loggerErrorMock, info: vi.fn() }),
+  initializeLogger: vi.fn(),
+}));
+
 const CALLER: GraphqlCallerIdentity = { projectIds: [], teamId: "team-1", userId: "user-1" };
+const FAILURE_LOG_MESSAGE = "GraphQL request failed: {failure}";
 
 // Repositories over a migrated in-memory database, closed when the test's scope closes.
 const inMemoryRepositories = Effect.acquireRelease(
@@ -37,6 +46,10 @@ function execute(server: MemoraGraphqlServer, query: string): Effect.Effect<Exec
 }
 
 describe("GraphQL failures", () => {
+  beforeEach(() => {
+    loggerErrorMock.mockClear();
+  });
+
   it.effect("report a repository failure by the driver's message", () =>
     Effect.gen(function* () {
       const repositories = yield* inMemoryRepositories;
@@ -50,6 +63,15 @@ describe("GraphQL failures", () => {
       const result = yield* execute(server, `query { memory(id: "memory-1") { id } }`);
 
       expect(reportedErrors(result)).toEqual([{ code: "InternalError", message: "database is locked" }]);
+      expect(loggerErrorMock.mock.calls).toEqual([
+        [
+          FAILURE_LOG_MESSAGE,
+          {
+            cause: expect.stringContaining("[cause]: Error: database is locked"),
+            failure: "MemoryRepository.getMemoryById failed: database is locked",
+          },
+        ],
+      ]);
     }),
   );
 
@@ -69,6 +91,15 @@ describe("GraphQL failures", () => {
       );
 
       expect(reportedErrors(result)).toEqual([{ code: "InternalError", message: "no such module: fts5" }]);
+      expect(loggerErrorMock.mock.calls).toEqual([
+        [
+          FAILURE_LOG_MESSAGE,
+          {
+            cause: expect.stringContaining("[cause]: Error: no such module: fts5"),
+            failure: "Retrieval stage lexical failed.",
+          },
+        ],
+      ]);
     }),
   );
 
@@ -86,6 +117,12 @@ describe("GraphQL failures", () => {
       );
 
       expect(reportedErrors(result)).toEqual([{ code: "InternalError", message: "vector index offline" }]);
+      expect(loggerErrorMock.mock.calls).toEqual([
+        [
+          FAILURE_LOG_MESSAGE,
+          { cause: expect.stringContaining("Error: vector index offline"), failure: "vector index offline" },
+        ],
+      ]);
     }),
   );
 
@@ -128,6 +165,35 @@ describe("GraphQL failures", () => {
         status: 500,
       });
       expect(yield* post(query)).toEqual({ payload: { data: { memory: null } }, status: 200 });
+      // Only the server's own failure is logged, not the invalid body or the unknown session.
+      expect(loggerErrorMock.mock.calls).toEqual([
+        [
+          FAILURE_LOG_MESSAGE,
+          { cause: expect.stringContaining("Error: Session store is offline."), failure: "Session store is offline." },
+        ],
+      ]);
+    }),
+  );
+
+  it.effect("do not log resolver failures a client can fix", () =>
+    Effect.gen(function* () {
+      const repositories = yield* inMemoryRepositories;
+      const server = yield* makeMemoraGraphqlServer({ repositories });
+
+      const otherTeam = yield* execute(
+        server,
+        `query { searchMemories(input: { teamId: "team-2", query: "retrieval" }) { id } }`,
+      );
+      const invalidInput = yield* execute(
+        server,
+        `query { searchMemories(input: { teamId: "", query: "retrieval" }) { id } }`,
+      );
+
+      expect(reportedErrors(otherTeam)).toEqual([
+        { code: "UnauthorizedError", message: "Caller is not authorized for team team-2." },
+      ]);
+      expect(reportedErrors(invalidInput)?.map((error) => error.code)).toEqual(["ValidationError"]);
+      expect(loggerErrorMock).not.toHaveBeenCalled();
     }),
   );
 });

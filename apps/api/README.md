@@ -126,6 +126,8 @@ This script:
 
 Stop the service with Ctrl-C or SIGTERM: it stops accepting connections, waits for open requests to finish, and closes the database before the process exits.
 
+The service writes JSON log lines to stderr. A request that fails with `InternalError` is logged at error level under `memora.api.graphql`, with the full cause and stack trace. Errors the client can fix, such as `ValidationError` or `UnauthorizedError`, are not logged.
+
 The `dev` script only runs the build watcher:
 
 ```bash
