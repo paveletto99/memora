@@ -1,6 +1,7 @@
 import type { SQLiteConnection, SQLiteParameter } from "../sqlite.js";
 import type { CreateJobRunInput, ListJobRunsOptions, PersistedJobRun, UpdateJobRunStatusInput } from "../types.js";
 import { assertNonEmptyString, normalizeLimit, parseJsonRecord, stringifyJsonRecord } from "./json.js";
+import { readJobRunStatus, readJobRunType } from "./vocabularyColumns.js";
 
 type JobRunRow = {
   attempts: number;
@@ -16,9 +17,9 @@ type JobRunRow = {
   skill_id: string | null;
   source_artifact_id: string | null;
   started_at: string | null;
-  status: PersistedJobRun["status"];
+  status: string;
   team_id: string;
-  type: PersistedJobRun["type"];
+  type: string;
 };
 
 const DEFAULT_LIST_LIMIT = 50;
@@ -164,9 +165,9 @@ function mapJobRunRow(row: JobRunRow): PersistedJobRun {
     skillId: row.skill_id ?? undefined,
     sourceArtifactId: row.source_artifact_id ?? undefined,
     startedAt: row.started_at ?? undefined,
-    status: row.status,
+    status: readJobRunStatus(row.status, "job_runs.status", row.id),
     teamId: row.team_id,
-    type: row.type,
+    type: readJobRunType(row.type, "job_runs.type", row.id),
   };
 }
 

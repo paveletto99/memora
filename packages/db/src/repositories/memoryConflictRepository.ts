@@ -6,9 +6,10 @@ import type {
   UpdateMemoryConflictStatusInput,
 } from "../types.js";
 import { assertNonEmptyString, normalizeLimit } from "./json.js";
+import { readMemoryConflictSeverity, readMemoryConflictStatus, readMemoryConflictType } from "./vocabularyColumns.js";
 
 type MemoryConflictRow = {
-  conflict_type: PersistedMemoryConflict["conflictType"];
+  conflict_type: string;
   detected_at: string;
   explanation: string;
   id: string;
@@ -18,8 +19,8 @@ type MemoryConflictRow = {
   resolved_at: string | null;
   resolved_by: string | null;
   resolution_notes: string | null;
-  severity: PersistedMemoryConflict["severity"];
-  status: PersistedMemoryConflict["status"];
+  severity: string;
+  status: string;
   team_id: string;
 };
 
@@ -151,7 +152,7 @@ export function createMemoryConflictRepository(connection: SQLiteConnection): Me
 
 function mapMemoryConflictRow(row: MemoryConflictRow): PersistedMemoryConflict {
   return {
-    conflictType: row.conflict_type,
+    conflictType: readMemoryConflictType(row.conflict_type, "memory_conflicts.conflict_type", row.id),
     detectedAt: row.detected_at,
     explanation: row.explanation,
     id: row.id,
@@ -161,8 +162,8 @@ function mapMemoryConflictRow(row: MemoryConflictRow): PersistedMemoryConflict {
     resolvedAt: row.resolved_at ?? undefined,
     resolvedBy: row.resolved_by ?? undefined,
     resolutionNotes: row.resolution_notes ?? undefined,
-    severity: row.severity,
-    status: row.status,
+    severity: readMemoryConflictSeverity(row.severity, "memory_conflicts.severity", row.id),
+    status: readMemoryConflictStatus(row.status, "memory_conflicts.status", row.id),
     teamId: row.team_id,
   };
 }

@@ -1,9 +1,11 @@
+import { Predicate } from "effect";
+
 export function parseJsonArray(value: string | null, fieldName: string): Array<string> {
   if (!value) {
     return [];
   }
 
-  const parsed = JSON.parse(value) as unknown;
+  const parsed: unknown = JSON.parse(value);
   if (!isStringArray(parsed)) {
     throw new Error(`${fieldName} must be a JSON array of strings.`);
   }
@@ -20,12 +22,12 @@ export function parseJsonRecord(value: string | null, fieldName: string): Record
     return undefined;
   }
 
-  const parsed = JSON.parse(value) as unknown;
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+  const parsed: unknown = JSON.parse(value);
+  if (!Predicate.isObject(parsed)) {
     throw new Error(`${fieldName} must be a JSON object.`);
   }
 
-  return parsed as Record<string, unknown>;
+  return parsed;
 }
 
 export function stringifyJsonArray(values: ReadonlyArray<string>, fieldName: string): string {

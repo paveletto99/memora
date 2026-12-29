@@ -8,6 +8,7 @@ import type {
   UpdateSkillStatusInput,
 } from "../types.js";
 import { assertNonEmptyString, normalizeLimit, parseJsonArray, stringifyJsonArray } from "./json.js";
+import { readSkillStatus } from "./vocabularyColumns.js";
 
 type SkillRow = {
   approved_at: string | null;
@@ -26,7 +27,7 @@ type SkillRow = {
   required_tools_json: string;
   review_notes: string | null;
   source_memory_ids_json: string;
-  status: PersistedSkill["status"];
+  status: string;
   supersedes_skill_id: string | null;
   updated_at: string;
   version: string;
@@ -299,7 +300,7 @@ function mapSkillRow(row: SkillRow): PersistedSkill {
     requiredTools: parseJsonArray(row.required_tools_json, "requiredTools"),
     reviewNotes: row.review_notes ?? undefined,
     sourceMemoryIds: parseJsonArray(row.source_memory_ids_json, "sourceMemoryIds"),
-    status: row.status,
+    status: readSkillStatus(row.status, "skills.status", row.id),
     supersedesSkillId: row.supersedes_skill_id ?? undefined,
     updatedAt: row.updated_at,
     version: row.version,

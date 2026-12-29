@@ -2,11 +2,11 @@ import type { SQLiteConnection, SQLiteParameter } from "../sqlite.js";
 import type {
   CreateMemoryChunkVectorInput,
   MemoryChunkVectorEmbedding,
-  PersistedMemoryChunk,
   PersistedMemoryChunkVector,
   SearchMemoryChunksVectorOptions,
   VectorMemoryChunkResult,
 } from "../types.js";
+import { readMemoryStatus, readMemoryType } from "./vocabularyColumns.js";
 
 type MemoryChunkVectorRow = {
   chunk_id: string;
@@ -25,8 +25,8 @@ type SearchMemoryChunkVectorRow = {
   embedding_model: string;
   id: string;
   memory_id: string;
-  memory_status: PersistedMemoryChunk["memoryStatus"];
-  memory_type: PersistedMemoryChunk["memoryType"];
+  memory_status: string;
+  memory_type: string;
   project_id: string | null;
   team_id: string;
   token_count: number | null;
@@ -246,8 +246,8 @@ function mapSearchMemoryChunkVectorRow(row: SearchMemoryChunkVectorRow): VectorM
     embeddingModel: row.embedding_model,
     id: row.id,
     memoryId: row.memory_id,
-    memoryStatus: row.memory_status,
-    memoryType: row.memory_type,
+    memoryStatus: readMemoryStatus(row.memory_status, "memory_chunks.memory_status", row.id),
+    memoryType: readMemoryType(row.memory_type, "memory_chunks.memory_type", row.id),
     projectId: row.project_id ?? undefined,
     teamId: row.team_id,
     tokenCount: row.token_count ?? undefined,

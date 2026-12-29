@@ -7,10 +7,11 @@ import type {
   UpdateMemoryCandidateInput,
   UpdateMemoryStatusInput,
 } from "../types.js";
+import { readMemoryConfidence, readMemoryStatus, readMemoryType, readMemoryVisibility } from "./vocabularyColumns.js";
 
 type MemoryRow = {
   body: string;
-  confidence: PersistedMemory["confidence"] | null;
+  confidence: string | null;
   created_at: string;
   created_by: string;
   expires_at: string | null;
@@ -21,14 +22,14 @@ type MemoryRow = {
   review_notes: string | null;
   source_artifact_id: string | null;
   source_span: string | null;
-  status: PersistedMemory["status"];
+  status: string;
   summary: string;
   supersedes_memory_id: string | null;
   team_id: string;
   title: string;
-  type: PersistedMemory["type"];
+  type: string;
   updated_at: string;
-  visibility: PersistedMemory["visibility"];
+  visibility: string;
 };
 
 const DEFAULT_LIST_LIMIT = 50;
@@ -255,7 +256,8 @@ export function createMemoryRepository(connection: SQLiteConnection): MemoryRepo
 function mapMemoryRow(row: MemoryRow): PersistedMemory {
   return {
     body: row.body,
-    confidence: row.confidence ?? undefined,
+    confidence:
+      row.confidence === null ? undefined : readMemoryConfidence(row.confidence, "memories.confidence", row.id),
     createdAt: row.created_at,
     createdBy: row.created_by,
     expiresAt: row.expires_at ?? undefined,
@@ -266,14 +268,14 @@ function mapMemoryRow(row: MemoryRow): PersistedMemory {
     reviewNotes: row.review_notes ?? undefined,
     sourceArtifactId: row.source_artifact_id ?? undefined,
     sourceSpan: row.source_span ?? undefined,
-    status: row.status,
+    status: readMemoryStatus(row.status, "memories.status", row.id),
     summary: row.summary,
     supersedesMemoryId: row.supersedes_memory_id ?? undefined,
     teamId: row.team_id,
     title: row.title,
-    type: row.type,
+    type: readMemoryType(row.type, "memories.type", row.id),
     updatedAt: row.updated_at,
-    visibility: row.visibility,
+    visibility: readMemoryVisibility(row.visibility, "memories.visibility", row.id),
   };
 }
 

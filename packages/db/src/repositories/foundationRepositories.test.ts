@@ -350,6 +350,73 @@ describe("foundation repositories", () => {
       connection.close();
     }
   });
+
+  it("fails instead of returning a persisted vocabulary value the domain does not define", async () => {
+    const connection = await openMigratedMemoryDatabase();
+
+    try {
+      const memories = createMemoryRepository(connection);
+      const jobRuns = createJobRunRepository(connection);
+
+      memories.createMemoryCandidate({
+        body: "Draft memory body.",
+        createdAt: TIMESTAMP,
+        createdBy: "user-1",
+        id: "memory-1",
+        summary: "Draft memory summary.",
+        teamId: "team-1",
+        title: "Draft memory",
+        type: "decision",
+        updatedAt: TIMESTAMP,
+        visibility: "team",
+      });
+      jobRuns.createJobRun({
+        attempts: 0,
+        id: "job-1",
+        maxAttempts: 3,
+        queuedAt: TIMESTAMP,
+        status: "queued",
+        teamId: "team-1",
+        type: "memory_chunking",
+      });
+      connection.prepare("UPDATE memories SET status = ? WHERE id = ?;").run("archived", "memory-1");
+      connection.prepare("UPDATE job_runs SET type = ? WHERE id = ?;").run("reindex_everything", "job-1");
+
+      expect(() => memories.getMemoryById("memory-1")).toThrow(
+        'Unknown persisted value "archived" in memories.status for id memory-1.',
+      );
+      expect(() => memories.listMemories({ teamId: "team-1" })).toThrow("memories.status");
+      expect(() => jobRuns.getJobRunById("job-1")).toThrow(
+        'Unknown persisted value "reindex_everything" in job_runs.type for id job-1.',
+      );
+    } finally {
+      connection.close();
+    }
+  });
+
+  it("rejects persisted metadata that is not a JSON object", async () => {
+    const connection = await openMigratedMemoryDatabase();
+
+    try {
+      const auditEvents = createAuditEventRepository(connection);
+
+      auditEvents.createAuditEvent({
+        action: "memory_candidate_created",
+        actorUserId: "user-1",
+        createdAt: TIMESTAMP,
+        id: "audit-1",
+        metadata: { memoryId: "memory-1" },
+        targetId: "memory-1",
+        targetType: "memory",
+        teamId: "team-1",
+      });
+      connection.prepare("UPDATE audit_events SET metadata_json = ? WHERE id = ?;").run('["memory-1"]', "audit-1");
+
+      expect(() => auditEvents.listAuditEvents({ teamId: "team-1" })).toThrow("metadata must be a JSON object.");
+    } finally {
+      connection.close();
+    }
+  });
 });
 
 async function openMigratedMemoryDatabase(): Promise<SQLiteConnection> {

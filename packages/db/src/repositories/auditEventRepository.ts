@@ -1,16 +1,17 @@
 import type { SQLiteConnection, SQLiteParameter } from "../sqlite.js";
 import type { CreateAuditEventInput, ListAuditEventsOptions, PersistedAuditEvent } from "../types.js";
 import { assertNonEmptyString, normalizeLimit, parseJsonRecord, stringifyJsonRecord } from "./json.js";
+import { readAuditAction, readAuditTargetType } from "./vocabularyColumns.js";
 
 type AuditEventRow = {
-  action: PersistedAuditEvent["action"];
+  action: string;
   actor_user_id: string;
   created_at: string;
   id: string;
   metadata_json: string | null;
   project_id: string | null;
   target_id: string;
-  target_type: PersistedAuditEvent["targetType"];
+  target_type: string;
   team_id: string;
 };
 
@@ -101,14 +102,14 @@ export function createAuditEventRepository(connection: SQLiteConnection): AuditE
 
 function mapAuditEventRow(row: AuditEventRow): PersistedAuditEvent {
   return {
-    action: row.action,
+    action: readAuditAction(row.action, "audit_events.action", row.id),
     actorUserId: row.actor_user_id,
     createdAt: row.created_at,
     id: row.id,
     metadata: parseJsonRecord(row.metadata_json, "metadata"),
     projectId: row.project_id ?? undefined,
     targetId: row.target_id,
-    targetType: row.target_type,
+    targetType: readAuditTargetType(row.target_type, "audit_events.target_type", row.id),
     teamId: row.team_id,
   };
 }

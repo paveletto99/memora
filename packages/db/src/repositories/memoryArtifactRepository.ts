@@ -1,5 +1,6 @@
 import type { SQLiteConnection, SQLiteParameter } from "../sqlite.js";
 import type { CreateMemoryArtifactInput, ListMemoryArtifactsOptions, PersistedMemoryArtifact } from "../types.js";
+import { readMemoryArtifactSourceType, readMemoryVisibility } from "./vocabularyColumns.js";
 
 type MemoryArtifactRow = {
   content_hash: string | null;
@@ -8,8 +9,8 @@ type MemoryArtifactRow = {
   id: string;
   project_id: string | null;
   raw_text_path: string;
-  source_type: PersistedMemoryArtifact["sourceType"];
-  suggested_visibility: PersistedMemoryArtifact["suggestedVisibility"];
+  source_type: string;
+  suggested_visibility: string;
   team_id: string;
   title: string;
   updated_at: string;
@@ -157,8 +158,12 @@ function mapMemoryArtifactRow(row: MemoryArtifactRow): PersistedMemoryArtifact {
     id: row.id,
     projectId: row.project_id ?? undefined,
     rawTextPath: row.raw_text_path,
-    sourceType: row.source_type,
-    suggestedVisibility: row.suggested_visibility,
+    sourceType: readMemoryArtifactSourceType(row.source_type, "memory_artifacts.source_type", row.id),
+    suggestedVisibility: readMemoryVisibility(
+      row.suggested_visibility,
+      "memory_artifacts.suggested_visibility",
+      row.id,
+    ),
     teamId: row.team_id,
     title: row.title,
     updatedAt: row.updated_at,
