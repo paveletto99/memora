@@ -49,7 +49,7 @@ You can also set `MEMORA_WORKER_JOB_ID` instead of passing the job ID as an argu
 
 ## Observability
 
-The worker CLI starts OpenTelemetry before loading the worker runtime. Configure OTLP with standard `OTEL_EXPORTER_OTLP_*` variables and use `OTEL_SERVICE_NAME` or `MEMORA_WORKER_SERVICE_NAME` to set the service name. The default service name is `apps-worker`.
+The worker CLI runs inside `observabilityLayer` from `@memora/core/runtime`: it configures LogTape and, unless telemetry is disabled, starts OpenTelemetry and exports the worker's Effect spans. Configure OTLP with standard `OTEL_EXPORTER_OTLP_*` variables and use `OTEL_SERVICE_NAME` or `MEMORA_WORKER_SERVICE_NAME` to set the service name. The default service name is `apps-worker`.
 
 Set `MEMORA_WORKER_TELEMETRY_ENABLED=false` to disable worker telemetry. Executed jobs emit these low-cardinality OTLP metrics:
 
