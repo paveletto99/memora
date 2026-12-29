@@ -1,3 +1,4 @@
+import type { InternalError } from "@memora/core/domain";
 import { logTapeLoggerLayer } from "@memora/core/runtime";
 import {
   createMemoryArtifactRepository,
@@ -7,7 +8,8 @@ import {
   createMemoryRepository,
   createRetrievalTraceRepository,
   createSkillRepository,
-  openSQLiteConnection,
+  DatabaseConnection,
+  PersistenceError,
 } from "@memora/db";
 import type { SQLiteConnection } from "@memora/db";
 import type { DenseEmbeddingProvider } from "@memora/retrieval";
@@ -57,8 +59,10 @@ import type {
   RegisteredTool,
   Variables,
 } from "@modelcontextprotocol/server";
-import { Effect, Exit, Layer, ManagedRuntime } from "effect";
+import { ConfigProvider, Effect, Exit, Layer, ManagedRuntime, Scope, Tracer } from "effect";
+import type { Config } from "effect";
 import type { ZodType } from "zod";
+import { environmentConfigProvider, resolveCaller, resolveDatabasePath, resolveVectorSearch } from "./config.js";
 import { throwVisibleError, toolErrorResult } from "./failures.js";
 import { mcpMemoryRetrievalLayer } from "./retrieval.js";
 import type { RetrievalTrace } from "./retrieval.js";
@@ -143,7 +147,7 @@ type McpToolsRuntime = ManagedRuntime.ManagedRuntime<MemoraMcpTools, unknown>;
  */
 export function createMemoraMcpServices(dependencies: MemoraMcpDependencies) {
   // The layer holds no resources, so the runtime needs no disposal.
-  const runtime = ManagedRuntime.make(memoraMcpToolsRuntimeLayer(dependencies));
+  const runtime = ManagedRuntime.make(facadeToolsRuntimeLayer(dependencies));
   const runSync = <A>(call: (tools: MemoraMcpToolsShape) => Effect.Effect<A, McpToolError>): A => {
     const exit = runtime.runSyncExit(Effect.flatMap(MemoraMcpTools, call));
     return Exit.isSuccess(exit) ? exit.value : throwVisibleError(exit.cause);
@@ -199,83 +203,76 @@ export function registerMemoraMcpSurface(
   dependencies: MemoraMcpDependencies,
 ): RegisteredMemoraMcpSurface {
   // The layer holds no resources, so the runtime needs no disposal; nothing here owns `server`.
-  return registerSurface(server, ManagedRuntime.make(memoraMcpToolsRuntimeLayer(dependencies)));
+  return registerSurface(server, ManagedRuntime.make(facadeToolsRuntimeLayer(dependencies)));
 }
 
-export async function createMcpServer(options: CreateMcpServerOptions = {}): Promise<CreatedMcpServer> {
-  let connection: SQLiteConnection | undefined;
-  let ownsConnection = false;
+/**
+ * The Memora MCP server as a scoped resource. Its handlers run through one ManagedRuntime, disposed
+ * when the scope closes, which also closes the database it opened. Settings that `options` leaves
+ * out come from the environment through Config (see config.ts). Connecting a transport and closing
+ * the McpServer stay with the caller.
+ */
+export const makeMcpServer = Effect.fnUntraced(function* (options: CreateMcpServerOptions = {}) {
+  const caller = yield* resolveCaller(options);
+  const toolsLayer = options.repositories
+    ? memoraMcpToolsRuntimeLayer(options.repositories, caller, options)
+    : yield* databaseToolsRuntimeLayer(options, caller);
+  // Tool spans use the caller's tracer, which is OpenTelemetry's when the CLI runs with telemetry.
+  const runtime = ManagedRuntime.make(Layer.mergeAll(toolsLayer, Layer.succeed(Tracer.Tracer, yield* Tracer.Tracer)));
 
-  const repositories =
-    options.repositories ??
-    (await (async () => {
-      connection = await openSQLiteConnection({
-        databasePath:
-          options.databasePath ??
-          process.env.MEMORA_MCP_DATABASE_PATH ??
-          (() => {
-            throw new Error("MEMORA_MCP_DATABASE_PATH is not set");
-          })(),
-      });
-      ownsConnection = true;
-      const repositories: McpRepositories = {
-        memoryArtifacts: createMemoryArtifactRepository(connection),
-        memoryChunks: createMemoryChunkRepository(connection),
-        memoryConflicts: createMemoryConflictRepository(connection),
-        memories: createMemoryRepository(connection),
-        retrievalTraces: createRetrievalTraceRepository(connection),
-        skills: createSkillRepository(connection),
-      };
-
-      if (options.enableVectorSearch ?? process.env.MEMORA_MCP_ENABLE_VECTOR_SEARCH === "true") {
-        repositories.memoryChunkVectors = createMemoryChunkVectorRepository(connection);
-      }
-
-      return repositories;
-    })());
+  yield* Effect.addFinalizer(() => runtime.disposeEffect);
+  yield* runtime.contextEffect;
 
   const server = new McpServer({
     name: MCP_SERVER_NAME,
     version: DEFAULT_SERVER_VERSION,
   });
 
-  const { caller } = options;
-  const runtime = ManagedRuntime.make(
-    memoraMcpToolsRuntimeLayer({
-      embeddingProvider: options.embeddingProvider,
-      getCaller: options.getCaller ?? (caller ? () => caller : undefined),
-      logRetrievalTrace: options.logRetrievalTrace,
-      now: options.now,
-      repositories,
-    }),
+  return { registered: registerSurface(server, runtime), server };
+});
+
+/** Promise facade over makeMcpServer, reading the environment; `close()` closes its scope. */
+export async function createMcpServer(options: CreateMcpServerOptions = {}): Promise<CreatedMcpServer> {
+  const scope = Scope.makeUnsafe();
+  const exit = await Effect.runPromiseExit(
+    makeMcpServer(options).pipe(
+      Scope.provide(scope),
+      Effect.provide(ConfigProvider.layer(environmentConfigProvider())),
+    ),
   );
-  const registered = registerSurface(server, runtime);
+
+  if (Exit.isFailure(exit)) {
+    await Effect.runPromise(Scope.close(scope, exit));
+    return throwVisibleError(exit.cause);
+  }
+
+  const { registered, server } = exit.value;
 
   return {
     close(): void {
-      void runtime.dispose();
-      if (ownsConnection) {
-        connection?.close();
-      }
+      Effect.runFork(Scope.close(scope, Exit.void));
     },
     registered,
     server,
   };
 }
 
-function memoraMcpToolsRuntimeLayer(dependencies: MemoraMcpDependencies): Layer.Layer<MemoraMcpTools> {
-  const now = dependencies.now ?? (() => new Date());
+type ToolsRuntimeOptions = Pick<MemoraMcpDependencies, "embeddingProvider" | "logRetrievalTrace" | "now">;
+
+/** MemoraMcpTools over `repositories`, with Effect logs going to LogTape. */
+function memoraMcpToolsRuntimeLayer(
+  repositories: McpRepositories,
+  caller: Effect.Effect<CallerIdentity, InternalError>,
+  options: ToolsRuntimeOptions,
+): Layer.Layer<MemoraMcpTools> {
+  const now = options.now ?? (() => new Date());
 
   return Layer.mergeAll(
-    memoraMcpToolsLayer({
-      caller: Effect.sync(dependencies.getCaller ?? callerFromEnvironment),
-      now,
-      repositories: dependencies.repositories,
-    }).pipe(
+    memoraMcpToolsLayer({ caller, now, repositories }).pipe(
       Layer.provide(
-        mcpMemoryRetrievalLayer(dependencies.repositories, {
-          embeddingProvider: dependencies.embeddingProvider,
-          logRetrievalTrace: dependencies.logRetrievalTrace,
+        mcpMemoryRetrievalLayer(repositories, {
+          embeddingProvider: options.embeddingProvider,
+          logRetrievalTrace: options.logRetrievalTrace,
           now,
         }),
       ),
@@ -284,14 +281,52 @@ function memoraMcpToolsRuntimeLayer(dependencies: MemoraMcpDependencies): Layer.
   );
 }
 
-function callerFromEnvironment(): CallerIdentity {
-  const userId = process.env.MEMORA_MCP_USER_ID;
-  const teamId = process.env.MEMORA_MCP_TEAM_ID;
-  const projectIds = process.env.MEMORA_MCP_PROJECT_IDS?.split(",") ?? [];
-  if (!userId) {
-    throw new Error("MEMORA_MCP_USER_ID is not set");
+/** The facades' tools: the caller comes from `dependencies.getCaller` or the environment. */
+function facadeToolsRuntimeLayer(dependencies: MemoraMcpDependencies): Layer.Layer<MemoraMcpTools, Config.ConfigError> {
+  return Layer.unwrap(
+    Effect.map(resolveCaller(dependencies), (caller) =>
+      memoraMcpToolsRuntimeLayer(dependencies.repositories, caller, dependencies),
+    ),
+  ).pipe(Layer.provide(ConfigProvider.layer(environmentConfigProvider())));
+}
+
+/** MemoraMcpTools over the MCP repositories of the database at the configured path, opened by the layer. */
+const databaseToolsRuntimeLayer = Effect.fnUntraced(function* (
+  options: CreateMcpServerOptions,
+  caller: Effect.Effect<CallerIdentity, InternalError>,
+) {
+  const databasePath = yield* resolveDatabasePath(options.databasePath);
+  const enableVectorSearch = yield* resolveVectorSearch(options.enableVectorSearch);
+
+  return Layer.unwrap(
+    Effect.gen(function* () {
+      const connection = yield* DatabaseConnection;
+      const repositories = yield* Effect.try({
+        try: () => createMcpRepositories(connection, enableVectorSearch),
+        catch: (cause) => new PersistenceError({ cause, operation: "createMcpRepositories" }),
+      });
+
+      return memoraMcpToolsRuntimeLayer(repositories, caller, options);
+    }),
+  ).pipe(Layer.provide(DatabaseConnection.layer({ databasePath })));
+});
+
+/** Fails on a database that is not migrated: the repositories prepare their statements up front. */
+function createMcpRepositories(connection: SQLiteConnection, enableVectorSearch: boolean): McpRepositories {
+  const repositories: McpRepositories = {
+    memoryArtifacts: createMemoryArtifactRepository(connection),
+    memoryChunks: createMemoryChunkRepository(connection),
+    memoryConflicts: createMemoryConflictRepository(connection),
+    memories: createMemoryRepository(connection),
+    retrievalTraces: createRetrievalTraceRepository(connection),
+    skills: createSkillRepository(connection),
+  };
+
+  if (enableVectorSearch) {
+    repositories.memoryChunkVectors = createMemoryChunkVectorRepository(connection);
   }
-  return { userId, teamId, projectIds };
+
+  return repositories;
 }
 
 function registerSurface(server: McpServer, runtime: McpToolsRuntime): RegisteredMemoraMcpSurface {
