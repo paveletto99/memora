@@ -1,96 +1,25 @@
 import type {
+  ContextPacket,
+  Memory,
   MemoryConfidence,
-  MemoryConflictSeverity,
-  MemoryConflictType,
+  MemoryConflict,
   MemoryStatus,
   MemoryType,
   MemoryVisibility,
+  RetrievedMemory,
+  RetrieveMemoryInput,
 } from "@memora/core/domain";
 
-export type { MemoryConfidence, MemoryStatus, MemoryType, MemoryVisibility };
-
-export type Memory = {
-  body: string;
-  confidence: MemoryConfidence;
-  createdAt: string;
-  createdBy: string;
-  expiresAt?: string;
-  id: string;
-  projectId?: string;
-  sourceArtifactId?: string;
-  sourceSpan?: string;
-  status: MemoryStatus;
-  summary: string;
-  supersedesMemoryId?: string;
-  tags: Array<string>;
-  teamId: string;
-  title: string;
-  type: MemoryType;
-  updatedAt: string;
-  visibility: MemoryVisibility;
-};
-
-export type RetrieveMemoryInput = {
-  freshness?: {
-    includeDeprecated?: boolean;
-    updatedAfter?: string;
-  };
-  maxItems?: number;
-  memoryTypes?: Array<MemoryType>;
-  projectIds?: Array<string>;
-  query: string;
-  teamId: string;
-};
-
-export type RetrievedMemory = {
-  chunkId: string;
-  confidence: MemoryConfidence;
-  id: string;
-  memoryId: string;
-  relevantExcerpt: string;
-  retrievalSignals: {
-    denseRank?: number;
-    denseScore?: number;
-    lexicalRank?: number;
-    lexicalScore?: number;
-    rerankScore?: number;
-    rrfScore: number;
-  };
-  source: {
-    artifactId?: string;
-    sourceSpan?: string;
-  };
-  status: "approved" | "deprecated";
-  summary: string;
-  title: string;
-  type: MemoryType;
-  updatedAt: string;
-};
-
-export type MemoryConflict = {
-  conflictType: MemoryConflictType;
-  explanation: string;
-  id: string;
-  memoryAId: string;
-  memoryBId: string;
-  severity: MemoryConflictSeverity;
-};
-
-export type ContextPacket = {
-  conflicts: Array<MemoryConflict>;
-  memories: Array<RetrievedMemory>;
-  omitted: {
-    duplicate: number;
-    lowScore: number;
-    stale: number;
-    unauthorized: number;
-  };
-  promptHints: Array<string>;
-  query: string;
-  scope: {
-    projectIds?: Array<string>;
-    teamId: string;
-  };
+export type {
+  ContextPacket,
+  Memory,
+  MemoryConfidence,
+  MemoryConflict,
+  MemoryStatus,
+  MemoryType,
+  MemoryVisibility,
+  RetrievedMemory,
+  RetrieveMemoryInput,
 };
 
 export type RetrievalIntent =
