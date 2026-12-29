@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
-import { applyMigrations, createDatabaseRepositories, openSQLiteConnection } from "@memora/db";
+import { applyMigrationsEffect, createDatabaseRepositories, openSQLiteConnection } from "@memora/db";
 import type { GraphqlCallerIdentity } from "@memora/schemas/graphql";
 import { Effect } from "effect";
 import { createMemoraGraphqlServer, listenMemoraGraphqlServer, makeMemoraGraphqlServer } from "./server.js";
@@ -17,9 +17,7 @@ function temporaryDatabasePath(options: { readonly migrated: boolean }) {
     (directory) => Effect.promise(() => rm(directory, { force: true, recursive: true })),
   ).pipe(
     Effect.map((directory) => join(directory, "memora.sqlite")),
-    Effect.tap((databasePath) =>
-      options.migrated ? Effect.promise(() => applyMigrations({ databasePath })) : Effect.void,
-    ),
+    Effect.tap((databasePath) => (options.migrated ? applyMigrationsEffect({ databasePath }) : Effect.void)),
   );
 }
 
