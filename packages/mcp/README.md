@@ -45,10 +45,11 @@ From the repository root:
 
 ```bash
 pnpm install
-pnpm db:migrate
+export MEMORA_MCP_DATABASE_PATH="$PWD/.memora/memora.sqlite"
+pnpm --filter @memora/db migrate -- --database "$MEMORA_MCP_DATABASE_PATH"
 ```
 
-By default the server opens the database at `.memora/memora.sqlite` under the current working directory. Override that with `MEMORA_DATABASE_PATH` if needed.
+The server opens the database at `MEMORA_MCP_DATABASE_PATH` and does not start without it. Use an absolute path: `pnpm --filter` runs package scripts from the package directory, so a relative path resolves against `packages/mcp`.
 
 ## Environment
 
@@ -56,28 +57,20 @@ The server resolves caller scope from environment variables when you do not inje
 
 ### Database
 
-- `MEMORA_MCP_DATABASE_PATH`: package-specific SQLite path override
-- `MEMORA_DATABASE_PATH`: absolute or relative path to the SQLite database
+- `MEMORA_MCP_DATABASE_PATH`: path to the migrated SQLite database, required unless `createMcpServer()` receives a `databasePath`
+- `MEMORA_MCP_ENABLE_VECTOR_SEARCH`: `true` adds dense search over the stored chunk vectors to `retrieve_memory`; otherwise retrieval finds no dense results
 
 ### Caller identity and scope
 
-- `MEMORA_MCP_USER_ID`: caller user ID
+- `MEMORA_MCP_USER_ID`: caller user ID; without it every tool call fails
 - `MEMORA_MCP_TEAM_ID`: caller team ID
 - `MEMORA_MCP_PROJECT_IDS`: comma-separated allowed project IDs
 
-Fallbacks also work:
-
-- `MEMORA_USER_ID`
-- `MEMORA_TEAM_ID`
-- `MEMORA_PROJECT_IDS`
-
 ### Transport
 
-- `MEMORA_MCP_TRANSPORT`: `stdio` or `http`
-- `MEMORA_MCP_HOST`: HTTP bind host override
-- `MEMORA_MCP_PORT`: HTTP bind port override
-- `HOST`: HTTP bind host, default `127.0.0.1`
-- `PORT`: HTTP bind port, default `5173`
+- `MEMORA_MCP_TRANSPORT`: `http` selects HTTP; any other value, or none, selects `stdio`
+- `MEMORA_MCP_HOST`: HTTP bind host, default `127.0.0.1`
+- `MEMORA_MCP_PORT`: HTTP bind port, default `5173`
 
 ## Run The Server
 
@@ -88,6 +81,7 @@ Use this for MCP clients that launch the server as a subprocess.
 From the repository root:
 
 ```bash
+MEMORA_MCP_DATABASE_PATH="$PWD/.memora/memora.sqlite" \
 MEMORA_MCP_USER_ID=agent-1 \
 MEMORA_MCP_TEAM_ID=team-1 \
 MEMORA_MCP_PROJECT_IDS=project-1,project-2 \
@@ -105,6 +99,7 @@ pnpm --filter @memora/mcp start -- stdio
 Use this when you want a long-running MCP endpoint.
 
 ```bash
+MEMORA_MCP_DATABASE_PATH="$PWD/.memora/memora.sqlite" \
 MEMORA_MCP_TRANSPORT=http \
 MEMORA_MCP_USER_ID=agent-1 \
 MEMORA_MCP_TEAM_ID=team-1 \
@@ -148,7 +143,7 @@ Example shape:
       "command": "pnpm",
       "args": ["--filter", "@memora/mcp", "start"],
       "env": {
-        "MEMORA_DATABASE_PATH": "/absolute/path/to/memora.sqlite",
+        "MEMORA_MCP_DATABASE_PATH": "/absolute/path/to/memora.sqlite",
         "MEMORA_MCP_USER_ID": "agent-1",
         "MEMORA_MCP_TEAM_ID": "team-1",
         "MEMORA_MCP_PROJECT_IDS": "project-1,project-2"
@@ -167,7 +162,7 @@ node packages/mcp/dist/cli.mjs --transport=stdio
 
 ## Observability
 
-The CLI starts OpenTelemetry before loading the MCP server surface. Configure OTLP with standard `OTEL_EXPORTER_OTLP_*` variables and use `OTEL_SERVICE_NAME` or `MEMORA_MCP_SERVICE_NAME` to set the service name. The default service name is `apps-mcp`.
+The CLI starts OpenTelemetry before loading the MCP server surface. Configure OTLP with standard `OTEL_EXPORTER_OTLP_*` variables and use `OTEL_SERVICE_NAME` or `MEMORA_MCP_SERVICE_NAME` to set the service name. The default service name is `apps-mcp`. Set `MEMORA_MCP_TELEMETRY_ENABLED=false` to run without OpenTelemetry.
 
 Tool, prompt, and resource handlers extract W3C context from MCP request metadata (`_meta.traceparent`, `_meta.tracestate`, and `_meta.baggage`) so spans can correlate with Copilot GenAI traces when the client forwards that metadata.
 
@@ -414,7 +409,7 @@ If your environment uses a sandboxed Node runtime, SQLite-backed tests may fail 
 
 ## Current Implementation Notes
 
-- retrieval uses lexical search and dense vector search over the required SQLite vector schema
+- retrieval uses lexical search, plus dense vector search over the SQLite vector schema when `MEMORA_MCP_ENABLE_VECTOR_SEARCH=true`
 - caller identity is environment-driven unless provided programmatically via `createMcpServer()`
 - the server expects the memory tables to already exist; it does not run migrations on startup
 - `get_skill_prompt` and `skill://skill/{skillId}` use approved rows from `skills`
