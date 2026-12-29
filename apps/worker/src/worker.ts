@@ -1,5 +1,11 @@
 import { createHash } from "node:crypto";
-import { InvalidStateError, MemoryArtifactSourceType, NotFoundError, ValidationError } from "@memora/core/domain";
+import {
+  InvalidStateError,
+  isMemoraError,
+  MemoryArtifactSourceType,
+  NotFoundError,
+  ValidationError,
+} from "@memora/core/domain";
 import type { MemoraError } from "@memora/core/domain";
 import { Repositories, toEffectRepositories } from "@memora/db";
 import type {
@@ -541,11 +547,20 @@ function makeMemoraWorker(
         return yield* new ValidationError({ message: "retrieval evaluation requires at least one relevantId." });
       }
 
-      return {
-        metrics: evaluateRetrievalRanking(input.results, {
+      const metrics = yield* Effect.sync(() =>
+        evaluateRetrievalRanking(input.results, {
           k: input.k,
           relevantIds: input.relevantIds,
         }),
+      ).pipe(
+        // evaluateRetrievalRanking rejects an invalid k by throwing a core ValidationError.
+        Effect.catchDefect((defect) =>
+          isMemoraError(defect) && defect._tag === "ValidationError" ? Effect.fail(defect) : Effect.die(defect),
+        ),
+      );
+
+      return {
+        metrics,
         relevantCount: input.relevantIds.length,
         resultCount: input.results.length,
       };

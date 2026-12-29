@@ -232,3 +232,17 @@ describe("MemoraWorker.runJob", () => {
     }),
   );
 });
+
+describe("MemoraWorker.evaluateRetrieval", () => {
+  it.effect("fails with the ValidationError that evaluateRetrievalRanking throws for an invalid k", () =>
+    Effect.gen(function* () {
+      const databasePath = yield* migratedDatabasePath;
+
+      const error = yield* Effect.flatMap(MemoraWorker, (worker) =>
+        worker.evaluateRetrieval({ k: 0, relevantIds: ["memory-1"], results: [{ id: "memory-1" }] }),
+      ).pipe(Effect.provide(workerOver(databasePath, unusedArtifactText)), Effect.flip);
+
+      expect(error).toMatchObject({ _tag: "ValidationError", message: "k must be a positive integer." });
+    }),
+  );
+});
