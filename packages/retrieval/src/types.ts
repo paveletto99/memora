@@ -1,18 +1,13 @@
-export type MemoryType =
-  | "decision"
-  | "procedure"
-  | "project_fact"
-  | "coding_convention"
-  | "failure_lesson"
-  | "prompt_pattern"
-  | "skill_candidate"
-  | "open_question";
+import type {
+  MemoryConfidence,
+  MemoryConflictSeverity,
+  MemoryConflictType,
+  MemoryStatus,
+  MemoryType,
+  MemoryVisibility,
+} from "@memora/core/domain";
 
-export type MemoryStatus = "draft" | "approved" | "deprecated" | "rejected";
-
-export type MemoryVisibility = "private" | "team" | "org";
-
-export type MemoryConfidence = "low" | "medium" | "high";
+export type { MemoryConfidence, MemoryStatus, MemoryType, MemoryVisibility };
 
 export type Memory = {
   body: string;
@@ -73,17 +68,12 @@ export type RetrievedMemory = {
 };
 
 export type MemoryConflict = {
-  conflictType:
-    | "contradictory_decision"
-    | "superseded_memory"
-    | "scope_mismatch"
-    | "stale_memory"
-    | "ambiguous_guidance";
+  conflictType: MemoryConflictType;
   explanation: string;
   id: string;
   memoryAId: string;
   memoryBId: string;
-  severity: "low" | "medium" | "high";
+  severity: MemoryConflictSeverity;
 };
 
 export type ContextPacket = {
