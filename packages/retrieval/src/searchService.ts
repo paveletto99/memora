@@ -1,103 +1,127 @@
+import { InternalError } from "@memora/core/domain";
+import type { ValidationError } from "@memora/core/domain";
+import { Context, Effect, Layer } from "effect";
 import { DEFAULT_DENSE_LIMIT, DEFAULT_LEXICAL_LIMIT, DEFAULT_RRF_K } from "./const.js";
+import { RetrievalError } from "./errors.js";
+import { requireNonEmptyString, requirePositiveInteger, runHybridSearch, runPipelineAsPromise } from "./pipeline.js";
 import type {
-  DenseSearchHit,
   FusedSearchHit,
-  LexicalSearchHit,
   MemorySearchService,
   MemorySearchServiceDependencies,
   MemorySearchServiceOptions,
-  RankedItem,
-  RankedList,
-  RetrievalScope,
   SearchMemoriesRequest,
   SearchMemoryResult,
 } from "./types.js";
 
+export type MemorySearchShape = {
+  readonly searchMemories: (
+    input: SearchMemoriesRequest,
+  ) => Effect.Effect<ReadonlyArray<SearchMemoryResult>, ValidationError | RetrievalError>;
+};
+
+/** Ranked memory search (lexical and dense retrieval fused with weighted RRF) for the GraphQL API. */
+export class MemorySearch extends Context.Service<MemorySearch, MemorySearchShape>()(
+  "@memora/retrieval/MemorySearch",
+) {}
+
+export function memorySearchLayer(
+  dependencies: MemorySearchServiceDependencies,
+  options: MemorySearchServiceOptions = {},
+): Layer.Layer<MemorySearch> {
+  return Layer.sync(MemorySearch, () => makeMemorySearch(dependencies, options));
+}
+
+/** Promise facade over MemorySearch for callers that do not run Effect yet. */
 export function createHybridMemorySearchService(
   dependencies: MemorySearchServiceDependencies,
   options: MemorySearchServiceOptions = {},
 ): MemorySearchService {
+  const search = makeMemorySearch(dependencies, options);
+
   return {
-    async searchMemories(input: SearchMemoriesRequest): Promise<ReadonlyArray<SearchMemoryResult>> {
-      validateSearchMemoriesRequest(input);
-
-      if (input.status && input.status !== "approved" && input.status !== "deprecated") {
-        return [];
-      }
-
-      const features = dependencies.queryAnalyzer.analyzeQuery(input.query);
-      const weights = dependencies.weightChooser.chooseWeights(features);
-      const includeDeprecated = input.status === "deprecated";
-
-      const [lexicalResults, denseResults] = await Promise.all([
-        dependencies.lexicalRetriever.searchLexically({
-          includeDeprecated,
-          limit: options.lexicalLimit ?? Math.max(input.limit, DEFAULT_LEXICAL_LIMIT),
-          memoryTypes: input.memoryTypes,
-          query: input.query,
-          scope: input.scope,
-          updatedAfter: input.updatedAfter,
-        }),
-        dependencies.denseRetriever.searchDensely({
-          includeDeprecated,
-          limit: options.denseLimit ?? Math.max(input.limit, DEFAULT_DENSE_LIMIT),
-          memoryTypes: input.memoryTypes,
-          query: input.query,
-          scope: input.scope,
-          updatedAfter: input.updatedAfter,
-        }),
-      ]);
-
-      const fusedResults = await dependencies.fusionEngine.fuse(
-        createRankedLists(lexicalResults, denseResults, weights),
-        { k: options.rrfK ?? DEFAULT_RRF_K },
-      );
-
-      return fusedResults.slice(0, input.limit).map(toSearchMemoryResult);
-    },
+    searchMemories: (input) => runPipelineAsPromise(search.searchMemories(input)),
   };
 }
 
-function createRankedLists(
-  lexicalResults: ReadonlyArray<LexicalSearchHit>,
-  denseResults: ReadonlyArray<DenseSearchHit>,
-  weights: { dense: number; lexical: number },
-): ReadonlyArray<RankedList> {
-  return [
-    {
-      items: lexicalResults.map(toRankedItem),
-      name: "lexical",
-      weight: weights.lexical,
-    },
-    {
-      items: denseResults.map(toRankedItem),
-      name: "dense",
-      weight: weights.dense,
-    },
-  ];
+function makeMemorySearch(
+  dependencies: MemorySearchServiceDependencies,
+  options: MemorySearchServiceOptions,
+): MemorySearchShape {
+  const searchMemories = Effect.fn("MemorySearch.searchMemories")(function* (input: SearchMemoriesRequest) {
+    yield* validateSearchMemoriesRequest(input);
+
+    // Draft and rejected memory is never indexed, so there is nothing to search.
+    if (input.status && input.status !== "approved" && input.status !== "deprecated") {
+      return [];
+    }
+
+    const { fusedResults } = yield* runHybridSearch(dependencies, {
+      denseLimit: options.denseLimit ?? Math.max(input.limit, DEFAULT_DENSE_LIMIT),
+      includeDeprecated: input.status === "deprecated",
+      lexicalLimit: options.lexicalLimit ?? Math.max(input.limit, DEFAULT_LEXICAL_LIMIT),
+      memoryTypes: input.memoryTypes,
+      query: input.query,
+      rrfK: options.rrfK ?? DEFAULT_RRF_K,
+      scope: input.scope,
+      updatedAfter: input.updatedAfter,
+    });
+
+    return yield* toSearchMemoryResults(fusedResults.slice(0, input.limit));
+  });
+
+  return MemorySearch.of({ searchMemories });
 }
 
-function toRankedItem(result: LexicalSearchHit | DenseSearchHit): RankedItem {
-  return {
-    chunkId: result.chunkId,
-    id: result.chunkId,
-    memoryId: result.memoryId,
-    score: result.score,
-  };
-}
+const validateSearchMemoriesRequest = Effect.fnUntraced(function* (input: SearchMemoriesRequest) {
+  yield* requireNonEmptyString(input.query, "query");
+  yield* requireNonEmptyString(input.scope.teamId, "scope.teamId");
+  yield* requirePositiveInteger(input.limit, "limit");
 
-function toSearchMemoryResult(hit: FusedSearchHit, index: number): SearchMemoryResult {
-  if (!hit.memoryId) {
-    throw new Error("Fused search hit must include memoryId before memory search results can be returned.");
+  for (const projectId of input.scope.projectIds ?? []) {
+    yield* requireNonEmptyString(projectId, "scope.projectIds");
   }
 
-  return {
-    chunkId: hit.chunkId ?? hit.id,
-    memoryId: hit.memoryId,
-    rank: index + 1,
-    score: hit.score,
-    source: getSearchResultSource(hit),
-  };
+  if (input.scope.userId) {
+    yield* requireNonEmptyString(input.scope.userId, "scope.userId");
+  }
+
+  for (const memoryType of input.memoryTypes ?? []) {
+    yield* requireNonEmptyString(memoryType, "memoryTypes");
+  }
+
+  if (input.updatedAfter) {
+    yield* requireNonEmptyString(input.updatedAfter, "updatedAfter");
+  }
+});
+
+function toSearchMemoryResults(
+  hits: ReadonlyArray<FusedSearchHit>,
+): Effect.Effect<Array<SearchMemoryResult>, RetrievalError> {
+  const results: Array<SearchMemoryResult> = [];
+
+  for (const [index, hit] of hits.entries()) {
+    // The fusion engine must carry each hit's memoryId through from the retrievers.
+    if (!hit.memoryId) {
+      return Effect.fail(
+        new RetrievalError({
+          cause: new InternalError({
+            message: "Fused search hit must include memoryId before memory search results can be returned.",
+          }),
+          stage: "fusion",
+        }),
+      );
+    }
+
+    results.push({
+      chunkId: hit.chunkId ?? hit.id,
+      memoryId: hit.memoryId,
+      rank: index + 1,
+      score: hit.score,
+      source: getSearchResultSource(hit),
+    });
+  }
+
+  return Effect.succeed(results);
 }
 
 function getSearchResultSource(hit: FusedSearchHit): SearchMemoryResult["source"] {
@@ -106,41 +130,4 @@ function getSearchResultSource(hit: FusedSearchHit): SearchMemoryResult["source"
   }
 
   return hit.denseRank !== undefined ? "dense" : "lexical";
-}
-
-function validateSearchMemoriesRequest(input: SearchMemoriesRequest): void {
-  assertNonEmptyString(input.query, "query");
-  assertNonEmptyString(input.scope.teamId, "scope.teamId");
-  normalizePositiveInteger(input.limit, "limit");
-  validateScope(input.scope);
-
-  input.memoryTypes?.forEach((memoryType) => {
-    assertNonEmptyString(memoryType, "memoryTypes");
-  });
-
-  if (input.updatedAfter) {
-    assertNonEmptyString(input.updatedAfter, "updatedAfter");
-  }
-}
-
-function validateScope(scope: RetrievalScope): void {
-  scope.projectIds?.forEach((projectId) => {
-    assertNonEmptyString(projectId, "scope.projectIds");
-  });
-
-  if (scope.userId) {
-    assertNonEmptyString(scope.userId, "scope.userId");
-  }
-}
-
-function normalizePositiveInteger(value: number, fieldName: string): void {
-  if (!Number.isInteger(value) || value <= 0) {
-    throw new Error(`${fieldName} must be a positive integer.`);
-  }
-}
-
-function assertNonEmptyString(value: string | undefined, fieldName: string): void {
-  if (!value || value.trim().length === 0) {
-    throw new Error(`${fieldName} must be a non-empty string.`);
-  }
 }
