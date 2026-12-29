@@ -41,13 +41,24 @@ export type GraphqlError =
   | GraphqlMissingDataError
   | GraphqlDecodeError;
 
+/** Operation variables as JSON.stringify sends them: properties whose value is `undefined` are left out. */
+export type GraphqlVariables = { readonly [name: string]: GraphqlVariableValue | undefined };
+
+export type GraphqlVariableValue =
+  | null
+  | boolean
+  | number
+  | string
+  | ReadonlyArray<GraphqlVariableValue>
+  | GraphqlVariables;
+
 export type GraphqlRequest<A> = {
   /** Schema for the response's `data`. */
   readonly data: Schema.Decoder<A>;
   /** SvelteKit's event `fetch`. */
   readonly fetch: typeof globalThis.fetch;
   readonly query: string;
-  readonly variables: Record<string, unknown>;
+  readonly variables: GraphqlVariables;
 };
 
 const GraphqlEnvelope = Schema.Struct({
@@ -121,7 +132,7 @@ export function requestGraphql<A>(request: GraphqlRequest<A>): Effect.Effect<A, 
 export function executeGraphqlMutation(
   fetch: typeof globalThis.fetch,
   query: string,
-  variables: Record<string, unknown>,
+  variables: GraphqlVariables,
 ): Effect.Effect<unknown, GraphqlError, WebConfig> {
   return requestGraphql({ data: Schema.Unknown, fetch, query, variables });
 }

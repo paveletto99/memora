@@ -1,5 +1,6 @@
 import { WebConfig } from "$lib/server/config";
 import { executeGraphqlMutation } from "$lib/server/graphql-client";
+import type { GraphqlVariables } from "$lib/server/graphql-client";
 import { toReviewActionResult } from "$lib/server/review-actions";
 import type { ReviewActionError } from "$lib/server/review-actions";
 import { webRuntime } from "$lib/server/runtime";
@@ -230,7 +231,7 @@ function runAction(effect: Effect.Effect<unknown, ReviewActionError, WebConfig>,
   return webRuntime.runPromise(toReviewActionResult(effect, message));
 }
 
-function mutate(fetcher: typeof fetch, query: string, variables: Record<string, unknown>) {
+function mutate(fetcher: typeof fetch, query: string, variables: GraphqlVariables) {
   return runAction(executeGraphqlMutation(fetcher, query, variables), REVIEW_ACTION_COMPLETED);
 }
 

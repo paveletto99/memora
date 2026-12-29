@@ -11,7 +11,7 @@ const config = webConfigLayer({
 });
 
 type CapturedLog = {
-  readonly annotations: Readonly<Record<string, unknown>>;
+  readonly annotations: unknown;
   readonly level: string;
   readonly message: unknown;
 };

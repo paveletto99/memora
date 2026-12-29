@@ -11,6 +11,7 @@ import type {
   RetrievedMemoryStatus,
   SkillStatus,
 } from "@memora/core/domain";
+import type { Schema } from "effect";
 
 export type { MemoryConfidence, MemoryStatus, MemoryType, MemoryVisibility };
 
@@ -160,7 +161,7 @@ export type AuditEvent = {
   teamId: string;
   projectId?: string;
   createdAt: string;
-  metadata?: Record<string, unknown>;
+  metadata?: Schema.JsonObject;
 };
 
 export type WorkerJob = {

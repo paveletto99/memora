@@ -275,7 +275,7 @@ const WorkbenchQueryData = Schema.Struct({
 
 type WorkbenchQueryData = typeof WorkbenchQueryData.Type;
 
-const decodeMetadata = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)));
+const decodeMetadata = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.JsonObject));
 
 /**
  * Loads the workbench for the configured team and project. When the API is not configured or the
