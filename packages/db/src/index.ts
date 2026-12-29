@@ -1,6 +1,7 @@
 export { DatabaseConnection } from "./databaseConnection.js";
-export { PersistenceError } from "./errors.js";
+export { MigrationError, PersistenceError } from "./errors.js";
 export type {
+  ApplyMigrationsEffectOptions,
   ApplyMigrationsOptions,
   ApplyMigrationsResult,
   LoadedMigration,
@@ -9,11 +10,13 @@ export type {
 } from "./migrations.js";
 export {
   applyMigrations,
+  applyMigrationsEffect,
   DEFAULT_DATABASE_PATH,
   loadMigrations,
   MIGRATIONS_TABLE_NAME,
   resolveDatabasePath,
   validateMigrations,
+  validateMigrationsEffect,
 } from "./migrations.js";
 export type { EffectRepository, RepositoriesShape } from "./repositories/effectRepositories.js";
 export { Repositories } from "./repositories/effectRepositories.js";

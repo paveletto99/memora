@@ -1,6 +1,10 @@
 import { access, readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { openSQLiteConnection, resolveDatabasePath } from "./sqlite.js";
+import { Array as Arr, Effect, Logger, Predicate } from "effect";
+import type { Layer } from "effect";
+import { acquireSQLiteConnection } from "./databaseConnection.js";
+import { MigrationError } from "./errors.js";
+import { resolveDatabasePath } from "./sqlite.js";
 import type { SQLiteConnection } from "./sqlite.js";
 
 type AppliedMigrationRow = {
@@ -14,9 +18,12 @@ export type LoadedMigration = {
   sql: string;
 };
 
-export type ApplyMigrationsOptions = {
+export type ApplyMigrationsEffectOptions = {
   databasePath?: string;
   dryRun?: boolean;
+};
+
+export type ApplyMigrationsOptions = ApplyMigrationsEffectOptions & {
   log?: (line: string) => void;
 };
 
@@ -68,21 +75,31 @@ export async function loadMigrations(): Promise<Array<LoadedMigration>> {
   );
 }
 
-export async function applyMigrations(options: ApplyMigrationsOptions = {}): Promise<ApplyMigrationsResult> {
-  const log = options.log ?? (() => undefined);
+/**
+ * Applies the pending migrations to `databasePath` in one transaction, or with `dryRun` only reports
+ * them, logging each step with Effect.logInfo.
+ */
+export const applyMigrationsEffect: (
+  options?: ApplyMigrationsEffectOptions,
+) => Effect.Effect<ApplyMigrationsResult, MigrationError> = Effect.fn("Migrations.apply")(function* (
+  options: ApplyMigrationsEffectOptions = {},
+) {
   const databasePath = resolveDatabasePath(options.databasePath);
-  const migrations = await loadMigrations();
+  const migrations = yield* Effect.tryPromise({
+    try: () => loadMigrations(),
+    catch: (cause) => new MigrationError({ cause, databasePath }),
+  });
 
   if (options.dryRun) {
-    const pending = await getPendingMigrationIds(databasePath, migrations);
+    const pending = yield* readPendingMigrationIds(databasePath, migrations);
 
-    log(`Dry run against ${databasePath}`);
+    yield* Effect.logInfo(`Dry run against ${databasePath}`);
 
     if (pending.length === 0) {
-      log("No pending migrations.");
+      yield* Effect.logInfo("No pending migrations.");
     } else {
       for (const migrationId of pending) {
-        log(`Pending ${migrationId}`);
+        yield* Effect.logInfo(`Pending ${migrationId}`);
       }
     }
 
@@ -93,86 +110,128 @@ export async function applyMigrations(options: ApplyMigrationsOptions = {}): Pro
     };
   }
 
-  const database = await openSQLiteConnection({
-    databasePath,
-  });
+  const applied = yield* applyPendingMigrations(databasePath, migrations);
 
-  try {
-    database.exec(CREATE_MIGRATIONS_TABLE_SQL);
-
-    const appliedIds = getAppliedMigrationIds(database);
-    const pendingMigrations = migrations.filter((migration) => !appliedIds.has(migration.id));
-
-    if (pendingMigrations.length === 0) {
-      log(`No pending migrations for ${databasePath}.`);
-
-      return {
-        applied: [],
-        databasePath,
-        pending: [],
-      };
-    }
-
-    const insertAppliedMigration = database.prepare(
-      `INSERT INTO ${MIGRATIONS_TABLE_NAME} (id, file_name, applied_at) VALUES (?, ?, ?);`,
-    );
-    const applied: Array<string> = [];
-
-    database.transaction((currentDatabase) => {
-      for (const migration of pendingMigrations) {
-        currentDatabase.exec(migration.sql);
-        insertAppliedMigration.run(migration.id, migration.fileName, new Date().toISOString());
-        applied.push(migration.id);
-        log(`Applied ${migration.id}`);
-      }
-    });
-
-    return {
-      applied,
-      databasePath,
-      pending: [],
-    };
-  } finally {
-    database.close();
+  if (applied.length === 0) {
+    yield* Effect.logInfo(`No pending migrations for ${databasePath}.`);
   }
-}
 
-export async function validateMigrations(options: ValidateMigrationsOptions = {}): Promise<ValidationResult> {
-  const result = await applyMigrations({
-    databasePath: ":memory:",
-    log: options.log,
-  });
+  // Logged once the transaction has committed, so a failed run reports no migration as applied.
+  for (const migrationId of applied) {
+    yield* Effect.logInfo(`Applied ${migrationId}`);
+  }
+
+  return {
+    applied,
+    databasePath,
+    pending: [],
+  };
+});
+
+/** Applies every migration to an in-memory database. */
+export const validateMigrationsEffect: () => Effect.Effect<ValidationResult, MigrationError> = Effect.fn(
+  "Migrations.validate",
+)(function* () {
+  const result = yield* applyMigrationsEffect({ databasePath: ":memory:" });
 
   return {
     validated: result.applied,
   };
+});
+
+/** Promise facade over applyMigrationsEffect; `log` receives each log line. Rejects with MigrationError. */
+export function applyMigrations(options: ApplyMigrationsOptions = {}): Promise<ApplyMigrationsResult> {
+  return Effect.runPromise(
+    applyMigrationsEffect({ databasePath: options.databasePath, dryRun: options.dryRun }).pipe(
+      Effect.provide(logLinesTo(options.log)),
+    ),
+  );
 }
 
-async function getPendingMigrationIds(
-  databasePath: string,
-  selectedMigrations: Array<LoadedMigration>,
-): Promise<Array<string>> {
-  if (databasePath !== ":memory:" && !(await pathExists(databasePath))) {
-    return selectedMigrations.map((migration) => migration.id);
-  }
+/** Promise facade over validateMigrationsEffect; `log` receives each log line. Rejects with MigrationError. */
+export function validateMigrations(options: ValidateMigrationsOptions = {}): Promise<ValidationResult> {
+  return Effect.runPromise(validateMigrationsEffect().pipe(Effect.provide(logLinesTo(options.log))));
+}
 
-  const database = await openSQLiteConnection({
-    createDirectory: false,
-    databasePath,
+function logLinesTo(log: ((line: string) => void) | undefined): Layer.Layer<never> {
+  return Logger.layer(
+    log === undefined ? [] : [Logger.make(({ message }) => log(Arr.ensure(message).map(formatLogPart).join(" ")))],
+  );
+}
+
+function formatLogPart(part: unknown): string {
+  return Predicate.isError(part) ? part.message : String(part);
+}
+
+const applyPendingMigrations = Effect.fnUntraced(function* (
+  databasePath: string,
+  migrations: ReadonlyArray<LoadedMigration>,
+) {
+  const database = yield* acquireSQLiteConnection(
+    { databasePath },
+    (cause) => new MigrationError({ cause, databasePath }),
+  );
+  const pendingMigrations = yield* Effect.try({
+    try: () => {
+      database.exec(CREATE_MIGRATIONS_TABLE_SQL);
+      const appliedIds = getAppliedMigrationIds(database);
+
+      return migrations.filter((migration) => !appliedIds.has(migration.id));
+    },
+    catch: (cause) => new MigrationError({ cause, databasePath }),
   });
 
-  try {
-    const appliedIds = getAppliedMigrationIds(database);
-
-    return selectedMigrations
-      .values()
-      .filter((migration) => !appliedIds.has(migration.id))
-      .map((migration) => migration.id)
-      .toArray();
-  } finally {
-    database.close();
+  if (pendingMigrations.length === 0) {
+    return [];
   }
-}
+
+  let runningMigrationId: string | undefined;
+
+  yield* Effect.try({
+    try: () => {
+      const insertAppliedMigration = database.prepare(
+        `INSERT INTO ${MIGRATIONS_TABLE_NAME} (id, file_name, applied_at) VALUES (?, ?, ?);`,
+      );
+
+      database.transaction((currentDatabase) => {
+        for (const migration of pendingMigrations) {
+          runningMigrationId = migration.id;
+          currentDatabase.exec(migration.sql);
+          insertAppliedMigration.run(migration.id, migration.fileName, new Date().toISOString());
+        }
+
+        runningMigrationId = undefined;
+      });
+    },
+    catch: (cause) => new MigrationError({ cause, databasePath, migrationId: runningMigrationId }),
+  });
+
+  return pendingMigrations.map((migration) => migration.id);
+}, Effect.scoped);
+
+const readPendingMigrationIds = Effect.fnUntraced(function* (
+  databasePath: string,
+  migrations: ReadonlyArray<LoadedMigration>,
+) {
+  if (databasePath !== ":memory:" && !(yield* Effect.promise(() => pathExists(databasePath)))) {
+    return migrations.map((migration) => migration.id);
+  }
+
+  const database = yield* acquireSQLiteConnection(
+    { createDirectory: false, databasePath },
+    (cause) => new MigrationError({ cause, databasePath }),
+  );
+  const appliedIds = yield* Effect.try({
+    try: () => getAppliedMigrationIds(database),
+    catch: (cause) => new MigrationError({ cause, databasePath }),
+  });
+
+  return migrations
+    .values()
+    .filter((migration) => !appliedIds.has(migration.id))
+    .map((migration) => migration.id)
+    .toArray();
+}, Effect.scoped);
 
 function getAppliedMigrationIds(database: SQLiteConnection): Set<string> {
   if (!tableExists(database, MIGRATIONS_TABLE_NAME)) {
