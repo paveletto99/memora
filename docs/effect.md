@@ -14,7 +14,7 @@ The general Effect v4 guidance lives in the shared `effect` skill. This document
 | `packages/context` | Nothing | ContextPacket building and packing are pure functions |
 | `packages/schemas` | Nothing | zod schemas for GraphQL and MCP inputs; enums derive from `@memora/core/domain` |
 | `apps/api`, `packages/mcp`, `apps/worker` | Config, `runMain` entry points, services, typed errors mapped to the transport | Transport wiring that a framework owns |
-| `apps/web` | Server-side GraphQL client with response decoding | Svelte components |
+| `apps/web` | Server-side configuration and the GraphQL client with response decoding | Svelte components, sample data |
 
 Convert code when Effect removes a real problem: an untyped failure, an unmanaged resource, a `process.env` read, an unchecked cast, or missing tracing. Do not wrap pure functions in `Effect.sync` to make them look converted.
 
@@ -30,16 +30,16 @@ The six expected failures are `Schema.TaggedError` classes in `@memora/core/doma
 
 - Fail with `yield* new NotFoundError({ message })` inside `Effect.gen`, or `Effect.fail(...)`.
 - The classes extend `Error`, so code that is not converted yet may `throw` them; this replaces the per-surface `MemoraGraphqlServiceError`, `MemoraMcpError`, and `MemoraWorkerError` classes as surfaces migrate.
-- Infrastructure failures get package-specific tagged errors with an `operation` label and `cause: Schema.Defect()` (for example `PersistenceError` in `@memora/db`). Map them to `InternalError` at the transport, without leaking SQL or file paths in the message unless the old behavior did.
+- Infrastructure failures get package-specific tagged errors with an `operation` label and `cause: Schema.Defect()` (for example `PersistenceError` in `@memora/db`). Map them to `InternalError` at the transport, without leaking SQL or file paths in the message unless the old behavior did. The transports have always reported a repository's thrown `Error` by its own message, so they handle a `PersistenceError` exactly as its `cause` used to be handled.
 - Recognize errors with `_tag` checks (`Predicate.isTagged`, `isMemoraError`, `Effect.catchTag`), not `instanceof`: tags still match when two copies of a package are loaded. The lint config rejects `instanceof` except against classes whose names end in `Error` or `Exception`.
 
 ## Services and layers
 
-- Define services with `Context.Service`: `class MemoryRepository extends Context.Service<MemoryRepository, MemoryRepositoryShape>()("@memora/db/MemoryRepository") {}`. Use named classes; memora does not use the module-namespace self-export style.
+- Define services with `Context.Service`: `class Repositories extends Context.Service<Repositories, RepositoriesShape>()("@memora/db/Repositories") {}`. Use named classes; memora does not use the module-namespace self-export style.
 - Build implementations with `Layer.effect(Service, Effect.gen(function* () { ...; return Service.of({ ... }) }))`. In 4.x `Layer.effect` accepts scoped effects; there is no `Layer.scoped`.
 - Write service methods with `Effect.fn("Service.method")(function* (...) { ... })`; the name becomes the span name.
 - Acquire resources with `Effect.acquireRelease(acquire, release)` inside the layer so closing the runtime closes them.
-- Provide test implementations with `Layer.succeed(Service, Service.of({ ... }))` or a test layer over an in-memory SQLite database.
+- Provide test implementations with `Layer.succeed(Service, Service.of({ ... }))` or a test layer over an in-memory SQLite database. `toEffectRepositories(subset)` from `@memora/db` wraps repository objects a caller already holds, such as test doubles, the way `Repositories.layer` wraps the ones it creates.
 
 ## Configuration
 
@@ -76,6 +76,7 @@ The six expected failures are `Schema.TaggedError` classes in `@memora/core/doma
 ## Tests
 
 - Test Effect code with `@effect/vitest`: `it.effect(...)`, `Effect.flip` to assert typed failures, layers for dependencies, `TestClock` instead of sleeping.
+- Test files are type-checked: every package's tsconfig includes them, so `tsgo` and `pnpm lint` enforce `expectTypeOf` assertions. Vitest itself does not type-check.
 - Keep the contract tests (GraphQL schema and MCP tool snapshots) passing unchanged; a snapshot diff means the public contract changed.
 - Prove end-to-end behavior with the `verify-memora` skill (`.agents/skills/verify-memora/`), comparing the DEMO journey before and after a change.
 
