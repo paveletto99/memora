@@ -25,13 +25,12 @@ export class InvalidPortError extends Schema.TaggedError<InvalidPortError>()("In
 
 /**
  * The environment as the API reads it: `environment` when given, otherwise the process environment.
- * A variable set to the empty string counts as set, as it always has for the API:
- * `MEMORA_API_PROJECT_IDS=` clears the project scope instead of falling back to MEMORA_PROJECT_IDS.
+ * A variable set to the empty string counts as unset, as it does for the worker and the web app: an
+ * empty MEMORA_API_HOST serves on 127.0.0.1 rather than every interface, and an empty
+ * MEMORA_API_PROJECT_IDS falls back to MEMORA_PROJECT_IDS rather than lifting the project scope.
  */
 export function apiEnvironment(environment?: Record<string, string | undefined>): ConfigProvider.ConfigProvider {
-  return environment === undefined
-    ? ConfigProvider.fromEnv({ preserveEmptyStrings: true })
-    : ConfigProvider.fromEnvRecord(environment, { preserveEmptyStrings: true });
+  return environment === undefined ? ConfigProvider.fromEnv() : ConfigProvider.fromEnvRecord(environment);
 }
 
 /**

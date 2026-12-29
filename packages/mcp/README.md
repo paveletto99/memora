@@ -53,7 +53,7 @@ The server opens the database at `MEMORA_MCP_DATABASE_PATH` and does not start w
 
 ## Environment
 
-The server resolves caller scope from environment variables when you do not inject a caller programmatically.
+The server resolves caller scope from environment variables when you do not inject a caller programmatically. A variable set to an empty value counts as unset.
 
 ### Database
 

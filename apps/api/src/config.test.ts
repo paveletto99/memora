@@ -64,14 +64,17 @@ describe("loadApiServerConfig", () => {
     }),
   );
 
-  it.effect("keeps an empty MEMORA_API_ value but skips a blank user or team ID", () =>
+  it.effect("counts empty values as unset, falling back to the shared variables and defaults", () =>
     Effect.gen(function* () {
       const config = yield* loadApiServerConfig(
         apiEnvironment({
+          MEMORA_API_DATABASE_PATH: "",
+          MEMORA_API_HOST: "",
           MEMORA_API_PORT: "",
           MEMORA_API_PROJECT_IDS: "",
           MEMORA_API_TEAM_ID: " ",
           MEMORA_API_USER_ID: "",
+          MEMORA_DATABASE_PATH: "/data/shared.sqlite",
           MEMORA_PROJECT_IDS: "project-shared",
           MEMORA_TEAM_ID: "team-shared",
           MEMORA_USER_ID: "user-shared",
@@ -79,8 +82,20 @@ describe("loadApiServerConfig", () => {
         }),
       );
 
-      expect(config.port).toBe(4000);
-      expect(config.caller).toEqual({ projectIds: [], teamId: "team-shared", userId: "user-shared" });
+      expect(config).toEqual({
+        caller: { projectIds: ["project-shared"], teamId: "team-shared", userId: "user-shared" },
+        databasePath: "/data/shared.sqlite",
+        host: "127.0.0.1",
+        port: 5000,
+      });
+    }),
+  );
+
+  it.effect("serves on 127.0.0.1:4000 when every host and port variable is empty", () =>
+    Effect.gen(function* () {
+      const config = yield* loadApiServerConfig(apiEnvironment({ MEMORA_API_HOST: "", MEMORA_API_PORT: "", PORT: "" }));
+
+      expect(config).toMatchObject({ host: "127.0.0.1", port: 4000 });
     }),
   );
 

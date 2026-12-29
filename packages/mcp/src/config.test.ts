@@ -32,25 +32,25 @@ describe("resolveDatabasePath", () => {
     }),
   );
 
-  it.effect("falls back to MEMORA_MCP_DATABASE_PATH, where an empty value selects the default database", () =>
+  it.effect("falls back to MEMORA_MCP_DATABASE_PATH", () =>
     Effect.gen(function* () {
       const fromEnvironment = yield* resolveDatabasePath(undefined).pipe(
         Effect.provide(environment({ MEMORA_MCP_DATABASE_PATH: "environment.sqlite" })),
       );
-      const empty = yield* resolveDatabasePath(undefined).pipe(
-        Effect.provide(environment({ MEMORA_MCP_DATABASE_PATH: "" })),
-      );
 
       expect(fromEnvironment).toBe("environment.sqlite");
-      expect(empty).toBe("");
     }),
   );
 
-  it.effect("fails when neither is set", () =>
+  it.effect("fails when neither is set, counting an empty MEMORA_MCP_DATABASE_PATH as unset", () =>
     Effect.gen(function* () {
-      const error = yield* resolveDatabasePath(undefined).pipe(Effect.provide(environment({})), Effect.flip);
+      const environments: Array<Record<string, string>> = [{}, { MEMORA_MCP_DATABASE_PATH: "" }];
 
-      expect(error).toMatchObject({ _tag: "ValidationError", message: "MEMORA_MCP_DATABASE_PATH is not set" });
+      for (const env of environments) {
+        const error = yield* resolveDatabasePath(undefined).pipe(Effect.provide(environment(env)), Effect.flip);
+
+        expect(error).toMatchObject({ _tag: "ValidationError", message: "MEMORA_MCP_DATABASE_PATH is not set" });
+      }
     }),
   );
 });
@@ -149,8 +149,8 @@ describe("resolveCaller", () => {
         userId: "user-1",
       });
       expect(yield* withoutScope).toEqual({ projectIds: [], teamId: undefined, userId: "user-1" });
-      // An empty list allows no project, the same as before Config read it.
-      expect(yield* emptyProjects).toEqual({ projectIds: [""], teamId: undefined, userId: "user-1" });
+      // An empty MEMORA_MCP_PROJECT_IDS counts as unset, so the caller is not limited to any project.
+      expect(yield* emptyProjects).toEqual({ projectIds: [], teamId: undefined, userId: "user-1" });
     }),
   );
 
@@ -201,7 +201,7 @@ describe("environmentCliOptions", () => {
     }),
   );
 
-  it.effect("parses the port leniently, as parseInt does, and keeps an empty host", () =>
+  it.effect("parses the port leniently, as parseInt does, and serves on 127.0.0.1 for an empty host", () =>
     Effect.gen(function* () {
       const ports: Record<string, number> = {};
 
@@ -213,7 +213,7 @@ describe("environmentCliOptions", () => {
       const emptyHost = yield* environmentCliOptions.pipe(Effect.provide(environment({ MEMORA_MCP_HOST: "" })));
 
       expect(ports).toEqual({ "": 5173, "8080abc": 8080, abc: Number.NaN });
-      expect(emptyHost.host).toBe("");
+      expect(emptyHost.host).toBe("127.0.0.1");
     }),
   );
 });

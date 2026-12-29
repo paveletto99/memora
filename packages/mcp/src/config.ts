@@ -21,13 +21,13 @@ export type CliOptions = {
 };
 
 /**
- * The environment as the MCP server reads it (`env` replaces `process.env` in tests). Empty values
- * stay values instead of counting as unset, as with the `process.env` reads this replaces: an empty
- * MEMORA_MCP_PROJECT_IDS allows no project, an empty MEMORA_MCP_DATABASE_PATH opens the default
- * database, and an empty MEMORA_MCP_HOST listens on every interface.
+ * The environment as the MCP server reads it (`env` replaces `process.env` in tests). A variable set
+ * to the empty string counts as unset, as it does for the worker and the web app: an empty
+ * MEMORA_MCP_HOST listens on 127.0.0.1 rather than every interface, and an empty
+ * MEMORA_MCP_DATABASE_PATH fails like a missing one instead of opening a default database.
  */
 export function environmentConfigProvider(env?: Record<string, string>): ConfigProvider.ConfigProvider {
-  return ConfigProvider.fromEnv({ env, preserveEmptyStrings: true });
+  return ConfigProvider.fromEnv({ env });
 }
 
 /**
@@ -103,10 +103,7 @@ export const environmentCliOptions = Effect.gen(function* () {
   return {
     host,
     mode: Option.contains(transport, "http") ? "http" : "stdio",
-    port: Option.match(port, {
-      onNone: () => DEFAULT_PORT,
-      onSome: (value) => (value.length === 0 ? DEFAULT_PORT : Number.parseInt(value, 10)),
-    }),
+    port: Option.match(port, { onNone: () => DEFAULT_PORT, onSome: (value) => Number.parseInt(value, 10) }),
   } satisfies CliOptions;
 });
 

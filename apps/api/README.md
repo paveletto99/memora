@@ -73,7 +73,7 @@ That path is resolved relative to the current working directory.
 
 ## Environment
 
-When you do not inject a caller programmatically, the service resolves caller identity and scope from environment variables.
+When you do not inject a caller programmatically, the service resolves caller identity and scope from environment variables. A variable set to an empty value counts as unset, so the fallback or default applies.
 
 ### Database
 
