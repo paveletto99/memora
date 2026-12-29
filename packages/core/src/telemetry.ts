@@ -13,8 +13,12 @@ export interface TelemetryOptions {
   serviceVersion: string;
 }
 
-export function startTelemetry(options: TelemetryOptions): NodeSDK {
-  const sdk = new NodeSDK({
+/**
+ * Builds the OpenTelemetry NodeSDK without starting it. Exporter endpoints come from the standard
+ * OTEL_EXPORTER_OTLP_* variables and OTEL_SDK_DISABLED=true turns `start()` into a no-op.
+ */
+export function createTelemetrySdk(options: TelemetryOptions): NodeSDK {
+  return new NodeSDK({
     resource: resourceFromAttributes({
       [ATTR_SERVICE_NAME]: options.serviceName,
       [ATTR_SERVICE_VERSION]: options.serviceVersion,
@@ -33,6 +37,15 @@ export function startTelemetry(options: TelemetryOptions): NodeSDK {
 
     instrumentations: [getNodeAutoInstrumentations()],
   });
+}
+
+/**
+ * Starts telemetry for code that does not run under `runMain`: installs SIGTERM/SIGINT handlers that
+ * flush the SDK and re-raise the signal. Effect entry points use `observabilityLayer` instead, which
+ * shuts the SDK down as a finalizer.
+ */
+export function startTelemetry(options: TelemetryOptions): NodeSDK {
+  const sdk = createTelemetrySdk(options);
 
   sdk.start();
 

@@ -6,6 +6,7 @@
  */
 import {
   configure,
+  dispose,
   getConfig,
   getConsoleSink,
   getJsonLinesFormatter,
@@ -140,6 +141,21 @@ export async function initializeLogger(options: LoggerInitializationOptions = {}
     });
 
   await loggingConfigurationPromise;
+}
+
+/**
+ * Flushes and closes the LogTape sinks (including the OpenTelemetry exporter) and forgets the
+ * configuration, so a later `initializeLogger` call configures from scratch.
+ */
+export async function disposeLogger(): Promise<void> {
+  if (loggingConfigurationPromise) {
+    await loggingConfigurationPromise.catch(() => undefined);
+  }
+
+  loggingConfigured = false;
+  loggingConfigurationPromise = null;
+  configuredServiceName = null;
+  await dispose();
 }
 
 function resolveOtlpLogEndpoint(): string {

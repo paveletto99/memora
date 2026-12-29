@@ -7,4 +7,4 @@
 
 // Re-export logging utilities
 
-export { getLogger, initializeLogger, logDebug, logError, logInfo, logWarn } from "./logging.js";
+export { disposeLogger, getLogger, initializeLogger, logDebug, logError, logInfo, logWarn } from "./logging.js";
