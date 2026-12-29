@@ -128,6 +128,7 @@ When implementing:
 - keep retrieval ranking inside `packages/retrieval`
 - keep context packing inside `packages/context`
 - keep external input validation in shared schemas where possible
+- follow `docs/effect.md` when writing Effect code (services, tagged errors, `Config`, entry points)
 
 Avoid:
 
