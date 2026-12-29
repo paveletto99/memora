@@ -4,6 +4,9 @@ import { Config, Effect, Option, Schema } from "effect";
 
 const DEFAULT_SERVICE_NAME = "apps-worker";
 
+/** The package version: tsdown replaces `process.env.npm_package_version` when it builds dist. */
+export const WORKER_SERVICE_VERSION = process.env.npm_package_version ?? "0.0.0";
+
 /** What one CLI run processes: one job by ID, or up to `limit` jobs from the queue. */
 export type WorkerRun =
   | { readonly _tag: "Job"; readonly jobId: string }
@@ -31,7 +34,7 @@ export const workerObservabilityConfig: Config.Config<ObservabilityOptions> = Co
     Config.orElse(() => nonBlankString("MEMORA_WORKER_SERVICE_NAME")),
     Config.orElse(() => Config.succeed(DEFAULT_SERVICE_NAME)),
   ),
-  serviceVersion: Config.String("npm_package_version").pipe(Config.withDefault("0.0.0")),
+  serviceVersion: Config.succeed(WORKER_SERVICE_VERSION),
   telemetryEnabled: Config.String("MEMORA_WORKER_TELEMETRY_ENABLED").pipe(
     Config.map((value) => value !== "false"),
     Config.withDefault(true),

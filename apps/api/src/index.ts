@@ -2,7 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { logFailures, observabilityLayer, runMain, withLogCategory } from "@memora/core/runtime";
 import { config } from "dotenv";
-import { Config, Effect, Layer } from "effect";
+import { Effect } from "effect";
 import { loadApiServerConfig } from "./config.js";
 import { listenMemoraGraphqlServer, makeMemoraGraphqlServer, MEMORA_API_SERVICE_NAME } from "./server.js";
 
@@ -27,14 +27,15 @@ const serveApi = Effect.gen(function* () {
   return yield* Effect.never;
 }).pipe(Effect.scoped);
 
-// Telemetry stays off: the API only writes LogTape logs, as it did before it ran on Effect.
-const apiObservabilityLayer = Layer.unwrap(
-  Effect.gen(function* () {
-    const serviceVersion = yield* Config.String("npm_package_version").pipe(Config.withDefault("0.0.0"));
+/** The package version: tsdown replaces `process.env.npm_package_version` when it builds dist. */
+const API_SERVICE_VERSION = process.env.npm_package_version ?? "0.0.0";
 
-    return observabilityLayer({ serviceName: MEMORA_API_SERVICE_NAME, serviceVersion, telemetryEnabled: false });
-  }),
-);
+// Telemetry stays off: the API only writes LogTape logs, as it did before it ran on Effect.
+const apiObservabilityLayer = observabilityLayer({
+  serviceName: MEMORA_API_SERVICE_NAME,
+  serviceVersion: API_SERVICE_VERSION,
+  telemetryEnabled: false,
+});
 
 if (isMainModule(import.meta.url)) {
   runMain(serveApi.pipe(logFailures, withLogCategory("api.entrypoint"), Effect.provide(apiObservabilityLayer)));

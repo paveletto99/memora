@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { ConfigProvider, Effect } from "effect";
 import type { Layer } from "effect";
-import { positionalJobId, workerCliConfig, workerObservabilityConfig } from "./config.js";
+import { positionalJobId, WORKER_SERVICE_VERSION, workerCliConfig, workerObservabilityConfig } from "./config.js";
 
 function environment(env: Record<string, string>): Layer.Layer<never> {
   return ConfigProvider.layer(ConfigProvider.fromEnv({ env }));
@@ -57,10 +57,10 @@ describe("workerObservabilityConfig", () => {
     }),
   );
 
-  it.effect("reads the service version from npm_package_version, defaulting to 0.0.0", () =>
+  it.effect("reports the version built into the package, whatever npm_package_version is at run time", () =>
     Effect.gen(function* () {
-      expect((yield* observabilityFor({})).serviceVersion).toBe("0.0.0");
-      expect((yield* observabilityFor({ npm_package_version: "1.2.3" })).serviceVersion).toBe("1.2.3");
+      expect((yield* observabilityFor({})).serviceVersion).toBe(WORKER_SERVICE_VERSION);
+      expect((yield* observabilityFor({ npm_package_version: "9.9.9" })).serviceVersion).toBe(WORKER_SERVICE_VERSION);
     }),
   );
 });

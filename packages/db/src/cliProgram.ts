@@ -96,13 +96,15 @@ export const runDbCli: (arguments_: ReadonlyArray<string>) => Effect.Effect<void
   },
 );
 
+/** The package version: tsdown replaces `process.env.npm_package_version` when it builds dist. */
+const DB_CLI_VERSION = process.env.npm_package_version ?? "0.0.0";
+
 // Telemetry stays off: the CLI only writes LogTape logs, as it did before it ran on Effect.
 const cliObservabilityLayer = Layer.unwrap(
   Effect.gen(function* () {
     const serviceName = yield* Config.String("MEMORA_DB_SERVICE_NAME").pipe(Config.withDefault("memora-db-cli"));
-    const serviceVersion = yield* Config.String("npm_package_version").pipe(Config.withDefault("0.0.0"));
 
-    return observabilityLayer({ serviceName, serviceVersion, telemetryEnabled: false });
+    return observabilityLayer({ serviceName, serviceVersion: DB_CLI_VERSION, telemetryEnabled: false });
   }),
 );
 
