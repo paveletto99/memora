@@ -53,6 +53,9 @@ Commands (all but launch act on the current run; pass --run <id> or set MEMORA_V
   cleanup                                 Stop the services this run started, archive logs into
                                           evidence/, delete state/. Evidence is kept.
   evidence                                List the current run's evidence files.
+  compare <baseline-run-id>               Diff this run's evidence against an earlier run of the same
+                                          journey, ignoring IDs, timestamps, ports, and run IDs.
+                                          Exit 1 when they differ.
 
 Evidence is written to ${path.relative(REPO_ROOT, VERIFY_ROOT)}/<run-id>/evidence/ and survives cleanup.`;
 
@@ -81,6 +84,8 @@ async function main(argv) {
       return cleanup(loadRun(flags));
     case "evidence":
       return listEvidence(loadRun(flags));
+    case "compare":
+      return compareEvidence(loadRun(flags), positional);
     case undefined:
     case "help":
     case "--help":
@@ -597,6 +602,75 @@ function listEvidence(run) {
     console.log(`  ${file}`);
   }
   return 0;
+}
+
+// Values that differ between two runs of the same journey and say nothing about behavior. UUIDs are
+// numbered by first appearance across the run instead, so a reordering or a swapped ID still differs.
+const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const VOLATILE_EVIDENCE_VALUES = [
+  [/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, "<timestamp>"],
+  [/\b[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M\b/gi, "<display-time>"],
+  [/\d{8}-\d{6}-[0-9a-f]{4}/g, "<run-id>"],
+  [/(127\.0\.0\.1|localhost):\d+/g, "$1:<port>"],
+  [/"id": \d{13,}/g, '"id": <json-rpc-id>'],
+  // dotenv prints a random tip with each "injected env" line.
+  [/ \/\/ tip: [^\\]*\\n/g, String.raw` // tip: <dotenv-tip>\n`],
+];
+const COMPARED_EVIDENCE_FILE = /^\d{3}-.+\.(?:json|txt)$/;
+
+function compareEvidence(run, [baselineRunId]) {
+  if (!baselineRunId) {
+    throw new UsageError("compare expects the baseline run ID, for example `compare 20261229-175706-0703`.");
+  }
+
+  const baselineDir = path.join(VERIFY_ROOT, baselineRunId, "evidence");
+  if (!existsSync(baselineDir)) {
+    throw new UsageError(`No evidence for run ${baselineRunId} at ${baselineDir}.`);
+  }
+
+  const compareDir = path.join(run.paths.runDir, `compare-${baselineRunId}`);
+  rmSync(compareDir, { force: true, recursive: true });
+  for (const [side, evidenceDir] of [
+    ["baseline", baselineDir],
+    ["current", run.paths.evidenceDir],
+  ]) {
+    mkdirSync(path.join(compareDir, side), { recursive: true });
+    const uuidOrdinals = new Map();
+    const files = readdirSync(evidenceDir)
+      .filter((name) => COMPARED_EVIDENCE_FILE.test(name))
+      .sort();
+
+    for (const file of files) {
+      const text = VOLATILE_EVIDENCE_VALUES.reduce(
+        (normalized, [pattern, replacement]) => normalized.replaceAll(pattern, replacement),
+        readFileSync(path.join(evidenceDir, file), "utf8"),
+      ).replaceAll(UUID_PATTERN, (uuid) => {
+        const key = uuid.toLowerCase();
+        if (!uuidOrdinals.has(key)) {
+          uuidOrdinals.set(key, uuidOrdinals.size + 1);
+        }
+        return `<uuid-${uuidOrdinals.get(key)}>`;
+      });
+      writeFileSync(path.join(compareDir, side, file), text);
+    }
+  }
+
+  const result = spawnSync("diff", ["-ru", "baseline", "current"], { cwd: compareDir, encoding: "utf8" });
+  if (result.status !== 0 && result.status !== 1) {
+    throw new Error(`diff failed: ${result.stderr || result.error?.message}`);
+  }
+
+  const diffFile = path.join(run.paths.evidenceDir, `compare-${baselineRunId}.diff`);
+  writeFileSync(diffFile, result.stdout);
+  const compared = readdirSync(path.join(compareDir, "current")).length;
+  if (result.status === 0) {
+    console.log(`Evidence matches run ${baselineRunId} (${compared} files compared).`);
+    return 0;
+  }
+
+  console.log(result.stdout);
+  console.log(`Evidence differs from run ${baselineRunId}. Diff: ${diffFile}`);
+  return 1;
 }
 
 function printPath(run, key) {

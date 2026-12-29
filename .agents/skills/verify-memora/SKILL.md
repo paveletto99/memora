@@ -78,7 +78,13 @@ Proof standards:
 - Drive the surface a user or agent actually uses: GraphQL for reviewers' tools, MCP tools for agents, the web console for reviewers, the worker CLI for jobs. Do not call repositories or internal functions directly.
 - Capture the action and the resulting state from a second view: a web approval is proven by GraphQL `searchMemories` showing `approved` and `reviewedBy`, a worker run by `jobRuns` status and the rows it wrote (`sql`), an MCP proposal by the draft appearing in the Review Queue.
 - Check the invariants a change could break: drafts and rejected memories absent from `retrieve_memory`, scope violations rejected with `UnauthorizedError`, retrieval traces written for MCP retrievals.
-- For a refactor, run the same journey before and after and compare the evidence, not just the exit codes.
+- For a refactor, run the same journey before and after and compare the evidence, not just the exit codes:
+
+```bash
+node $V compare <baseline-run-id>   # current run, or --run <id>; works after cleanup
+```
+
+`compare` normalizes both runs' `.json` and `.txt` evidence (timestamps, displayed times, ports, run IDs, JSON-RPC IDs, dotenv tips), numbers UUIDs by first appearance so the same entity gets the same placeholder in both runs, and runs `diff -ru`. It exits 0 when the evidence matches and 1 with the diff otherwise; the diff is saved as `evidence/compare-<baseline-run-id>.diff` and the normalized copies under `<run-id>/compare-<baseline-run-id>/`. Screenshots are not compared. Expect a diff whenever the journey script itself changed, because evidence numbering follows its steps.
 
 ## Cleanup
 
