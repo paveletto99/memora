@@ -1,7 +1,8 @@
 import type { MemoryType, RetrievedMemory } from "@memora/core";
+import { isRetrievedMemoryStatus } from "@memora/core/domain";
 import type { HydratedRetrievalCandidate } from "@memora/retrieval";
 import { DEFAULT_MEMORY_TYPE_PRIORITY } from "./types.js";
-import type { ContextPackingOptions } from "./types.js";
+import type { ContextPackingOptions, RetrievableCandidate } from "./types.js";
 
 /**
  * Rough token estimation based on character count.
@@ -40,10 +41,10 @@ export function truncateExcerpt(text: string, maxLength: number): string {
 /**
  * Sort candidates by memory type priority and RRF score.
  */
-export function sortCandidatesByPriority(
-  candidates: Array<HydratedRetrievalCandidate>,
+export function sortCandidatesByPriority<Candidate extends HydratedRetrievalCandidate>(
+  candidates: Array<Candidate>,
   priorityOrder: ReadonlyArray<MemoryType> = DEFAULT_MEMORY_TYPE_PRIORITY,
-): Array<HydratedRetrievalCandidate> {
+): Array<Candidate> {
   const priorityMap = new Map(priorityOrder.map((type, idx) => [type, idx]));
 
   return [...candidates].sort((a, b) => {
@@ -89,36 +90,39 @@ export function filterCandidates(
   candidates: Array<HydratedRetrievalCandidate>,
   options: ContextPackingOptions,
 ): {
-  filtered: Array<HydratedRetrievalCandidate>;
+  filtered: Array<RetrievableCandidate>;
   staleCount: number;
   unauthorizedCount: number;
 } {
   let staleCount = 0;
   let unauthorizedCount = 0;
+  const filtered: Array<RetrievableCandidate> = [];
 
-  const filtered = candidates.filter((candidate) => {
+  for (const candidate of candidates) {
     const memory = candidate.memory;
+    const status = memory.status;
 
-    // Filter deprecated unless explicitly included
-    if (memory.status === "deprecated" && !options.includeDeprecated) {
-      staleCount++;
-      return false;
+    // Drafts and rejected memories are unreviewed or refused knowledge. Retrieval already drops them;
+    // this keeps them out of the packet when a caller skips that step.
+    if (!isRetrievedMemoryStatus(status)) {
+      unauthorizedCount++;
+      continue;
     }
 
-    // Filter rejected or expired (these should not be in candidates, but be defensive)
-    if (memory.status === "rejected") {
-      unauthorizedCount++;
-      return false;
+    // Filter deprecated unless explicitly included
+    if (status === "deprecated" && !options.includeDeprecated) {
+      staleCount++;
+      continue;
     }
 
     // Filter expired memories
     if (memory.expiresAt && new Date(memory.expiresAt) < new Date()) {
       staleCount++;
-      return false;
+      continue;
     }
 
-    return true;
-  });
+    filtered.push({ ...candidate, memory: { ...memory, status } });
+  }
 
   return { filtered, staleCount, unauthorizedCount };
 }
@@ -126,11 +130,11 @@ export function filterCandidates(
 /**
  * Pack candidates into a token budget, returning those that fit.
  */
-export function packWithinTokenBudget(
-  candidates: Array<HydratedRetrievalCandidate>,
+export function packWithinTokenBudget<Candidate extends HydratedRetrievalCandidate>(
+  candidates: Array<Candidate>,
   options: ContextPackingOptions,
 ): {
-  packed: Array<HydratedRetrievalCandidate>;
+  packed: Array<Candidate>;
   droppedForBudget: number;
   estimatedTokens: number;
 } {
@@ -138,7 +142,7 @@ export function packWithinTokenBudget(
   const maxMemories = options.maxMemories ?? 10;
   const maxExcerptLength = options.maxExcerptLength ?? 500;
 
-  const packed: Array<HydratedRetrievalCandidate> = [];
+  const packed: Array<Candidate> = [];
   let totalTokens = 0;
   let droppedForBudget = 0;
 
@@ -180,7 +184,7 @@ function estimateMemoryTokens(memory: HydratedRetrievalCandidate["memory"], exce
  * Transform a hydrated candidate into a RetrievedMemory.
  */
 export function formatRetrievedMemory(
-  candidate: HydratedRetrievalCandidate,
+  candidate: RetrievableCandidate,
   maxExcerptLength: number = 500,
 ): RetrievedMemory {
   const memory = candidate.memory;
@@ -198,7 +202,7 @@ export function formatRetrievedMemory(
       sourceSpan: memory.sourceSpan,
     },
     confidence: memory.confidence,
-    status: memory.status as "approved" | "deprecated",
+    status: memory.status,
     updatedAt: memory.updatedAt,
     retrievalSignals: candidate.retrievalSignals,
   };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createRetrievalContextBuilder } from "./builder.js";
+import { buildContextPacket, createRetrievalContextBuilder } from "./builder.js";
 import type { ContextPacketInput } from "./types.js";
 
 const TIMESTAMP = "2026-05-28T10:00:00.000Z";
@@ -123,6 +123,35 @@ describe("createRetrievalContextBuilder", () => {
   });
 });
 
+describe("buildContextPacket", () => {
+  it("never packs draft or rejected memories and counts them as unauthorized", () => {
+    const { packet } = buildContextPacket(
+      {
+        candidates: [
+          createCandidate("memory-approved", "chunk-approved", 0.03),
+          createCandidate("memory-draft", "chunk-draft", 0.9, { status: "draft" }),
+          createCandidate("memory-rejected", "chunk-rejected", 0.8, { status: "rejected" }),
+          createCandidate("memory-deprecated", "chunk-deprecated", 0.7, { status: "deprecated" }),
+        ],
+        query: "Which memory may agents see?",
+        scope: { teamId: "team-1" },
+      },
+      { includeDeprecated: true },
+    );
+
+    expect(packet.memories.map((memory) => [memory.memoryId, memory.status])).toEqual([
+      ["memory-deprecated", "deprecated"],
+      ["memory-approved", "approved"],
+    ]);
+    expect(packet.omitted).toEqual({
+      duplicate: 0,
+      lowScore: 0,
+      stale: 0,
+      unauthorized: 2,
+    });
+  });
+});
+
 function createCandidate(
   memoryId: string,
   chunkId: string,
@@ -131,6 +160,7 @@ function createCandidate(
     relevantExcerpt?: string;
     sourceArtifactId?: string;
     sourceSpan?: string;
+    status?: ContextPacketInput["candidates"][number]["memory"]["status"];
     title?: string;
     type?: ContextPacketInput["candidates"][number]["memory"]["type"];
   } = {},
@@ -143,7 +173,7 @@ function createCandidate(
       createdAt: TIMESTAMP,
       createdBy: "user-1",
       id: memoryId,
-      status: "approved",
+      status: overrides.status ?? "approved",
       summary: "Use approved memory through MCP tools.",
       sourceArtifactId: overrides.sourceArtifactId,
       sourceSpan: overrides.sourceSpan,

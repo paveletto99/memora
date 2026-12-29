@@ -27,4 +27,5 @@ export {
   DEFAULT_MEMORY_TYPE_PRIORITY,
   DEFAULT_PROMPT_HINTS,
   type PackingStats,
+  type RetrievableCandidate,
 } from "./types.js";

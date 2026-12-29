@@ -1,5 +1,13 @@
-import type { ContextPacket, MemoryConflict, MemoryType } from "@memora/core";
+import type { ContextPacket, MemoryConflict, MemoryType, RetrievedMemoryStatus } from "@memora/core";
 import type { HydratedRetrievalCandidate } from "@memora/retrieval";
+
+/**
+ * A candidate whose memory status may appear in a ContextPacket (approved or deprecated).
+ * `filterCandidates` produces these; `formatRetrievedMemory` only accepts these.
+ */
+export type RetrievableCandidate = HydratedRetrievalCandidate & {
+  memory: HydratedRetrievalCandidate["memory"] & { status: RetrievedMemoryStatus };
+};
 
 /**
  * Input to the context packet builder.
