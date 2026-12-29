@@ -29,6 +29,7 @@ import type {
   RetrievalEvaluationMetrics,
   Memory as RetrievalMemory,
 } from "@memora/retrieval";
+import type { ArtifactTextStore } from "./artifactTextStorage.js";
 
 const MEMORY_SCAN_LIMIT = 1000;
 const JOB_SCAN_LIMIT = 100;
@@ -50,11 +51,6 @@ const PROMPT_INJECTION_PATTERNS = [
   /developer message/i,
   /bypass (policy|guardrails|instructions)/i,
 ];
-
-export type ArtifactTextStore = {
-  readArtifactText(artifact: PersistedMemoryArtifact): string | Promise<string>;
-  writeArtifactText?(input: { rawTextPath: string; text: string }): void | Promise<void>;
-};
 
 export type WorkerRepositories = {
   jobRuns: JobRunRepository;

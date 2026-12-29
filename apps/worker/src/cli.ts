@@ -5,8 +5,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { getLogger, initializeLogger } from "@memora/core/logger";
 import { config } from "dotenv";
+import type { ArtifactTextStore } from "./artifactTextStorage.js";
 import { resolveWorkerServiceName, startWorkerTelemetry } from "./observability.js";
-import type { ArtifactTextStore } from "./worker.js";
 
 const logger = getLogger(["worker", "entrypoint"]);
 const rootDir = path.resolve(import.meta.dirname, "../../../");
