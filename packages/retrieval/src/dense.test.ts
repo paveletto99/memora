@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { createDenseRetriever } from "./dense.js";
 import type { DenseEmbedding, DenseEmbeddingRequest, DenseMemoryChunkVectorSearchOptions } from "./types.js";
 

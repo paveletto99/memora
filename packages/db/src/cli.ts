@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
-import { getLogger, initializeLogger } from "@memora/core/logger";
-import { config } from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { getLogger, initializeLogger } from "@memora/core/logger";
+import { config } from "dotenv";
 import { applyMigrations, DEFAULT_DATABASE_PATH, validateMigrations } from "./migrations.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

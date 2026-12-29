@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { createRetrievalContextBuilder } from "./builder.js";
 import type { ContextPacketInput } from "./types.js";
 

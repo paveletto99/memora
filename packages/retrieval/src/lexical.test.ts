@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { buildLexicalFtsQuery, createLexicalRetriever } from "./lexical.js";
 import type { LexicalMemoryChunkSearchOptions } from "./types.js";
 

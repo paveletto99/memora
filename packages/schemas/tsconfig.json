@@ -6,20 +6,10 @@
     "moduleResolution": "NodeNext",
     "outDir": "./dist",
     "paths": {
-      "zod": [
-        "../../node_modules/.pnpm/node_modules/zod/index.d.ts"
-      ]
+      "zod": ["../../node_modules/.pnpm/node_modules/zod/index.d.ts"]
     },
     "rootDir": "."
   },
-  "include": [
-    "src/**/*",
-    "graphql/**/*",
-    "mcp/**/*"
-  ],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "**/*.test.ts"
-  ]
+  "include": ["src/**/*", "graphql/**/*", "mcp/**/*"],
+  "exclude": ["node_modules", "dist", "**/*.test.ts"]
 }

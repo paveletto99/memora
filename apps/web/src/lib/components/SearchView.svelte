@@ -86,11 +86,16 @@ const visibleResults = $derived(
             <td class="max-w-[420px]">
               <div class="font-medium text-oxide-text">{result.title}</div>
               <p class="mt-1 line-clamp-2 text-sm text-oxide-muted">{result.excerpt}</p>
-              <div class="mt-2 flex flex-wrap gap-1"><Pill>{memoryTypeLabel(result.type)}</Pill><Pill tone={confidenceTone(result.confidence)}>{result.confidence}</Pill></div>
+              <div class="mt-2 flex flex-wrap gap-1">
+                <Pill>{memoryTypeLabel(result.type)}</Pill><Pill tone={confidenceTone(result.confidence)}>
+                  {result.confidence}
+                </Pill>
+              </div>
             </td>
             <td><Pill tone={statusTone(result.status)}>{result.status}</Pill></td>
             <td class="font-mono text-xs text-oxide-muted">
-              lex {result.lexicalRank} / dense {result.denseRank}<br />rrf {result.rrfScore} / rerank {result.rerankScore}
+              lex {result.lexicalRank} / dense {result.denseRank}<br />rrf {result.rrfScore} / rerank
+              {result.rerankScore}
             </td>
             <td>
               <button

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { MemoraDomainError } from "./errors.js";
 import {
   assertValidMemoryStatusTransition,

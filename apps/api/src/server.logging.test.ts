@@ -1,8 +1,8 @@
-import { applyMigrations } from "@memora/db";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { applyMigrations } from "@memora/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { initializeLoggerMock, loggerInfoMock } = vi.hoisted(() => ({

@@ -36,7 +36,9 @@ const selectedConflict = $derived(
       <form method="POST" action="?/approveMemory">
         <input type="hidden" name="candidateId" value={selectedCandidate.id} />
         <input type="hidden" name="reviewerNotes" value={selectedCandidate.reviewerNotes} />
-        <button class="oxide-button oxide-button-primary" type="submit"><Check class="size-4" /> Approve selected</button>
+        <button class="oxide-button oxide-button-primary" type="submit">
+          <Check class="size-4" /> Approve selected
+        </button>
       </form>
     </div>
 
@@ -56,7 +58,11 @@ const selectedConflict = $derived(
           {#each candidates as candidate (candidate.id)}
             <tr class={selectedCandidate.id === candidate.id ? "bg-oxide-active/35" : "hover:bg-oxide-raised/60"}>
               <td class="max-w-[320px]">
-                <button class="text-left text-oxide-text underline-offset-4 hover:underline" type="button" onclick={() => onSelectCandidate(candidate.id)}>
+                <button
+                  class="text-left text-oxide-text underline-offset-4 hover:underline"
+                  type="button"
+                  onclick={() => onSelectCandidate(candidate.id)}
+                >
                   {candidate.title}
                 </button>
                 <div class="mt-1 line-clamp-2 text-xs text-oxide-muted">{candidate.summary}</div>
@@ -139,14 +145,18 @@ const selectedConflict = $derived(
 
       <div>
         <div class="oxide-label mb-2">reviewer notes</div>
-        <p class="border border-oxide-border bg-oxide-black p-3 text-sm text-oxide-muted">{selectedCandidate.reviewerNotes}</p>
+        <p class="border border-oxide-border bg-oxide-black p-3 text-sm text-oxide-muted">
+          {selectedCandidate.reviewerNotes}
+        </p>
       </div>
 
       <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
         <form method="POST" action="?/approveMemory">
           <input type="hidden" name="candidateId" value={selectedCandidate.id} />
           <input type="hidden" name="reviewerNotes" value={selectedCandidate.reviewerNotes} />
-          <button class="oxide-button oxide-button-primary w-full" type="submit"><Check class="size-4" /> Approve</button>
+          <button class="oxide-button oxide-button-primary w-full" type="submit">
+            <Check class="size-4" /> Approve
+          </button>
         </form>
         <form method="POST" action="?/rejectMemory">
           <input type="hidden" name="candidateId" value={selectedCandidate.id} />

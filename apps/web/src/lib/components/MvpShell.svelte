@@ -1,22 +1,22 @@
 <script lang="ts">
 import type { MvpData, WorkbenchView } from "$lib/mvp-data";
 import {
-    Activity,
-    Archive,
-    Blocks,
-    BookOpen,
-    Braces,
-    ChevronsUpDown,
-    ClipboardList,
-    FileText,
-    GitCompareArrows,
-    Inbox,
-    PanelLeft,
-    Search,
-    ShieldCheck,
-    Sparkles,
-    UserCircle,
-    Zap,
+  Activity,
+  Archive,
+  Blocks,
+  BookOpen,
+  Braces,
+  ChevronsUpDown,
+  ClipboardList,
+  FileText,
+  GitCompareArrows,
+  Inbox,
+  PanelLeft,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  UserCircle,
+  Zap,
 } from "lucide-svelte";
 import type { Snippet } from "svelte";
 

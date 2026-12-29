@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { createDeterministicEmbeddingProvider, embedTextDeterministically } from "./embeddings.js";
 
 describe("createDeterministicEmbeddingProvider", () => {

@@ -1,6 +1,6 @@
 <script lang="ts">
-import type { Snippet } from "svelte";
 import type { BadgeTone } from "$lib/mvp-data";
+import type { Snippet } from "svelte";
 
 type Props = {
   tone?: BadgeTone;

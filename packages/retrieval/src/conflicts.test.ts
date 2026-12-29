@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { createMemoryConflictDetector, detectConflicts } from "./conflicts.js";
 import type { HydratedRetrievalCandidate, Memory } from "./types.js";
 

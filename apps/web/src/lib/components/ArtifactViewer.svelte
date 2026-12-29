@@ -48,7 +48,9 @@ const linkedMemories = $derived(memories.filter((memory) => memory.sourceArtifac
           </div>
           <form method="POST" action="?/enqueueExtraction">
             <input type="hidden" name="artifactId" value={selectedArtifact.id} />
-            <button class="oxide-button oxide-button-primary" type="submit"><Play class="size-4" /> Queue extraction</button>
+            <button class="oxide-button oxide-button-primary" type="submit">
+              <Play class="size-4" /> Queue extraction
+            </button>
           </form>
         </div>
         <h2 class="mt-3 flex items-center gap-2 text-2xl font-medium text-oxide-text">
@@ -59,7 +61,9 @@ const linkedMemories = $derived(memories.filter((memory) => memory.sourceArtifac
       <div class="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div>
           <div class="oxide-label mb-2">source excerpt</div>
-          <p class="border border-oxide-border bg-oxide-black p-4 text-sm leading-6 text-oxide-text">{selectedArtifact.excerpt}</p>
+          <p class="border border-oxide-border bg-oxide-black p-4 text-sm leading-6 text-oxide-text">
+            {selectedArtifact.excerpt}
+          </p>
 
           <div class="mt-4 space-y-3">
             {#each selectedArtifact.sourceSpans as span (span.id)}
@@ -93,12 +97,22 @@ const linkedMemories = $derived(memories.filter((memory) => memory.sourceArtifac
 
     <aside class="space-y-4">
       <section class="oxide-panel">
-        <div class="border-b border-oxide-border px-4 py-3 font-mono text-xs uppercase text-oxide-muted">draft candidates</div>
+        <div class="border-b border-oxide-border px-4 py-3 font-mono text-xs uppercase text-oxide-muted">
+          draft candidates
+        </div>
         <div class="divide-y divide-oxide-border">
           {#each linkedCandidates as candidate (candidate.id)}
-            <button class="block w-full px-4 py-3 text-left hover:bg-oxide-raised" type="button" onclick={() => onOpenCandidate(candidate.id)}>
+            <button
+              class="block w-full px-4 py-3 text-left hover:bg-oxide-raised"
+              type="button"
+              onclick={() => onOpenCandidate(candidate.id)}
+            >
               <span class="block text-sm text-oxide-text">{candidate.title}</span>
-              <span class="mt-2 flex gap-2"><Pill tone={statusTone(candidate.status)}>{candidate.status}</Pill><Pill>{memoryTypeLabel(candidate.type)}</Pill></span>
+              <span class="mt-2 flex gap-2">
+                <Pill tone={statusTone(candidate.status)}>{candidate.status}</Pill><Pill>
+                  {memoryTypeLabel(candidate.type)}
+                </Pill>
+              </span>
             </button>
           {:else}
             <div class="px-4 py-5 text-sm text-oxide-muted">No draft candidates extracted.</div>
@@ -107,15 +121,21 @@ const linkedMemories = $derived(memories.filter((memory) => memory.sourceArtifac
       </section>
 
       <section class="oxide-panel">
-        <div class="border-b border-oxide-border px-4 py-3 font-mono text-xs uppercase text-oxide-muted">approved memory</div>
+        <div class="border-b border-oxide-border px-4 py-3 font-mono text-xs uppercase text-oxide-muted">
+          approved memory
+        </div>
         <div class="divide-y divide-oxide-border">
           {#each linkedMemories as memory (memory.id)}
             <article class="px-4 py-3">
-              <div class="flex items-start gap-2 text-sm text-oxide-text"><CheckCircle2 class="mt-0.5 size-4 text-oxide-green" /> {memory.title}</div>
+              <div class="flex items-start gap-2 text-sm text-oxide-text">
+                <CheckCircle2 class="mt-0.5 size-4 text-oxide-green" /> {memory.title}
+              </div>
               <p class="mt-2 text-xs leading-5 text-oxide-muted">{memory.summary}</p>
               <form class="mt-3" method="POST" action="?/enqueueIndexing">
                 <input type="hidden" name="memoryId" value={memory.id} />
-                <button class="oxide-button oxide-button-quiet" type="submit"><Play class="size-4" /> Queue indexing</button>
+                <button class="oxide-button oxide-button-quiet" type="submit">
+                  <Play class="size-4" /> Queue indexing
+                </button>
               </form>
             </article>
           {:else}

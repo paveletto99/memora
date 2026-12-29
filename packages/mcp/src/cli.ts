@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
-import { getLogger, initializeLogger } from "@memora/core/logger";
-import { config } from "dotenv";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { getLogger, initializeLogger } from "@memora/core/logger";
+import { config } from "dotenv";
 import { recordMcpHttpResponse, resolveMcpServiceName, startMcpTelemetry } from "./observability.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

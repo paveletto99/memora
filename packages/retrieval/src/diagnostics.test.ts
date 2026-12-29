@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { createRetrievalDiagnostics } from "./diagnostics.js";
 
 describe("createRetrievalDiagnostics", () => {

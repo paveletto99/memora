@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { chooseRetrievalWeights, createRankFusionEngine, createRetrievalWeightChooser, weightedRRF } from "./fusion.js";
 import type { QueryFeatures } from "./types.js";
 

@@ -1,7 +1,7 @@
 <script lang="ts">
-import { Activity, Clock3, Route } from "lucide-svelte";
 import { formatDate } from "$lib/format";
 import type { AuditEvent, RetrievalTrace } from "$lib/mvp-data";
+import { Activity, Clock3, Route } from "lucide-svelte";
 import Pill from "./Pill.svelte";
 
 type Props = {
@@ -23,7 +23,9 @@ const pathGroups = $derived([
 
 <div class="grid gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
   <aside class="oxide-panel h-fit">
-    <div class="border-b border-oxide-border px-4 py-3 font-mono text-xs uppercase text-oxide-muted">retrieval traces</div>
+    <div class="border-b border-oxide-border px-4 py-3 font-mono text-xs uppercase text-oxide-muted">
+      retrieval traces
+    </div>
     <div class="divide-y divide-oxide-border">
       {#each traces as trace (trace.id)}
         <button
@@ -32,7 +34,9 @@ const pathGroups = $derived([
           onclick={() => onSelectTrace(trace.id)}
         >
           <span class="block text-sm">{trace.query}</span>
-          <span class="mt-1 flex items-center gap-2 font-mono text-xs uppercase text-oxide-muted"><Clock3 class="size-3" /> {formatDate(trace.createdAt)}</span>
+          <span class="mt-1 flex items-center gap-2 font-mono text-xs uppercase text-oxide-muted">
+            <Clock3 class="size-3" /> {formatDate(trace.createdAt)}
+          </span>
         </button>
       {/each}
     </div>
@@ -40,7 +44,9 @@ const pathGroups = $derived([
 
   <section class="space-y-4 min-w-0">
     <div class="oxide-panel p-4">
-      <div class="mb-3 flex items-center gap-2 font-mono text-xs uppercase text-oxide-muted"><Activity class="size-4" /> trace detail</div>
+      <div class="mb-3 flex items-center gap-2 font-mono text-xs uppercase text-oxide-muted">
+        <Activity class="size-4" /> trace detail
+      </div>
       <h2 class="text-2xl font-medium text-oxide-text">{selectedTrace.query}</h2>
       <div class="mt-4 grid gap-3 md:grid-cols-4">
         <div class="border border-oxide-border bg-oxide-black p-3">
@@ -63,7 +69,9 @@ const pathGroups = $derived([
     </div>
 
     <div class="oxide-panel p-4">
-      <div class="mb-3 flex items-center gap-2 font-mono text-xs uppercase text-oxide-muted"><Route class="size-4" /> retrieval path</div>
+      <div class="mb-3 flex items-center gap-2 font-mono text-xs uppercase text-oxide-muted">
+        <Route class="size-4" /> retrieval path
+      </div>
       <div class="grid gap-3 md:grid-cols-4">
         {#each pathGroups as group (group.label)}
           <div class="border border-oxide-border bg-oxide-black p-3">

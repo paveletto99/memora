@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { createMemoryDeduper, dedupeByMemory } from "./dedupe.js";
 import type { HydratedRetrievalCandidate, Memory } from "./types.js";
 

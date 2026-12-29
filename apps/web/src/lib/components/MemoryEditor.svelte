@@ -1,12 +1,12 @@
 <script lang="ts">
 import { confidenceTone, memoryTypeLabel, statusTone } from "$lib/format";
 import type {
-    EditorDraft,
-    MemoryArtifact,
-    MemoryConfidence,
-    MemoryType,
-    MemoryVisibility,
-    ReviewCandidate,
+  EditorDraft,
+  MemoryArtifact,
+  MemoryConfidence,
+  MemoryType,
+  MemoryVisibility,
+  ReviewCandidate,
 } from "$lib/mvp-data";
 import { Check, FileText, RotateCcw, Save, X } from "lucide-svelte";
 import Pill from "./Pill.svelte";
@@ -59,12 +59,22 @@ function inputValue(event: Event): string {
     <div class="grid gap-4 p-4 lg:grid-cols-2">
       <label class="lg:col-span-2">
         <span class="oxide-label mb-2">title</span>
-        <input class="oxide-field" name="title" value={draft.title} oninput={(event) => onUpdate({ title: inputValue(event) })} />
+        <input
+          class="oxide-field"
+          name="title"
+          value={draft.title}
+          oninput={(event) => onUpdate({ title: inputValue(event) })}
+        />
       </label>
 
       <label>
         <span class="oxide-label mb-2">type</span>
-        <select class="oxide-field" name="type" value={draft.type} onchange={(event) => onUpdate({ type: inputValue(event) as MemoryType })}>
+        <select
+          class="oxide-field"
+          name="type"
+          value={draft.type}
+          onchange={(event) => onUpdate({ type: inputValue(event) as MemoryType })}
+        >
           {#each memoryTypes as type (type)}
             <option value={type}>{memoryTypeLabel(type)}</option>
           {/each}
@@ -106,17 +116,27 @@ function inputValue(event: Event): string {
 
       <label class="lg:col-span-2">
         <span class="oxide-label mb-2">summary</span>
-        <textarea class="oxide-field min-h-24" name="summary" oninput={(event) => onUpdate({ summary: inputValue(event) })}>{draft.summary}</textarea>
+        <textarea
+          class="oxide-field min-h-24"
+          name="summary"
+          oninput={(event) => onUpdate({ summary: inputValue(event) })}
+          >{draft.summary}</textarea>
       </label>
 
       <label class="lg:col-span-2">
         <span class="oxide-label mb-2">body</span>
-        <textarea class="oxide-field min-h-44" name="body" oninput={(event) => onUpdate({ body: inputValue(event) })}>{draft.body}</textarea>
+        <textarea class="oxide-field min-h-44" name="body" oninput={(event) => onUpdate({ body: inputValue(event) })}>{
+          draft.body
+        }</textarea>
       </label>
 
       <label class="lg:col-span-2">
         <span class="oxide-label mb-2">reviewer notes</span>
-        <textarea class="oxide-field min-h-24" name="reviewerNotes" oninput={(event) => onUpdate({ reviewerNotes: inputValue(event) })}>{draft.reviewerNotes}</textarea>
+        <textarea
+          class="oxide-field min-h-24"
+          name="reviewerNotes"
+          oninput={(event) => onUpdate({ reviewerNotes: inputValue(event) })}
+          >{draft.reviewerNotes}</textarea>
       </label>
     </div>
   </section>
@@ -139,7 +159,9 @@ function inputValue(event: Event): string {
         <div class="flex items-center gap-2"><Check class="size-4 text-oxide-green" /> provenance visible</div>
         <div class="flex items-center gap-2"><Check class="size-4 text-oxide-green" /> visibility selected</div>
         <div class="flex items-center gap-2"><Check class="size-4 text-oxide-green" /> confidence selected</div>
-        <div class="flex items-center gap-2"><X class="size-4 text-oxide-amber" /> conflict resolution pending when flagged</div>
+        <div class="flex items-center gap-2">
+          <X class="size-4 text-oxide-amber" /> conflict resolution pending when flagged
+        </div>
       </div>
     </section>
 
@@ -147,9 +169,13 @@ function inputValue(event: Event): string {
       <div class="mb-3 font-mono text-xs uppercase text-oxide-muted">actions</div>
       <div class="grid gap-2">
         <button class="oxide-button" type="submit"><Save class="size-4" /> Save draft</button>
-        <button class="oxide-button oxide-button-primary" type="submit" formaction="?/approveMemory"><Check class="size-4" /> Approve candidate</button>
+        <button class="oxide-button oxide-button-primary" type="submit" formaction="?/approveMemory">
+          <Check class="size-4" /> Approve candidate
+        </button>
         <button class="oxide-button" type="button"><X class="size-4" /> Request changes</button>
-        <button class="oxide-button oxide-button-quiet" type="button" onclick={onReset}><RotateCcw class="size-4" /> Reset edits</button>
+        <button class="oxide-button oxide-button-quiet" type="button" onclick={onReset}>
+          <RotateCcw class="size-4" /> Reset edits
+        </button>
       </div>
     </section>
   </aside>

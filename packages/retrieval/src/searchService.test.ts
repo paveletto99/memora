@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-
 import { createRankFusionEngine } from "./fusion.js";
 import { createHybridMemorySearchService } from "./searchService.js";
 import type { MemorySearchServiceDependencies, QueryFeatures } from "./types.js";

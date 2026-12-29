@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { createMemoryRetrievalService } from "./service.js";
 import type {
   ContextPacket,

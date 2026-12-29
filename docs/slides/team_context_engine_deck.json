@@ -614,7 +614,12 @@
           "group": "governance"
         }
       ],
-      "edges": [["artifact", "metadata"], ["metadata", "fts"], ["metadata", "vector"], ["metadata", "audit"]],
+      "edges": [
+        ["artifact", "metadata"],
+        ["metadata", "fts"],
+        ["metadata", "vector"],
+        ["metadata", "audit"]
+      ],
       "sourceRefs": ["sqlite_fts5", "pgvector"],
       "notes": "For MVP: SQLite, FTS5, sqlite-vec. For production: Postgres + pgvector, or Qdrant when retrieval complexity grows.",
       "id": "slide_19"

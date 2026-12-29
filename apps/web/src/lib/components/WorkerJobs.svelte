@@ -86,7 +86,9 @@ function jobTypeLabel(type: WorkerJobType): string {
     <div class="oxide-panel p-4">
       <div class="font-mono text-xs uppercase text-oxide-muted">failed jobs</div>
       <div class="mt-2 text-3xl text-oxide-red">{failedJobs.length}</div>
-      <p class="mt-2 text-sm text-oxide-muted">Inspect errors here, then rerun the worker or enqueue a follow-up job.</p>
+      <p class="mt-2 text-sm text-oxide-muted">
+        Inspect errors here, then rerun the worker or enqueue a follow-up job.
+      </p>
     </div>
     <form class="oxide-panel p-4" onsubmit={(event) => event.preventDefault()}>
       <div class="font-mono text-xs uppercase text-oxide-muted">filters</div>
@@ -137,7 +139,9 @@ function jobTypeLabel(type: WorkerJobType): string {
               {/if}
             </td>
             <td>
-              <span class="inline-flex items-center gap-2"><StatusIcon class="size-4" /> <Pill tone={jobStatusTone(job.status)}>{job.status}</Pill></span>
+              <span class="inline-flex items-center gap-2">
+                <StatusIcon class="size-4" /> <Pill tone={jobStatusTone(job.status)}>{job.status}</Pill>
+              </span>
               {#if job.status === "queued"}
                 <div class="mt-2 text-xs text-oxide-amber">waiting for worker</div>
               {/if}
@@ -159,8 +163,12 @@ function jobTypeLabel(type: WorkerJobType): string {
             </td>
             <td class="font-mono text-xs text-oxide-muted">{job.attempts} / {job.maxAttempts}</td>
             <td class="font-mono text-xs text-oxide-muted">{formatDate(job.queuedAt)}</td>
-            <td class="font-mono text-xs text-oxide-muted">{job.startedAt ? formatDate(job.startedAt) : "not started"}</td>
-            <td class="font-mono text-xs text-oxide-muted">{job.finishedAt ? formatDate(job.finishedAt) : "not finished"}</td>
+            <td class="font-mono text-xs text-oxide-muted">
+              {job.startedAt ? formatDate(job.startedAt) : "not started"}
+            </td>
+            <td class="font-mono text-xs text-oxide-muted">
+              {job.finishedAt ? formatDate(job.finishedAt) : "not finished"}
+            </td>
             <td class="max-w-[240px] text-sm text-oxide-muted">{job.errorMessage ?? "-"}</td>
           </tr>
         {:else}

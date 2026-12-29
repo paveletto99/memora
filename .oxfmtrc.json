@@ -5,5 +5,8 @@
     "newlinesBetween": false
   },
   "sortPackageJson": false,
+  "svelte": {
+    "indentScriptAndStyle": false
+  },
   "ignorePatterns": ["**/*.md", "**/__snapshots__/**", "pnpm-lock.yaml"]
 }

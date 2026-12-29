@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { calculateDuplicateRate, evaluateRetrievalRanking } from "./evaluation.js";
 
 describe("evaluateRetrievalRanking", () => {

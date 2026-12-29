@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { createRuleBasedReranker, ruleBasedRerank } from "./rerank.js";
 import type { HydratedRetrievalCandidate, Memory, QueryFeatures } from "./types.js";
 

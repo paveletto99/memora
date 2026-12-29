@@ -1,7 +1,7 @@
-import { getLogger, initializeLogger } from "@memora/core/logger";
-import { config } from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { getLogger, initializeLogger } from "@memora/core/logger";
+import { config } from "dotenv";
 import { MEMORA_API_SERVICE_NAME, startMemoraGraphqlServer } from "./server.js";
 
 export * from "./server.js";

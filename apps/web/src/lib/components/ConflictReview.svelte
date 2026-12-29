@@ -25,7 +25,9 @@ const rightRecord = $derived(recordFor(selectedConflict.memoryBId));
 
 <div class="grid gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
   <aside class="oxide-panel h-fit">
-    <div class="border-b border-oxide-border px-4 py-3 font-mono text-xs uppercase text-oxide-muted">open conflicts</div>
+    <div class="border-b border-oxide-border px-4 py-3 font-mono text-xs uppercase text-oxide-muted">
+      open conflicts
+    </div>
     <div class="divide-y divide-oxide-border">
       {#each conflicts as conflict (conflict.id)}
         <button
@@ -35,7 +37,9 @@ const rightRecord = $derived(recordFor(selectedConflict.memoryBId));
           type="button"
           onclick={() => onSelectConflict(conflict.id)}
         >
-          <span class="flex items-center gap-2 text-sm"><AlertTriangle class="size-4" /> {conflict.conflictType.replaceAll("_", " ")}</span>
+          <span class="flex items-center gap-2 text-sm">
+            <AlertTriangle class="size-4" /> {conflict.conflictType.replaceAll("_", " ")}
+          </span>
           <span class="mt-2 inline-flex"><Pill tone={riskTone(conflict.severity)}>{conflict.severity}</Pill></span>
         </button>
       {/each}
@@ -64,9 +68,13 @@ const rightRecord = $derived(recordFor(selectedConflict.memoryBId));
             </div>
             <h3 class="text-xl font-medium text-oxide-text">{record.title}</h3>
             <p class="mt-2 text-sm leading-6 text-oxide-muted">{record.summary}</p>
-            <div class="mt-4 border border-oxide-border bg-oxide-black p-3 text-sm leading-6 text-oxide-text">{record.body}</div>
+            <div class="mt-4 border border-oxide-border bg-oxide-black p-3 text-sm leading-6 text-oxide-text">
+              {record.body}
+            </div>
             {#if "reviewerNotes" in record}
-              <button class="oxide-button mt-4" type="button" onclick={() => onOpenCandidate(record.id)}>Open draft</button>
+              <button class="oxide-button mt-4" type="button" onclick={() => onOpenCandidate(record.id)}>
+                Open draft
+              </button>
             {/if}
           {:else}
             <p class="text-sm text-oxide-muted">Record is unavailable in this fixture.</p>
@@ -79,7 +87,9 @@ const rightRecord = $derived(recordFor(selectedConflict.memoryBId));
       <form method="POST" action="?/resolveConflict">
         <input type="hidden" name="conflictId" value={selectedConflict.id} />
         <input type="hidden" name="resolutionNotes" value={selectedConflict.recommendedAction} />
-        <button class="oxide-button oxide-button-primary w-full" type="submit"><Check class="size-4" /> Mark superseded</button>
+        <button class="oxide-button oxide-button-primary w-full" type="submit">
+          <Check class="size-4" /> Mark superseded
+        </button>
       </form>
       <form method="POST" action="?/rejectMemory">
         <input type="hidden" name="candidateId" value={selectedConflict.memoryAId} />

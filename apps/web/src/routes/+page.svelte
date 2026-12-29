@@ -84,7 +84,9 @@ function openConflict(conflictId: string): void {
   {#if form?.error}
     <div class="mb-4 border border-oxide-red/50 bg-oxide-red-soft px-4 py-3 text-sm text-oxide-red">{form.error}</div>
   {:else if form?.message}
-    <div class="mb-4 border border-oxide-green/50 bg-oxide-green-soft px-4 py-3 text-sm text-oxide-green">{form.message}</div>
+    <div class="mb-4 border border-oxide-green/50 bg-oxide-green-soft px-4 py-3 text-sm text-oxide-green">
+      {form.message}
+    </div>
   {/if}
 
   {#if activeView === "review"}
@@ -92,14 +94,17 @@ function openConflict(conflictId: string): void {
       <ReviewQueue
         candidates={data.mvp.candidates}
         conflicts={data.mvp.conflicts}
-        selectedCandidate={selectedCandidate}
+        {selectedCandidate}
         onOpenArtifact={openArtifact}
         onOpenConflict={openConflict}
         onOpenEditor={openEditor}
         onSelectCandidate={selectCandidate}
       />
     {:else}
-      <EmptyState title="No draft candidates" description="The review queue is empty for the configured team and project scope." />
+      <EmptyState
+        title="No draft candidates"
+        description="The review queue is empty for the configured team and project scope."
+      />
     {/if}
   {:else if activeView === "artifact"}
     {#if selectedArtifact}
@@ -107,14 +112,17 @@ function openConflict(conflictId: string): void {
         artifacts={data.mvp.artifacts}
         candidates={data.mvp.candidates}
         memories={data.mvp.approvedMemories}
-        selectedArtifact={selectedArtifact}
+        {selectedArtifact}
         onOpenCandidate={openCandidate}
         onSelectArtifact={(artifactId) => {
           selectedArtifactId = artifactId;
         }}
       />
     {:else}
-      <EmptyState title="No source artifacts" description="No raw artifacts are visible in the configured GraphQL scope." />
+      <EmptyState
+        title="No source artifacts"
+        description="No raw artifacts are visible in the configured GraphQL scope."
+      />
     {/if}
   {:else if activeView === "editor"}
     {#if selectedCandidate && visibleDraft}
@@ -131,7 +139,10 @@ function openConflict(conflictId: string): void {
         }}
       />
     {:else}
-      <EmptyState title="No editable draft" description="Create or import a candidate before opening the memory editor." />
+      <EmptyState
+        title="No editable draft"
+        description="Create or import a candidate before opening the memory editor."
+      />
     {/if}
   {:else if activeView === "search"}
     <SearchView results={data.mvp.searchResults} onOpenArtifact={openArtifact} />
@@ -141,7 +152,7 @@ function openConflict(conflictId: string): void {
         conflicts={data.mvp.conflicts}
         memories={data.mvp.approvedMemories}
         candidates={data.mvp.candidates}
-        selectedConflict={selectedConflict}
+        {selectedConflict}
         onOpenCandidate={openCandidate}
         onSelectConflict={(conflictId) => {
           selectedConflictId = conflictId;
@@ -155,7 +166,7 @@ function openConflict(conflictId: string): void {
       <SkillReview
         memories={data.mvp.approvedMemories}
         candidates={data.mvp.candidates}
-        selectedSkill={selectedSkill}
+        {selectedSkill}
         skills={data.mvp.skills}
         onOpenCandidate={openCandidate}
         onSelectSkill={(skillId) => {
@@ -163,7 +174,10 @@ function openConflict(conflictId: string): void {
         }}
       />
     {:else}
-      <EmptyState title="No skill drafts" description="Generated skills will appear here after they are created for review." />
+      <EmptyState
+        title="No skill drafts"
+        description="Generated skills will appear here after they are created for review."
+      />
     {/if}
   {:else if activeView === "jobs"}
     <WorkerJobs jobs={data.mvp.jobs} onOpenArtifact={openArtifact} />
@@ -171,14 +185,17 @@ function openConflict(conflictId: string): void {
     {#if selectedTrace}
       <AuditTraceView
         auditEvents={data.mvp.auditEvents}
-        selectedTrace={selectedTrace}
+        {selectedTrace}
         traces={data.mvp.traces}
         onSelectTrace={(traceId) => {
           selectedTraceId = traceId;
         }}
       />
     {:else}
-      <EmptyState title="No retrieval traces" description="Trace records will appear after retrieval requests are executed and audited." />
+      <EmptyState
+        title="No retrieval traces"
+        description="Trace records will appear after retrieval requests are executed and audited."
+      />
     {/if}
   {/if}
 </MvpShell>

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-
 import { createCandidateHydrator, hydrateCandidates } from "./hydration.js";
 import type { CandidateHydrationDependencies, Memory } from "./types.js";
 

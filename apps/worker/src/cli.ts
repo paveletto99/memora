@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 
-import { getLogger, initializeLogger } from "@memora/core/logger";
-import { config } from "dotenv";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { getLogger, initializeLogger } from "@memora/core/logger";
+import { config } from "dotenv";
 import { resolveWorkerServiceName, startWorkerTelemetry } from "./observability.js";
 import type { ArtifactTextStore } from "./worker.js";
 

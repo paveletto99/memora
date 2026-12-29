@@ -1,25 +1,15 @@
 {
   "compilerOptions": {
     "target": "ES2024",
-    "lib": [
-      "ES2024"
-    ],
+    "lib": ["ES2024"],
     "module": "NodeNext",
     "preserveWatchOutput": true,
     "ignoreDeprecations": "6.0",
     "paths": {
-      "@memora/schemas": [
-        "../../node_modules/.pnpm/node_modules/@memora/schemas/src/index.ts"
-      ],
-      "@memora/schemas/graphql": [
-        "../../node_modules/.pnpm/node_modules/@memora/schemas/graphql/index.ts"
-      ],
-      "@memora/schemas/mcp": [
-        "../../node_modules/.pnpm/node_modules/@memora/schemas/mcp/index.ts"
-      ],
-      "zod": [
-        "../../node_modules/.pnpm/node_modules/zod/index.d.ts"
-      ]
+      "@memora/schemas": ["../../node_modules/.pnpm/node_modules/@memora/schemas/src/index.ts"],
+      "@memora/schemas/graphql": ["../../node_modules/.pnpm/node_modules/@memora/schemas/graphql/index.ts"],
+      "@memora/schemas/mcp": ["../../node_modules/.pnpm/node_modules/@memora/schemas/mcp/index.ts"],
+      "zod": ["../../node_modules/.pnpm/node_modules/zod/index.d.ts"]
     },
     /* Bundler mode */
     "moduleResolution": "Bundler",
@@ -47,8 +37,5 @@
     "outDir": "dist",
     "types": []
   },
-  "exclude": [
-    "node_modules",
-    "dist"
-  ]
+  "exclude": ["node_modules", "dist"]
 }

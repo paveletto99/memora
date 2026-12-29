@@ -38,12 +38,7 @@ export {
   createSkillRepository,
   MEMORY_CHUNK_VECTOR_DIMENSION,
 } from "./repositories/index.js";
-export type {
-  OpenSQLiteConnectionOptions,
-  SQLiteConnection,
-  SQLiteParameter,
-  SQLiteStatement,
-} from "./sqlite.js";
+export type { OpenSQLiteConnectionOptions, SQLiteConnection, SQLiteParameter, SQLiteStatement } from "./sqlite.js";
 export { openSQLiteConnection } from "./sqlite.js";
 
 export type {

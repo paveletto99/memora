@@ -43,7 +43,9 @@ function compareSkillVersions(left: SkillDraft, right: SkillDraft): number {
 
 <div class="grid gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
   <aside class="oxide-panel h-fit">
-    <div class="border-b border-oxide-border px-4 py-3 font-mono text-xs uppercase text-oxide-muted">skill versions</div>
+    <div class="border-b border-oxide-border px-4 py-3 font-mono text-xs uppercase text-oxide-muted">
+      skill versions
+    </div>
     <div class="divide-y divide-oxide-border">
       {#each skills as skill (skill.id)}
         <button
@@ -79,8 +81,12 @@ function compareSkillVersions(left: SkillDraft, right: SkillDraft): number {
       </div>
 
       <div class="p-4">
-        <div class="mb-2 flex items-center gap-2 font-mono text-xs uppercase text-oxide-muted"><Code2 class="size-4" /> prompt template</div>
-        <pre class="overflow-x-auto border border-oxide-border bg-oxide-black p-4 text-sm leading-6 text-oxide-text whitespace-pre-wrap">{selectedSkill.promptTemplate}</pre>
+        <div class="mb-2 flex items-center gap-2 font-mono text-xs uppercase text-oxide-muted">
+          <Code2 class="size-4" /> prompt template
+        </div>
+        <pre
+          class="overflow-x-auto border border-oxide-border bg-oxide-black p-4 text-sm leading-6 text-oxide-text whitespace-pre-wrap"
+          >{selectedSkill.promptTemplate}</pre>
       </div>
     </div>
 
@@ -115,7 +121,9 @@ function compareSkillVersions(left: SkillDraft, right: SkillDraft): number {
       </section>
 
       <section class="oxide-panel p-4">
-        <div class="mb-3 flex items-center gap-2 font-mono text-xs uppercase text-oxide-muted"><GitBranch class="size-4" /> version history</div>
+        <div class="mb-3 flex items-center gap-2 font-mono text-xs uppercase text-oxide-muted">
+          <GitBranch class="size-4" /> version history
+        </div>
         <div class="space-y-2">
           {#each versionHistory as skill (skill.id)}
             <button
@@ -146,7 +154,11 @@ function compareSkillVersions(left: SkillDraft, right: SkillDraft): number {
           <div class="font-mono text-xs break-all">{selectedSkill.parentSkillId}</div>
           {#if supersededSkill}
             <div class="text-oxide-muted">supersedes</div>
-            <button class="text-left text-oxide-green hover:text-oxide-text" type="button" onclick={() => onSelectSkill(supersededSkill.id)}>
+            <button
+              class="text-left text-oxide-green hover:text-oxide-text"
+              type="button"
+              onclick={() => onSelectSkill(supersededSkill.id)}
+            >
               {supersededSkill.version}
             </button>
           {/if}
@@ -156,7 +168,9 @@ function compareSkillVersions(left: SkillDraft, right: SkillDraft): number {
           <div>{formatDate(selectedSkill.updatedAt)}</div>
           {#if selectedSkill.approvedBy}
             <div class="text-oxide-muted">approved</div>
-            <div>{selectedSkill.approvedBy} - {selectedSkill.approvedAt ? formatDate(selectedSkill.approvedAt) : ""}</div>
+            <div>
+              {selectedSkill.approvedBy} - {selectedSkill.approvedAt ? formatDate(selectedSkill.approvedAt) : ""}
+            </div>
           {/if}
           {#if selectedSkill.deprecatedAt}
             <div class="text-oxide-muted">deprecated</div>
@@ -175,28 +189,46 @@ function compareSkillVersions(left: SkillDraft, right: SkillDraft): number {
           {#if selectedSkill.status === "draft"}
             <form class="grid gap-2" method="POST" action="?/approveSkill">
               <input type="hidden" name="skillId" value={selectedSkill.id} />
-              <textarea class="min-h-20 border border-oxide-border bg-oxide-black p-3 text-sm text-oxide-text" name="reviewNotes" placeholder="Review notes"></textarea>
-              <button class="oxide-button oxide-button-primary w-full" type="submit"><Check class="size-4" /> Approve skill</button>
+              <textarea
+                class="min-h-20 border border-oxide-border bg-oxide-black p-3 text-sm text-oxide-text"
+                name="reviewNotes"
+                placeholder="Review notes"
+              ></textarea>
+              <button class="oxide-button oxide-button-primary w-full" type="submit">
+                <Check class="size-4" /> Approve skill
+              </button>
             </form>
             <form class="grid gap-2" method="POST" action="?/rejectSkill">
               <input type="hidden" name="skillId" value={selectedSkill.id} />
-              <textarea class="min-h-16 border border-oxide-border bg-oxide-black p-3 text-sm text-oxide-text" name="reviewNotes" placeholder="Review notes"></textarea>
+              <textarea
+                class="min-h-16 border border-oxide-border bg-oxide-black p-3 text-sm text-oxide-text"
+                name="reviewNotes"
+                placeholder="Review notes"
+              ></textarea>
               <button class="oxide-button w-full" type="submit"><X class="size-4" /> Reject skill</button>
             </form>
           {:else if selectedSkill.status === "approved"}
             <form method="POST" action="?/createSkillVersion">
               <input type="hidden" name="skillId" value={selectedSkill.id} />
-              <button class="oxide-button oxide-button-primary w-full" type="submit"><GitBranch class="size-4" /> New draft version</button>
+              <button class="oxide-button oxide-button-primary w-full" type="submit">
+                <GitBranch class="size-4" /> New draft version
+              </button>
             </form>
             <form class="grid gap-2" method="POST" action="?/deprecateSkill">
               <input type="hidden" name="skillId" value={selectedSkill.id} />
-              <textarea class="min-h-16 border border-oxide-border bg-oxide-black p-3 text-sm text-oxide-text" name="reviewNotes" placeholder="Review notes"></textarea>
+              <textarea
+                class="min-h-16 border border-oxide-border bg-oxide-black p-3 text-sm text-oxide-text"
+                name="reviewNotes"
+                placeholder="Review notes"
+              ></textarea>
               <button class="oxide-button w-full" type="submit"><Archive class="size-4" /> Deprecate skill</button>
             </form>
           {:else if selectedSkill.status === "deprecated"}
             <form method="POST" action="?/createSkillVersion">
               <input type="hidden" name="skillId" value={selectedSkill.id} />
-              <button class="oxide-button oxide-button-primary w-full" type="submit"><GitBranch class="size-4" /> New draft version</button>
+              <button class="oxide-button oxide-button-primary w-full" type="submit">
+                <GitBranch class="size-4" /> New draft version
+              </button>
             </form>
           {:else}
             <Pill tone={statusTone(selectedSkill.status)}>{selectedSkill.status}</Pill>
