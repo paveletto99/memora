@@ -50,9 +50,11 @@ export function analyzeQuery(query: string): QueryFeatures {
 }
 
 function extractQuotedTerms(value: string): string[] {
-  return [...value.matchAll(QUOTED_TERM_PATTERN)]
+  return value
+    .matchAll(QUOTED_TERM_PATTERN)
     .map((match) => match[1]?.replaceAll('""', '"').trim() ?? "")
-    .filter((term) => term.length > 0);
+    .filter((term) => term.length > 0)
+    .toArray();
 }
 
 function extractIssueIds(value: string): string[] {
@@ -78,9 +80,11 @@ function extractAcronyms(value: string): string[] {
 }
 
 function extractProjectHints(value: string, issueIds: readonly string[]): string[] {
-  const explicitHints = [...value.matchAll(PROJECT_HINT_PATTERN)]
+  const explicitHints = value
+    .matchAll(PROJECT_HINT_PATTERN)
     .map((match) => normalizeProjectHint(match[1] ?? ""))
-    .filter((hint) => hint.length > 0 && !PROJECT_HINT_STOP_WORDS.has(hint.toLowerCase()));
+    .filter((hint) => hint.length > 0 && !PROJECT_HINT_STOP_WORDS.has(hint.toLowerCase()))
+    .toArray();
   const issueProjectHints = issueIds.map((issueId) => issueId.split("-")[0] ?? "");
 
   return uniqueStrings([...explicitHints, ...issueProjectHints]);

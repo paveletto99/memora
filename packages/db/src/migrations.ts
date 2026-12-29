@@ -160,7 +160,11 @@ async function getPendingMigrationIds(databasePath: string, selectedMigrations: 
   try {
     const appliedIds = getAppliedMigrationIds(database);
 
-    return selectedMigrations.filter((migration) => !appliedIds.has(migration.id)).map((migration) => migration.id);
+    return selectedMigrations
+      .values()
+      .filter((migration) => !appliedIds.has(migration.id))
+      .map((migration) => migration.id)
+      .toArray();
   } finally {
     database.close();
   }

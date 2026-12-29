@@ -74,9 +74,11 @@ function tokenizeForLexicalQuery(value: string): string[] {
 }
 
 function extractQuotedTerms(value: string): string[] {
-  return [...value.matchAll(QUOTED_TERM_PATTERN)]
+  return value
+    .matchAll(QUOTED_TERM_PATTERN)
     .map((match) => match[1]?.replaceAll('""', '"').trim() ?? "")
-    .filter((term) => term.length > 0);
+    .filter((term) => term.length > 0)
+    .toArray();
 }
 
 function quoteFtsValue(value: string): string {

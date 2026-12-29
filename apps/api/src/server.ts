@@ -1341,9 +1341,11 @@ function hydrateRetrievalSearchResults(
   const memoriesById = new Map(memories.map((memory) => [memory.id, memory]));
 
   return orderedMemoryIds
+    .values()
     .map((memoryId) => memoriesById.get(memoryId))
     .filter((memory): memory is PersistedMemory => memory !== undefined)
-    .filter((memory) => canAccessMemory(memory, caller));
+    .filter((memory) => canAccessMemory(memory, caller))
+    .toArray();
 }
 
 function getCallerFromContext(context: unknown): GraphqlCallerIdentity {

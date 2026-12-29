@@ -975,7 +975,12 @@ function arraysEqual(left: readonly string[], right: readonly string[]): boolean
 
 function commonMemoryProjectId(memories: readonly PersistedMemory[]): string | undefined {
   const projectIds = [
-    ...new Set(memories.map((memory) => memory.projectId).filter((value): value is string => Boolean(value))),
+    ...new Set(
+      memories
+        .values()
+        .map((memory) => memory.projectId)
+        .filter((value): value is string => Boolean(value)),
+    ),
   ];
 
   return projectIds.length === 1 ? projectIds[0] : undefined;
