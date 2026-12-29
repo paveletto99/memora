@@ -24,6 +24,8 @@ import type {
   SkillRepository,
 } from "@memora/db";
 import type { MemorySearchService } from "@memora/retrieval";
+import { Predicate } from "effect";
+import type { ExecutionResult } from "graphql";
 import { describe, expect, it } from "vitest";
 import { createMemoraGraphqlServer } from "./server.js";
 import type { CreatedMemoraGraphqlServer } from "./server.js";
@@ -424,13 +426,7 @@ describe("createMemoraGraphqlServer", () => {
 
       expect(createResult.errors).toBeUndefined();
 
-      const artifact = (
-        createResult.data as {
-          createMemoryArtifact: {
-            id: string;
-          };
-        }
-      ).createMemoryArtifact;
+      const artifactId = returnedId(createResult, "createMemoryArtifact");
 
       expect(createResult.data).toMatchObject({
         createMemoryArtifact: {
@@ -469,7 +465,7 @@ describe("createMemoraGraphqlServer", () => {
       expect(listResult.data).toEqual({
         memoryArtifacts: [
           {
-            id: artifact.id,
+            id: artifactId,
             sourceType: "llm_thread",
             title: "Retrieval design thread",
           },
@@ -487,14 +483,14 @@ describe("createMemoraGraphqlServer", () => {
           }
         `,
         variables: {
-          id: artifact.id,
+          id: artifactId,
         },
       });
 
       expect(detailResult.errors).toBeUndefined();
       expect(detailResult.data).toEqual({
         memoryArtifact: {
-          id: artifact.id,
+          id: artifactId,
           title: "Retrieval design thread",
         },
       });
@@ -604,13 +600,7 @@ describe("createMemoraGraphqlServer", () => {
 
       expect(createResult.errors).toBeUndefined();
 
-      const createdJob = (
-        createResult.data as {
-          enqueueMemoryCandidateExtractionJob: {
-            id: string;
-          };
-        }
-      ).enqueueMemoryCandidateExtractionJob;
+      const createdJobId = returnedId(createResult, "enqueueMemoryCandidateExtractionJob");
 
       expect(createResult.data).toMatchObject({
         enqueueMemoryCandidateExtractionJob: {
@@ -646,7 +636,7 @@ describe("createMemoraGraphqlServer", () => {
       expect(duplicateResult.errors).toBeUndefined();
       expect(duplicateResult.data).toEqual({
         enqueueMemoryCandidateExtractionJob: {
-          id: createdJob.id,
+          id: createdJobId,
         },
       });
 
@@ -662,7 +652,7 @@ describe("createMemoraGraphqlServer", () => {
           }
         `,
         variables: {
-          id: createdJob.id,
+          id: createdJobId,
         },
       });
 
@@ -687,7 +677,7 @@ describe("createMemoraGraphqlServer", () => {
       expect(detailResult.errors).toBeUndefined();
       expect(detailResult.data).toEqual({
         jobRun: {
-          id: createdJob.id,
+          id: createdJobId,
           status: "queued",
           type: "memory_candidate_extraction",
         },
@@ -696,7 +686,7 @@ describe("createMemoraGraphqlServer", () => {
       expect(listResult.data).toEqual({
         jobRuns: [
           {
-            id: createdJob.id,
+            id: createdJobId,
             type: "memory_candidate_extraction",
           },
         ],
@@ -792,11 +782,7 @@ describe("createMemoraGraphqlServer", () => {
 
       expect(result.errors).toBeUndefined();
 
-      const jobs = (
-        result.data as {
-          enqueueMemoryIndexingJobs: Array<{ id: string; type: string }>;
-        }
-      ).enqueueMemoryIndexingJobs;
+      const [chunkingJobId, vectorJobId] = returnedIds(result, "enqueueMemoryIndexingJobs");
 
       expect(result.data).toMatchObject({
         enqueueMemoryIndexingJobs: [
@@ -821,9 +807,9 @@ describe("createMemoraGraphqlServer", () => {
         ],
       });
 
-      const vectorJob = harness.repositories.jobRuns.getJobRunById(jobs[1].id);
+      const vectorJob = harness.repositories.jobRuns.getJobRunById(vectorJobId);
       expect(vectorJob?.metadata).toEqual({
-        dependsOnJobId: jobs[0].id,
+        dependsOnJobId: chunkingJobId,
       });
     } finally {
       await harness.cleanup();
@@ -900,22 +886,14 @@ describe("createMemoraGraphqlServer", () => {
 
       expect(createResult.errors).toBeUndefined();
 
-      const createdMemory = (
-        createResult.data as {
-          createMemoryCandidate: {
-            id: string;
-            sourceArtifactId: string;
-            status: string;
-            title: string;
-            type: string;
-          };
-        }
-      ).createMemoryCandidate;
+      const createdMemoryId = returnedId(createResult, "createMemoryCandidate");
 
-      expect(createdMemory).toMatchObject({
-        sourceArtifactId: "artifact-1",
-        status: "draft",
-        type: "open_question",
+      expect(createResult.data).toMatchObject({
+        createMemoryCandidate: {
+          sourceArtifactId: "artifact-1",
+          status: "draft",
+          type: "open_question",
+        },
       });
 
       const approveResult = await harness.server.executeOperation({
@@ -932,14 +910,14 @@ describe("createMemoraGraphqlServer", () => {
           }
         `,
         variables: {
-          id: createdMemory.id,
+          id: createdMemoryId,
         },
       });
 
       expect(approveResult.errors).toBeUndefined();
       expect(approveResult.data).toEqual({
         approveMemory: {
-          id: createdMemory.id,
+          id: createdMemoryId,
           reviewedAt: NOW,
           reviewedBy: CALLER.userId,
           reviewNotes: "Looks durable and scoped correctly.",
@@ -1357,10 +1335,10 @@ describe("createMemoraGraphqlServer", () => {
       });
 
       expect(createResult.errors).toBeUndefined();
-      const draftSkill = createResult.data?.createSkillVersion as { id: string };
+      const draftSkillId = returnedId(createResult, "createSkillVersion");
       expect(createResult.data).toEqual({
         createSkillVersion: {
-          id: draftSkill.id,
+          id: draftSkillId,
           isLatestApproved: false,
           parentSkillId: "skill-version-root",
           status: "draft",
@@ -1385,7 +1363,7 @@ describe("createMemoraGraphqlServer", () => {
           }
         `,
         variables: {
-          id: draftSkill.id,
+          id: draftSkillId,
           reviewNotes: "Approved after checking source provenance.",
         },
       });
@@ -1395,7 +1373,7 @@ describe("createMemoraGraphqlServer", () => {
         approveSkill: {
           approvedAt: NOW,
           approvedBy: CALLER.userId,
-          id: draftSkill.id,
+          id: draftSkillId,
           isLatestApproved: true,
           reviewNotes: "Approved after checking source provenance.",
           status: "approved",
@@ -1409,8 +1387,8 @@ describe("createMemoraGraphqlServer", () => {
       });
       expect(harness.repositories.auditEvents.listAuditEvents({ targetType: "skill", teamId: "team-1" })).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ action: "skill_version_created", targetId: draftSkill.id }),
-          expect.objectContaining({ action: "skill_approved", targetId: draftSkill.id }),
+          expect.objectContaining({ action: "skill_version_created", targetId: draftSkillId }),
+          expect.objectContaining({ action: "skill_approved", targetId: draftSkillId }),
           expect.objectContaining({ action: "skill_deprecated", targetId: "skill-version-root" }),
         ]),
       );
@@ -1648,4 +1626,28 @@ async function createHarness(options: CreateHarnessOptions = {}): Promise<TestHa
     },
     server,
   };
+}
+
+// The id of the record an operation returned in `field`.
+function returnedId(result: ExecutionResult, field: string): string {
+  return readId(result.data?.[field], field);
+}
+
+// The ids of the records an operation returned as a list in `field`, in order.
+function returnedIds(result: ExecutionResult, field: string): Array<string> {
+  const records = result.data?.[field];
+
+  if (!Array.isArray(records)) {
+    throw new Error(`${field} did not return a list.`);
+  }
+
+  return records.map((record: unknown) => readId(record, field));
+}
+
+function readId(record: unknown, field: string): string {
+  if (!Predicate.hasProperty(record, "id") || !Predicate.isString(record.id)) {
+    throw new Error(`${field} did not return a record with a string id.`);
+  }
+
+  return record.id;
 }
