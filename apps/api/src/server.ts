@@ -94,9 +94,18 @@ export const makeMemoraGraphqlServer: (
   options?: CreateMemoraGraphqlServerOptions,
 ) => Effect.Effect<MemoraGraphqlServer, UnmigratedDatabaseError, Scope.Scope> = Effect.fn("MemoraGraphqlServer.make")(
   function* (options: CreateMemoraGraphqlServerOptions = {}) {
+    // Set just before the runtime is disposed, after the HTTP server has finished its requests, so an
+    // operation that comes later fails with a clear message instead of what the disposed runtime reports.
+    let closed = false;
     const runtime: GraphqlRuntime = yield* Effect.acquireRelease(
       Effect.sync(() => ManagedRuntime.make(graphqlRuntimeLayer(options))),
-      (runtime) => runtime.disposeEffect,
+      (runtime) =>
+        Effect.andThen(
+          Effect.sync(() => {
+            closed = true;
+          }),
+          runtime.disposeEffect,
+        ),
     );
     const context = yield* runtime.contextEffect.pipe(
       // Startup has always rejected with the error opening the database threw, not a wrapper.
@@ -104,7 +113,10 @@ export const makeMemoraGraphqlServer: (
     );
     const services = Context.get(context, MemoraGraphqlServices);
     const getCaller = options.getCaller ?? (() => resolveCallerFromEnvironment());
-    const run: RunResolver = (effect) => runResolver(runtime, effect);
+    const run: RunResolver = (effect) =>
+      closed
+        ? Promise.reject(toGraphqlError(new Error("The GraphQL server is closed.")))
+        : runResolver(runtime, effect);
     const executeOperation = (input: ExecuteMemoraGraphqlOperationInput): Promise<ExecutionResult> =>
       graphql({
         operationName: input.operationName,

@@ -69,6 +69,24 @@ describe("createMemoraGraphqlServer", () => {
     }),
   );
 
+  it.effect("fails operations made after close with a clear InternalError", () =>
+    Effect.gen(function* () {
+      const databasePath = yield* temporaryDatabasePath({ migrated: true });
+      const server = yield* Effect.promise(() => createMemoraGraphqlServer({ databasePath }));
+      const query = `{ memory(id: "memory-1") { id } }`;
+
+      expect(yield* Effect.promise(() => server.executeOperation({ caller: CALLER, query }))).toEqual({
+        data: { memory: null },
+      });
+      yield* Effect.promise(() => server.close());
+
+      const result = yield* Effect.promise(() => server.executeOperation({ caller: CALLER, query }));
+      expect(result.errors?.map((error) => [error.extensions.code, error.message])).toEqual([
+        ["InternalError", "The GraphQL server is closed."],
+      ]);
+    }),
+  );
+
   it.effect("leaves injected repositories open", () =>
     Effect.gen(function* () {
       const databasePath = yield* temporaryDatabasePath({ migrated: true });
