@@ -1,4 +1,4 @@
-import { startTelemetry } from "@memora/core";
+import { startTelemetry } from "@memora/core/telemetry";
 
 const DEFAULT_WORKER_SERVICE_NAME = "apps-worker";
 
