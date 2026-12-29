@@ -1,7 +1,6 @@
 import { layerGlobal as otelTracerLayer } from "@effect/opentelemetry/OtelTracer";
 import { Effect, Layer } from "effect";
 import { disposeLogger, initializeLogger } from "../../logger/logging.js";
-import { createTelemetrySdk } from "../telemetry.js";
 import { logTapeLoggerLayer } from "./logging.js";
 
 export type ObservabilityOptions = {
@@ -37,7 +36,10 @@ export function observabilityLayer(options: ObservabilityOptions) {
   const telemetry = Layer.mergeAll(
     Layer.effectDiscard(
       Effect.acquireRelease(
-        Effect.sync(() => {
+        // Imported on demand: the NodeSDK and its auto-instrumentations add about 130 ms to startup,
+        // which every CLI run would otherwise pay with telemetry off.
+        Effect.promise(async () => {
+          const { createTelemetrySdk } = await import("../telemetry.js");
           const sdk = createTelemetrySdk({ serviceName: options.serviceName, serviceVersion: options.serviceVersion });
           sdk.start();
           return sdk;
