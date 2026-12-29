@@ -18,8 +18,8 @@ export {
   validateMigrations,
   validateMigrationsEffect,
 } from "./migrations.js";
-export type { EffectRepository, RepositoriesShape } from "./repositories/effectRepositories.js";
-export { Repositories } from "./repositories/effectRepositories.js";
+export type { EffectRepositories, EffectRepository, RepositoriesShape } from "./repositories/effectRepositories.js";
+export { Repositories, toEffectRepositories } from "./repositories/effectRepositories.js";
 export type {
   AuditEventRepository,
   DatabaseRepositories,

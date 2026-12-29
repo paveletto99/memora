@@ -7,8 +7,10 @@ import { DatabaseConnection } from "../databaseConnection.js";
 import type { PersistenceError } from "../errors.js";
 import { applyMigrations } from "../migrations.js";
 import type { CreateMemoryChunkInput, CreateMemoryInput, PersistedMemory } from "../types.js";
-import { Repositories } from "./effectRepositories.js";
+import { Repositories, toEffectRepositories } from "./effectRepositories.js";
+import type { EffectRepositories, EffectRepository } from "./effectRepositories.js";
 import { createDatabaseRepositories } from "./index.js";
+import type { MemoryChunkVectorRepository, MemoryRepository } from "./index.js";
 
 const TIMESTAMP = "2026-05-28T10:00:00.000Z";
 
@@ -41,6 +43,15 @@ const migratedDatabasePath = Effect.gen(function* () {
 
 function repositoriesOver(databasePath: string): Layer.Layer<Repositories, PersistenceError> {
   return Repositories.layer.pipe(Layer.provide(DatabaseConnection.layer({ databasePath })));
+}
+
+function recordSpanNames(spanNames: Array<string>): Tracer.Tracer {
+  return Tracer.make({
+    span(options) {
+      spanNames.push(options.name);
+      return new Tracer.NativeSpan(options);
+    },
+  });
 }
 
 function chunk(id: string, chunkIndex: number): CreateMemoryChunkInput {
@@ -173,18 +184,12 @@ describe("Repositories", () => {
     Effect.gen(function* () {
       const databasePath = yield* migratedDatabasePath;
       const spanNames: Array<string> = [];
-      const recordingTracer = Tracer.make({
-        span(options) {
-          spanNames.push(options.name);
-          return new Tracer.NativeSpan(options);
-        },
-      });
 
       yield* Effect.gen(function* () {
         const { memories } = yield* Repositories;
         yield* memories.listMemories({ teamId: MEMORY.teamId });
         yield* Effect.flip(memories.getMemoryById(" "));
-      }).pipe(Effect.provide(repositoriesOver(databasePath)), Effect.withTracer(recordingTracer));
+      }).pipe(Effect.provide(repositoriesOver(databasePath)), Effect.withTracer(recordSpanNames(spanNames)));
 
       expect(spanNames).toEqual(["MemoryRepository.listMemories", "MemoryRepository.getMemoryById"]);
     }),
@@ -208,5 +213,65 @@ describe("Repositories", () => {
     expectTypeOf<Service["memoryChunkVectors"]["deleteMemoryChunkVectorsByChunkIds"]>().toEqualTypeOf<
       (chunkIds: ReadonlyArray<string>) => Effect.Effect<void, PersistenceError>
     >();
+  });
+});
+
+describe("toEffectRepositories", () => {
+  it.effect("wraps the repositories it is given and leaves out the rest", () =>
+    Effect.gen(function* () {
+      const databasePath = yield* migratedDatabasePath;
+
+      yield* Effect.gen(function* () {
+        const { memories } = createDatabaseRepositories(yield* DatabaseConnection);
+        const wrapped = toEffectRepositories({ memories, now: () => new Date(TIMESTAMP), skills: undefined });
+
+        const created = yield* wrapped.memories.createMemoryCandidate({ ...MEMORY, status: undefined });
+
+        expect(Object.keys(wrapped)).toEqual(["memories"]);
+        expect(yield* wrapped.memories.getMemoryById(MEMORY.id)).toEqual(created);
+      }).pipe(Effect.provide(DatabaseConnection.layer({ databasePath })));
+    }),
+  );
+
+  it.effect("fails a test double's throw with a PersistenceError in a span named after the method", () =>
+    Effect.gen(function* () {
+      const databasePath = yield* migratedDatabasePath;
+      const spanNames: Array<string> = [];
+      const failure = new Error("database is locked");
+
+      yield* Effect.gen(function* () {
+        const { memories } = createDatabaseRepositories(yield* DatabaseConnection);
+        const failingMemories: MemoryRepository = {
+          ...memories,
+          getMemoryById() {
+            throw failure;
+          },
+        };
+        const wrapped = toEffectRepositories({ memories: failingMemories });
+
+        const error = yield* Effect.flip(wrapped.memories.getMemoryById(MEMORY.id));
+
+        expect(error).toMatchObject({ _tag: "PersistenceError", operation: "MemoryRepository.getMemoryById" });
+        expect(error.cause).toBe(failure);
+      }).pipe(
+        Effect.provide(DatabaseConnection.layer({ databasePath })),
+        Effect.withTracer(recordSpanNames(spanNames)),
+      );
+
+      expect(spanNames).toEqual(["MemoryRepository.getMemoryById"]);
+    }),
+  );
+
+  it("keeps optional repositories optional and drops keys that are not repositories", () => {
+    type Wrapped = EffectRepositories<{
+      memories: MemoryRepository;
+      memoryChunkVectors?: MemoryChunkVectorRepository;
+      now: () => Date;
+    }>;
+
+    expectTypeOf<Wrapped>().toEqualTypeOf<{
+      readonly memories: EffectRepository<MemoryRepository>;
+      readonly memoryChunkVectors?: EffectRepository<MemoryChunkVectorRepository>;
+    }>();
   });
 });

@@ -15,8 +15,29 @@ export type EffectRepository<Repository> = {
     : never;
 };
 
-export type RepositoriesShape = {
-  readonly [Name in keyof DatabaseRepositories]: EffectRepository<DatabaseRepositories[Name]>;
+/**
+ * Effect versions of the repositories in `Subset`, under the same keys. Repositories that are optional
+ * in `Subset` stay optional; keys that are not DatabaseRepositories members are dropped.
+ */
+export type EffectRepositories<Subset extends Partial<DatabaseRepositories>> = {
+  readonly [Name in keyof Subset as Name extends keyof DatabaseRepositories ? Name : never]: EffectRepository<
+    Subset[Name]
+  >;
+};
+
+export type RepositoriesShape = EffectRepositories<DatabaseRepositories>;
+
+// The `<Repository>` part of each operation and span name.
+const REPOSITORY_NAMES: { readonly [Name in keyof DatabaseRepositories]: string } = {
+  auditEvents: "AuditEventRepository",
+  jobRuns: "JobRunRepository",
+  memoryArtifacts: "MemoryArtifactRepository",
+  memoryChunks: "MemoryChunkRepository",
+  memoryChunkVectors: "MemoryChunkVectorRepository",
+  memoryConflicts: "MemoryConflictRepository",
+  memories: "MemoryRepository",
+  retrievalTraces: "RetrievalTraceRepository",
+  skills: "SkillRepository",
 };
 
 /** All repositories over the DatabaseConnection, with Effect-returning methods. */
@@ -31,19 +52,36 @@ export class Repositories extends Context.Service<Repositories, RepositoriesShap
         catch: (cause) => new PersistenceError({ cause, operation: "createDatabaseRepositories" }),
       });
 
-      return Repositories.of({
-        auditEvents: toEffectRepository("AuditEventRepository", repositories.auditEvents),
-        jobRuns: toEffectRepository("JobRunRepository", repositories.jobRuns),
-        memoryArtifacts: toEffectRepository("MemoryArtifactRepository", repositories.memoryArtifacts),
-        memoryChunks: toEffectRepository("MemoryChunkRepository", repositories.memoryChunks),
-        memoryChunkVectors: toEffectRepository("MemoryChunkVectorRepository", repositories.memoryChunkVectors),
-        memoryConflicts: toEffectRepository("MemoryConflictRepository", repositories.memoryConflicts),
-        memories: toEffectRepository("MemoryRepository", repositories.memories),
-        retrievalTraces: toEffectRepository("RetrievalTraceRepository", repositories.retrievalTraces),
-        skills: toEffectRepository("SkillRepository", repositories.skills),
-      });
+      return Repositories.of(toEffectRepositories(repositories));
     }),
   );
+}
+
+/**
+ * Wraps repositories the caller already holds, such as a subset created over its own connection or
+ * test doubles, the way `Repositories.layer` wraps the ones it creates. Each repository's own function
+ * properties become Effect methods; absent and `undefined` repositories are left out.
+ */
+export function toEffectRepositories<Subset extends Partial<DatabaseRepositories>>(
+  repositories: Subset,
+): EffectRepositories<Subset> {
+  const given: Partial<DatabaseRepositories> = repositories;
+  const wrapped = Object.keys(given)
+    .filter(isRepositoryKey)
+    .flatMap((name) => {
+      const repository = given[name];
+
+      return repository === undefined ? [] : [[name, toEffectRepository(REPOSITORY_NAMES[name], repository)] as const];
+    });
+
+  // `wrapped` holds an Effect version of each DatabaseRepositories member present in `repositories`,
+  // under its own key, which is what EffectRepositories describes. TypeScript cannot relate entries
+  // built at runtime to that mapped type.
+  return Object.fromEntries(wrapped) as EffectRepositories<Subset>;
+}
+
+function isRepositoryKey(key: string): key is keyof DatabaseRepositories {
+  return Object.hasOwn(REPOSITORY_NAMES, key);
 }
 
 function toEffectRepository<Repository extends Record<string, unknown>>(
@@ -70,8 +108,8 @@ function toEffectRepository<Repository extends Record<string, unknown>>(
     return [[methodName, effectMethod] as const];
   });
 
-  // The only cast: `methods` holds every method of `repository` under its own name, called with the
-  // same arguments and succeeding with the method's return value, which is what EffectRepository
-  // describes. TypeScript cannot relate entries built at runtime to that mapped type.
+  // `methods` holds every method of `repository` under its own name, called with the same arguments
+  // and succeeding with the method's return value, which is what EffectRepository describes.
+  // TypeScript cannot relate entries built at runtime to that mapped type.
   return Object.fromEntries(methods) as EffectRepository<Repository>;
 }
