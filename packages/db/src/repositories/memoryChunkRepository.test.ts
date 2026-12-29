@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadMigrations } from "../migrations.js";
-import { openSQLiteConnection, type SQLiteConnection } from "../sqlite.js";
+import { openSQLiteConnection } from "../sqlite.js";
+import type { SQLiteConnection } from "../sqlite.js";
 import { createMemoryChunkRepository } from "./memoryChunkRepository.js";
 import { createMemoryRepository } from "./memoryRepository.js";
 

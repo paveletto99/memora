@@ -7,14 +7,8 @@ import {
   packWithinTokenBudget,
   sortCandidatesByPriority,
 } from "./packing.js";
-import {
-  type ContextPacketInput,
-  type ContextPacketResult,
-  type ContextPackingOptions,
-  DEFAULT_MEMORY_TYPE_PRIORITY,
-  DEFAULT_PROMPT_HINTS,
-  type PackingStats,
-} from "./types.js";
+import { DEFAULT_MEMORY_TYPE_PRIORITY, DEFAULT_PROMPT_HINTS } from "./types.js";
+import type { ContextPacketInput, ContextPacketResult, ContextPackingOptions, PackingStats } from "./types.js";
 
 /**
  * Builder for constructing ContextPackets from retrieval results.

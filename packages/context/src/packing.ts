@@ -1,6 +1,7 @@
 import type { MemoryType, RetrievedMemory } from "@memora/core";
 import type { HydratedRetrievalCandidate } from "@memora/retrieval";
-import { type ContextPackingOptions, DEFAULT_MEMORY_TYPE_PRIORITY } from "./types.js";
+import { DEFAULT_MEMORY_TYPE_PRIORITY } from "./types.js";
+import type { ContextPackingOptions } from "./types.js";
 
 /**
  * Rough token estimation based on character count.

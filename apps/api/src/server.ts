@@ -1,7 +1,7 @@
-import { createServer, type Server as HttpServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer } from "node:http";
+import type { Server as HttpServer, IncomingMessage, ServerResponse } from "node:http";
 import { getLogger, initializeLogger } from "@memora/core/logger";
 import {
-  type AuditEventRepository,
   createAuditEventRepository,
   createJobRunRepository,
   createMemoryArtifactRepository,
@@ -11,25 +11,28 @@ import {
   createMemoryRepository,
   createRetrievalTraceRepository,
   createSkillRepository,
-  type JobRunRepository,
-  type JobRunStatus,
-  type JobRunType,
-  type MemoryArtifactRepository,
-  type MemoryChunkRepository,
-  type MemoryChunkVectorRepository,
-  type MemoryConflictRepository,
-  type MemoryRepository,
   openSQLiteConnection,
-  type PersistedAuditEvent,
-  type PersistedJobRun,
-  type PersistedMemory,
-  type PersistedMemoryArtifact,
-  type PersistedMemoryConflict,
-  type PersistedRetrievalTrace,
-  type PersistedSkill,
-  type RetrievalTraceRepository,
-  type SkillRepository,
-  type SQLiteConnection,
+} from "@memora/db";
+import type {
+  AuditEventRepository,
+  JobRunRepository,
+  JobRunStatus,
+  JobRunType,
+  MemoryArtifactRepository,
+  MemoryChunkRepository,
+  MemoryChunkVectorRepository,
+  MemoryConflictRepository,
+  MemoryRepository,
+  PersistedAuditEvent,
+  PersistedJobRun,
+  PersistedMemory,
+  PersistedMemoryArtifact,
+  PersistedMemoryConflict,
+  PersistedRetrievalTrace,
+  PersistedSkill,
+  RetrievalTraceRepository,
+  SkillRepository,
+  SQLiteConnection,
 } from "@memora/db";
 import {
   createDefaultDenseEmbeddingProvider,
@@ -39,11 +42,13 @@ import {
   createQueryAnalyzer,
   createRankFusionEngine,
   createRetrievalWeightChooser,
-  type DenseEmbeddingProvider,
-  type DenseMemoryChunkVectorSearchRepository,
-  type MemorySearchService,
-  type SearchMemoriesRequest,
-  type SearchMemoryResult,
+} from "@memora/retrieval";
+import type {
+  DenseEmbeddingProvider,
+  DenseMemoryChunkVectorSearchRepository,
+  MemorySearchService,
+  SearchMemoriesRequest,
+  SearchMemoryResult,
 } from "@memora/retrieval";
 import {
   createMemoryArtifactInputSchema,
@@ -51,14 +56,6 @@ import {
   createSkillVersionInputSchema,
   enqueueMemoryCandidateExtractionJobInputSchema,
   enqueueMemoryIndexingJobsInputSchema,
-  type GraphqlAuditEvent,
-  type GraphqlCallerIdentity,
-  type GraphqlJobRun,
-  type GraphqlMemory,
-  type GraphqlMemoryArtifact,
-  type GraphqlMemoryConflict,
-  type GraphqlRetrievalTrace,
-  type GraphqlSkill,
   listAuditEventsInputSchema,
   listJobRunsInputSchema,
   listMemoryArtifactsInputSchema,
@@ -71,7 +68,18 @@ import {
   updateMemoryCandidateInputSchema,
   updateMemoryConflictStatusInputSchema,
 } from "@memora/schemas/graphql";
-import { buildSchema, type ExecutionResult, graphql, GraphQLError, type GraphQLSchema } from "graphql";
+import type {
+  GraphqlAuditEvent,
+  GraphqlCallerIdentity,
+  GraphqlJobRun,
+  GraphqlMemory,
+  GraphqlMemoryArtifact,
+  GraphqlMemoryConflict,
+  GraphqlRetrievalTrace,
+  GraphqlSkill,
+} from "@memora/schemas/graphql";
+import { buildSchema, graphql, GraphQLError } from "graphql";
+import type { ExecutionResult, GraphQLSchema } from "graphql";
 
 const DEFAULT_LIST_LIMIT = 50;
 const DEFAULT_JOB_MAX_ATTEMPTS = 3;

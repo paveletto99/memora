@@ -5,12 +5,14 @@ import {
   createMemoryRepository,
   loadMigrations,
   MEMORY_CHUNK_VECTOR_DIMENSION,
-  type MemoryChunkRepository,
-  type MemoryChunkVectorRepository,
-  type MemoryRepository,
   openSQLiteConnection,
-  type PersistedMemory,
-  type SQLiteConnection,
+} from "@memora/db";
+import type {
+  MemoryChunkRepository,
+  MemoryChunkVectorRepository,
+  MemoryRepository,
+  PersistedMemory,
+  SQLiteConnection,
 } from "@memora/db";
 import {
   createCandidateHydrator,
@@ -25,14 +27,16 @@ import {
   createRetrievalCandidateFilter,
   createRetrievalWeightChooser,
   createRuleBasedReranker,
-  type DenseEmbeddingProvider,
-  type DenseEmbeddingRequest,
-  type DenseMemoryChunkVectorSearchRepository,
   embedTextDeterministically,
   getDefaultDenseEmbeddingModel,
-  type RetrievalCandidateFilterInput,
-  type Memory as RetrievalMemory,
-  type RetrievalTraceRecorderInput,
+} from "@memora/retrieval";
+import type {
+  DenseEmbeddingProvider,
+  DenseEmbeddingRequest,
+  DenseMemoryChunkVectorSearchRepository,
+  RetrievalCandidateFilterInput,
+  Memory as RetrievalMemory,
+  RetrievalTraceRecorderInput,
 } from "@memora/retrieval";
 import { afterEach, describe, expect, it } from "vitest";
 

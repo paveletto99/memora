@@ -8,10 +8,9 @@ import {
   createMemoryConflictRepository,
   createMemoryRepository,
   createRetrievalTraceRepository,
-  type MemoryType,
-  type MemoryVisibility,
   openSQLiteConnection,
 } from "../packages/db/src/index.js";
+import type { MemoryType, MemoryVisibility } from "../packages/db/src/index.js";
 
 type DemoSource = {
   title: string;

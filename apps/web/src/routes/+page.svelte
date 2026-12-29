@@ -9,7 +9,8 @@ import ReviewQueue from "$lib/components/ReviewQueue.svelte";
 import SearchView from "$lib/components/SearchView.svelte";
 import SkillReview from "$lib/components/SkillReview.svelte";
 import WorkerJobs from "$lib/components/WorkerJobs.svelte";
-import { createEditorDraft, type EditorDraft, type WorkbenchView } from "$lib/mvp-data";
+import { createEditorDraft } from "$lib/mvp-data";
+import type { EditorDraft, WorkbenchView } from "$lib/mvp-data";
 import type { ActionData, PageData } from "./$types";
 
 let { data, form }: { data: PageData; form: ActionData } = $props();

@@ -9,13 +9,12 @@ import {
   createMemoryConflictRepository,
   createMemoryRepository,
   createSkillRepository,
-  type MemoryChunkVectorRepository,
   openSQLiteConnection,
-  type SkillRepository,
-  type SQLiteConnection,
 } from "@memora/db";
+import type { MemoryChunkVectorRepository, SkillRepository, SQLiteConnection } from "@memora/db";
 import { describe, expect, it, vi } from "vitest";
-import { createMemoraWorkerServices, createQueuedJobRun, type WorkerRepositories } from "./worker.js";
+import { createMemoraWorkerServices, createQueuedJobRun } from "./worker.js";
+import type { WorkerRepositories } from "./worker.js";
 
 const NOW = "2026-05-28T12:00:00.000Z";
 const TIMESTAMP = "2026-05-28T10:00:00.000Z";

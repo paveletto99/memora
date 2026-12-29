@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadMigrations } from "../migrations.js";
-import { openSQLiteConnection, type SQLiteConnection } from "../sqlite.js";
+import { openSQLiteConnection } from "../sqlite.js";
+import type { SQLiteConnection } from "../sqlite.js";
 import { createMemoryArtifactRepository } from "./memoryArtifactRepository.js";
 
 const TIMESTAMP = "2026-05-28T10:00:00.000Z";

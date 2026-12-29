@@ -1,5 +1,6 @@
 import { createDatabaseRepositories, loadMigrations, openSQLiteConnection } from "@memora/db";
-import { buildClientSchema, getIntrospectionQuery, type IntrospectionQuery, printSchema } from "graphql";
+import { buildClientSchema, getIntrospectionQuery, printSchema } from "graphql";
+import type { IntrospectionQuery } from "graphql";
 import { describe, expect, it } from "vitest";
 import { createMemoraGraphqlServer } from "./server.js";
 

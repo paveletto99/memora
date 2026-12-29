@@ -10,10 +10,9 @@ import {
   getConsoleSink,
   getJsonLinesFormatter,
   getLogger as getLogTapeLogger,
-  type Logger,
-  type LogLevel,
   parseLogLevel,
 } from "@logtape/logtape";
+import type { Logger, LogLevel } from "@logtape/logtape";
 import { getOpenTelemetrySink } from "@logtape/otel";
 
 const ROOT_LOG_CATEGORY = ["memora"] as const;

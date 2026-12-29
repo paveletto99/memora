@@ -2,7 +2,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  type AuditEventRepository,
   applyMigrations,
   createAuditEventRepository,
   createJobRunRepository,
@@ -12,18 +11,22 @@ import {
   createMemoryRepository,
   createRetrievalTraceRepository,
   createSkillRepository,
-  type JobRunRepository,
-  type MemoryArtifactRepository,
-  type MemoryChunkRepository,
-  type MemoryConflictRepository,
-  type MemoryRepository,
   openSQLiteConnection,
-  type RetrievalTraceRepository,
-  type SkillRepository,
+} from "@memora/db";
+import type {
+  AuditEventRepository,
+  JobRunRepository,
+  MemoryArtifactRepository,
+  MemoryChunkRepository,
+  MemoryConflictRepository,
+  MemoryRepository,
+  RetrievalTraceRepository,
+  SkillRepository,
 } from "@memora/db";
 import type { MemorySearchService } from "@memora/retrieval";
 import { describe, expect, it } from "vitest";
-import { type CreatedMemoraGraphqlServer, createMemoraGraphqlServer } from "./server.js";
+import { createMemoraGraphqlServer } from "./server.js";
+import type { CreatedMemoraGraphqlServer } from "./server.js";
 
 const CALLER = {
   projectIds: ["project-1"],

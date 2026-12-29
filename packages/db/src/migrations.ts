@@ -1,6 +1,7 @@
 import { access, readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { openSQLiteConnection, resolveDatabasePath, type SQLiteConnection } from "./sqlite.js";
+import { openSQLiteConnection, resolveDatabasePath } from "./sqlite.js";
+import type { SQLiteConnection } from "./sqlite.js";
 
 type AppliedMigrationRow = {
   id: string;

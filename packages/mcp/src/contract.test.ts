@@ -1,12 +1,6 @@
 import { createDatabaseRepositories, loadMigrations, openSQLiteConnection } from "@memora/db";
-import {
-  isJSONRPCErrorResponse,
-  isJSONRPCResultResponse,
-  type JSONRPCMessage,
-  type JSONRPCResultResponse,
-  LATEST_PROTOCOL_VERSION,
-  type Transport,
-} from "@modelcontextprotocol/server";
+import { isJSONRPCErrorResponse, isJSONRPCResultResponse, LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/server";
+import type { JSONRPCMessage, JSONRPCResultResponse, Transport } from "@modelcontextprotocol/server";
 import { describe, expect, it } from "vitest";
 import { createMcpServer } from "./server.js";
 

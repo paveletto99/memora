@@ -1,17 +1,22 @@
 import type { SQLiteConnection } from "../sqlite.js";
-import { type AuditEventRepository, createAuditEventRepository } from "./auditEventRepository.js";
-import { createJobRunRepository, type JobRunRepository } from "./jobRunRepository.js";
-import { createMemoryArtifactRepository, type MemoryArtifactRepository } from "./memoryArtifactRepository.js";
-import { createMemoryChunkRepository, type MemoryChunkRepository } from "./memoryChunkRepository.js";
-import {
-  createMemoryChunkVectorRepository,
-  MEMORY_CHUNK_VECTOR_DIMENSION,
-  type MemoryChunkVectorRepository,
-} from "./memoryChunkVectorRepository.js";
-import { createMemoryConflictRepository, type MemoryConflictRepository } from "./memoryConflictRepository.js";
-import { createMemoryRepository, type MemoryRepository } from "./memoryRepository.js";
-import { createRetrievalTraceRepository, type RetrievalTraceRepository } from "./retrievalTraceRepository.js";
-import { createSkillRepository, type SkillRepository } from "./skillRepository.js";
+import { createAuditEventRepository } from "./auditEventRepository.js";
+import type { AuditEventRepository } from "./auditEventRepository.js";
+import { createJobRunRepository } from "./jobRunRepository.js";
+import type { JobRunRepository } from "./jobRunRepository.js";
+import { createMemoryArtifactRepository } from "./memoryArtifactRepository.js";
+import type { MemoryArtifactRepository } from "./memoryArtifactRepository.js";
+import { createMemoryChunkRepository } from "./memoryChunkRepository.js";
+import type { MemoryChunkRepository } from "./memoryChunkRepository.js";
+import { createMemoryChunkVectorRepository, MEMORY_CHUNK_VECTOR_DIMENSION } from "./memoryChunkVectorRepository.js";
+import type { MemoryChunkVectorRepository } from "./memoryChunkVectorRepository.js";
+import { createMemoryConflictRepository } from "./memoryConflictRepository.js";
+import type { MemoryConflictRepository } from "./memoryConflictRepository.js";
+import { createMemoryRepository } from "./memoryRepository.js";
+import type { MemoryRepository } from "./memoryRepository.js";
+import { createRetrievalTraceRepository } from "./retrievalTraceRepository.js";
+import type { RetrievalTraceRepository } from "./retrievalTraceRepository.js";
+import { createSkillRepository } from "./skillRepository.js";
+import type { SkillRepository } from "./skillRepository.js";
 
 export type {
   AuditEventRepository,

@@ -1,4 +1,5 @@
-import { type AuditEvent, type MvpData, mvpData } from "$lib/mvp-data";
+import { mvpData } from "$lib/mvp-data";
+import type { AuditEvent, MvpData } from "$lib/mvp-data";
 
 type ServerFetch = typeof fetch;
 

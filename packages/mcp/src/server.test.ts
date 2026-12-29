@@ -6,15 +6,17 @@ import {
   createRetrievalTraceRepository,
   createSkillRepository,
   loadMigrations,
-  type MemoryArtifactRepository,
-  type MemoryChunkRepository,
-  type MemoryChunkVectorRepository,
-  type MemoryConflictRepository,
-  type MemoryRepository,
   openSQLiteConnection,
-  type RetrievalTraceRepository,
-  type SkillRepository,
-  type SQLiteConnection,
+} from "@memora/db";
+import type {
+  MemoryArtifactRepository,
+  MemoryChunkRepository,
+  MemoryChunkVectorRepository,
+  MemoryConflictRepository,
+  MemoryRepository,
+  RetrievalTraceRepository,
+  SkillRepository,
+  SQLiteConnection,
 } from "@memora/db";
 import { describe, expect, it, vi } from "vitest";
 import { createMemoraMcpServices, MemoraMcpError } from "./server.js";

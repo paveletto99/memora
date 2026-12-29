@@ -18,13 +18,15 @@ import type {
 import {
   createDefaultDenseEmbeddingProvider,
   DEFAULT_DENSE_EMBEDDING_MODEL,
-  type DenseEmbedding,
-  type DenseEmbeddingProvider,
   detectConflicts,
   evaluateRetrievalRanking,
-  type HydratedRetrievalCandidate,
-  type RetrievalEvaluationMetrics,
-  type Memory as RetrievalMemory,
+} from "@memora/retrieval";
+import type {
+  DenseEmbedding,
+  DenseEmbeddingProvider,
+  HydratedRetrievalCandidate,
+  RetrievalEvaluationMetrics,
+  Memory as RetrievalMemory,
 } from "@memora/retrieval";
 
 const MEMORY_SCAN_LIMIT = 1000;

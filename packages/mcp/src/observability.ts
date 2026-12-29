@@ -1,11 +1,5 @@
-import {
-  type McpTraceCarrier,
-  type McpTransport,
-  observeMcpOperation,
-  observeMcpTool,
-  recordHttpResponseMetric,
-  startTelemetry,
-} from "@memora/core";
+import { observeMcpOperation, observeMcpTool, recordHttpResponseMetric, startTelemetry } from "@memora/core";
+import type { McpTraceCarrier, McpTransport } from "@memora/core";
 import { getLogger } from "@memora/core/logger";
 
 type McpRequestExtra = {
