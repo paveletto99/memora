@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type {
+  JsonMetadata,
   JobRunRepository,
   JobRunType,
   MemoryArtifactRepository,
@@ -176,7 +177,7 @@ export type GenerateSkillDraftResult = {
 
 export type RunWorkerJobResult = {
   job: PersistedJobRun;
-  result: Record<string, unknown>;
+  result: JsonMetadata;
 };
 
 export type RunNextWorkerJobResult = RunWorkerJobResult | null;
@@ -653,7 +654,7 @@ async function runJobByType(
   services: MemoraWorkerServices,
   repositories: WorkerRepositories,
   now: () => Date,
-): Promise<Record<string, unknown>> {
+): Promise<JsonMetadata> {
   switch (job.type) {
     case "artifact_ingestion": {
       const result = await services.ingestArtifact(parseArtifactIngestionJobInput(job));
@@ -1056,10 +1057,7 @@ function hashArtifactText(value: string): string {
   return `sha256:${createHash("sha256").update(value).digest("hex")}`;
 }
 
-function mergeJobMetadata(
-  metadata: Record<string, unknown> | undefined,
-  updates: Record<string, unknown>,
-): Record<string, unknown> {
+function mergeJobMetadata(metadata: JsonMetadata | undefined, updates: JsonMetadata): JsonMetadata {
   return {
     ...(metadata ?? {}),
     ...updates,

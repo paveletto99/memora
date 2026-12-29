@@ -18,6 +18,7 @@ import type {
   JobRunRepository,
   JobRunStatus,
   JobRunType,
+  JsonMetadata,
   MemoryArtifactRepository,
   MemoryChunkRepository,
   MemoryChunkVectorRepository,
@@ -1604,7 +1605,7 @@ function createOrReuseActiveJobRun(
     createdBy: string;
     maxAttempts?: number;
     memoryId?: string;
-    metadata?: Record<string, unknown>;
+    metadata?: JsonMetadata;
     projectId?: string;
     sourceArtifactId?: string;
     teamId: string;
@@ -1652,7 +1653,7 @@ function recordAuditEvent(
   caller: GraphqlCallerIdentity,
   input: {
     action: PersistedAuditEvent["action"];
-    metadata?: Record<string, unknown>;
+    metadata?: JsonMetadata;
     projectId?: string;
     targetId: string;
     targetType: PersistedAuditEvent["targetType"];
@@ -1936,7 +1937,7 @@ function recordSkillAuditEvent(
   skill: PersistedSkill,
   action: PersistedAuditEvent["action"],
   previousStatus: PersistedSkill["status"],
-  metadata: Record<string, unknown> = {},
+  metadata: JsonMetadata = {},
 ): void {
   recordAuditEvent(repositories, now, caller, {
     action,

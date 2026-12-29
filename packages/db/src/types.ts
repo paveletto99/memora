@@ -120,12 +120,21 @@ export type ApproveSkillVersionResult = {
   deprecatedSkill?: PersistedSkill;
 };
 
+/**
+ * A JSON object stored in a `*_json` column. Properties whose value is `undefined` are left out when
+ * it is written, as `JSON.stringify` does, so optional fields can be passed through; an object read
+ * back never holds `undefined`.
+ */
+export type JsonMetadata = { readonly [key: string]: JsonMetadataValue | undefined };
+
+export type JsonMetadataValue = null | boolean | number | string | ReadonlyArray<JsonMetadataValue> | JsonMetadata;
+
 export type PersistedAuditEvent = {
   action: AuditAction;
   actorUserId: string;
   createdAt: string;
   id: string;
-  metadata?: Record<string, unknown>;
+  metadata?: JsonMetadata;
   projectId?: string;
   targetId: string;
   targetType: AuditTargetType;
@@ -231,7 +240,7 @@ export type PersistedJobRun = {
   id: string;
   maxAttempts: number;
   memoryId?: string;
-  metadata?: Record<string, unknown>;
+  metadata?: JsonMetadata;
   projectId?: string;
   queuedAt: string;
   skillId?: string;
@@ -259,7 +268,7 @@ export type UpdateJobRunStatusInput = {
   errorMessage?: string;
   finishedAt?: string;
   id: string;
-  metadata?: Record<string, unknown>;
+  metadata?: JsonMetadata;
   startedAt?: string;
   status: JobRunStatus;
 };

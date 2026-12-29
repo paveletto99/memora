@@ -1,6 +1,7 @@
 import type { SQLiteConnection, SQLiteParameter } from "../sqlite.js";
 import type {
   CreateRetrievalTraceInput,
+  JsonMetadata,
   ListRetrievalTracesOptions,
   PersistedRetrievalTrace,
   RetrievalTraceMetadata,
@@ -178,12 +179,12 @@ function parseRetrievalTraceMetadata(value: string | null): RetrievalTraceMetada
   };
 }
 
-function readOptionalNumber(metadata: Record<string, unknown>, key: string): number | undefined {
+function readOptionalNumber(metadata: JsonMetadata, key: string): number | undefined {
   const value = metadata[key];
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
-function readOptionalString(metadata: Record<string, unknown>, key: string): string | undefined {
+function readOptionalString(metadata: JsonMetadata, key: string): string | undefined {
   const value = metadata[key];
   return typeof value === "string" && value.trim().length > 0 ? value : undefined;
 }

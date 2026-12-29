@@ -8,9 +8,9 @@ import type { PersistenceError } from "../errors.js";
 import { applyMigrations } from "../migrations.js";
 import type { CreateMemoryChunkInput, CreateMemoryInput, PersistedMemory } from "../types.js";
 import { Repositories, toEffectRepositories } from "./effectRepositories.js";
-import type { EffectRepositories, EffectRepository } from "./effectRepositories.js";
+import type { EffectRepositories, EffectRepository, RepositoriesShape } from "./effectRepositories.js";
 import { createDatabaseRepositories } from "./index.js";
-import type { MemoryChunkVectorRepository, MemoryRepository } from "./index.js";
+import type { DatabaseRepositories, MemoryChunkVectorRepository, MemoryRepository } from "./index.js";
 
 const TIMESTAMP = "2026-05-28T10:00:00.000Z";
 
@@ -68,7 +68,7 @@ function chunk(id: string, chunkIndex: number): CreateMemoryChunkInput {
   };
 }
 
-function methodNamesByRepository(repositories: Record<string, object>): Record<string, Array<string>> {
+function methodNamesByRepository(repositories: DatabaseRepositories | RepositoriesShape) {
   return Object.fromEntries(
     Object.entries(repositories).map(([name, repository]) => [name, Object.keys(repository).sort()]),
   );

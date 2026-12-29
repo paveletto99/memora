@@ -71,6 +71,8 @@ export type {
   CreateSkillInput,
   JobRunStatus,
   JobRunType,
+  JsonMetadata,
+  JsonMetadataValue,
   LexicalMemoryChunkResult,
   ListAuditEventsOptions,
   ListJobRunsOptions,

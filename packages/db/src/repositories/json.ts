@@ -1,4 +1,5 @@
-import { Predicate } from "effect";
+import { Schema } from "effect";
+import type { JsonMetadata } from "../types.js";
 
 export function parseJsonArray(value: string | null, fieldName: string): Array<string> {
   if (!value) {
@@ -17,13 +18,15 @@ function isStringArray(value: unknown): value is Array<string> {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
-export function parseJsonRecord(value: string | null, fieldName: string): Record<string, unknown> | undefined {
+const isJsonObject = Schema.is(Schema.JsonObject);
+
+export function parseJsonRecord(value: string | null, fieldName: string): JsonMetadata | undefined {
   if (!value) {
     return undefined;
   }
 
   const parsed: unknown = JSON.parse(value);
-  if (!Predicate.isObject(parsed)) {
+  if (!isJsonObject(parsed)) {
     throw new Error(`${fieldName} must be a JSON object.`);
   }
 
@@ -37,7 +40,7 @@ export function stringifyJsonArray(values: ReadonlyArray<string>, fieldName: str
   return JSON.stringify([...values]);
 }
 
-export function stringifyJsonRecord(value: Record<string, unknown> | undefined): string | null {
+export function stringifyJsonRecord(value: JsonMetadata | undefined): string | null {
   return value ? JSON.stringify(value) : null;
 }
 
