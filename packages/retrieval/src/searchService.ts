@@ -1,5 +1,5 @@
 import { InternalError } from "@memora/core/domain";
-import type { ValidationError } from "@memora/core/domain";
+import type { MemoraError } from "@memora/core/domain";
 import { Context, Effect, Layer } from "effect";
 import { DEFAULT_DENSE_LIMIT, DEFAULT_LEXICAL_LIMIT, DEFAULT_RRF_K } from "./const.js";
 import { RetrievalError } from "./errors.js";
@@ -16,7 +16,7 @@ import type {
 export type MemorySearchShape = {
   readonly searchMemories: (
     input: SearchMemoriesRequest,
-  ) => Effect.Effect<ReadonlyArray<SearchMemoryResult>, ValidationError | RetrievalError>;
+  ) => Effect.Effect<ReadonlyArray<SearchMemoryResult>, MemoraError | RetrievalError>;
 };
 
 /** Ranked memory search (lexical and dense retrieval fused with weighted RRF) for the GraphQL API. */

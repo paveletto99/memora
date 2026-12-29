@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "@effect/vitest";
+import { UnauthorizedError } from "@memora/core/domain";
 import { Effect } from "effect";
 import type { RetrievalStage } from "./errors.js";
 import { createRankFusionEngine } from "./fusion.js";
@@ -98,6 +99,15 @@ describe("createHybridMemorySearchService", () => {
     );
 
     await expect(service.searchMemories(VALID_REQUEST)).rejects.toBe(portFailure);
+  });
+
+  it("rejects with a port's core error as itself", async () => {
+    const unauthorized = new UnauthorizedError({ message: "Caller is not authorized for team team-2." });
+    const service = createHybridMemorySearchService(
+      createDependencies({ lexicalRetriever: { searchLexically: () => Promise.reject(unauthorized) } }),
+    );
+
+    await expect(service.searchMemories(VALID_REQUEST)).rejects.toBe(unauthorized);
   });
 
   it("rejects an invalid request with a ValidationError carrying the previous message", async () => {
@@ -203,6 +213,20 @@ describe("MemorySearch", () => {
 
       expect(error).toMatchObject({ _tag: "RetrievalError", message: `Retrieval stage ${stage} failed.`, stage });
       expect(error.cause).toBe(PORT_FAILURE);
+    }),
+  );
+
+  it.effect("fails with a port's core error as itself instead of wrapping it in RetrievalError", () =>
+    Effect.gen(function* () {
+      const unauthorized = new UnauthorizedError({ message: "Caller is not authorized for team team-2." });
+      const error = yield* Effect.flip(
+        search(
+          createDependencies({ denseRetriever: { searchDensely: () => Promise.reject(unauthorized) } }),
+          VALID_REQUEST,
+        ),
+      );
+
+      expect(error).toBe(unauthorized);
     }),
   );
 

@@ -1,4 +1,4 @@
-import type { ValidationError } from "@memora/core/domain";
+import type { MemoraError } from "@memora/core/domain";
 import { Context, Effect, Layer } from "effect";
 import { DEFAULT_DENSE_LIMIT, DEFAULT_HYDRATION_LIMIT, DEFAULT_LEXICAL_LIMIT, DEFAULT_RRF_K } from "./const.js";
 import { createRetrievalDiagnostics } from "./diagnostics.js";
@@ -15,9 +15,7 @@ import type {
 } from "./types.js";
 
 export type MemoryRetrievalShape = {
-  readonly retrieveMemory: (
-    input: RetrievalRequest,
-  ) => Effect.Effect<RetrievalResult, ValidationError | RetrievalError>;
+  readonly retrieveMemory: (input: RetrievalRequest) => Effect.Effect<RetrievalResult, MemoraError | RetrievalError>;
 };
 
 /** Builds the ContextPacket for an agent query and records its retrieval trace (MCP `retrieve_memory`). */

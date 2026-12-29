@@ -1,4 +1,5 @@
 import { ValidationError } from "@memora/core/domain";
+import type { MemoraError } from "@memora/core/domain";
 import { Context, Effect, Layer } from "effect";
 import { DEFAULT_DENSE_EMBEDDING_MODEL, TOKEN_PATTERN } from "./const.js";
 import type { RetrievalError } from "./errors.js";
@@ -59,9 +60,7 @@ export function getDefaultDenseEmbeddingModel(): string {
 }
 
 export type EmbeddingProviderShape = {
-  readonly embedQuery: (
-    input: DenseEmbeddingRequest,
-  ) => Effect.Effect<DenseEmbedding, ValidationError | RetrievalError>;
+  readonly embedQuery: (input: DenseEmbeddingRequest) => Effect.Effect<DenseEmbedding, MemoraError | RetrievalError>;
 };
 
 /** Embeds query and chunk text for dense retrieval and vector indexing. */

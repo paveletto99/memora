@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { NotFoundError, ValidationError } from "@memora/core/domain";
 import { Effect } from "effect";
 import { RETRIEVAL_STAGES } from "./errors.js";
 import type { RetrievalStage } from "./errors.js";
@@ -177,6 +178,21 @@ describe("createMemoryRetrievalService", () => {
     await expect(service.retrieveMemory(VALID_REQUEST)).rejects.toBe(portFailure);
   });
 
+  it("rejects with a port's core error as itself", async () => {
+    const invalidScope = new ValidationError({ message: "projectIds must not be empty." });
+    const service = createMemoryRetrievalService(
+      createDependencies({
+        candidateFilter: {
+          filterCandidates() {
+            throw invalidScope;
+          },
+        },
+      }),
+    );
+
+    await expect(service.retrieveMemory(VALID_REQUEST)).rejects.toBe(invalidScope);
+  });
+
   it("rejects an invalid request with a ValidationError carrying the previous message", async () => {
     const service = createMemoryRetrievalService(createDependencies());
 
@@ -305,6 +321,20 @@ describe("MemoryRetrieval", () => {
         expect(error).toMatchObject({ _tag: "RetrievalError", message: `Retrieval stage ${stage} failed.`, stage });
         expect(error.cause).toBe(PORT_FAILURE);
       }),
+  );
+
+  it.effect("fails with a port's core error as itself instead of wrapping it in RetrievalError", () =>
+    Effect.gen(function* () {
+      const notFound = new NotFoundError({ message: "Memory memory-1 was not found." });
+      const error = yield* Effect.flip(
+        retrieve(
+          createDependencies({ hydrator: { hydrateCandidates: () => Promise.reject(notFound) } }),
+          VALID_REQUEST,
+        ),
+      );
+
+      expect(error).toBe(notFound);
+    }),
   );
 
   it("has a port failure case for every pipeline stage", () => {

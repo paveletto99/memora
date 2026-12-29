@@ -1,4 +1,5 @@
-import { ValidationError } from "@memora/core/domain";
+import { isMemoraError, ValidationError } from "@memora/core/domain";
+import type { MemoraError } from "@memora/core/domain";
 import { Effect } from "effect";
 import { RetrievalError } from "./errors.js";
 import type { RetrievalStage } from "./errors.js";
@@ -37,18 +38,26 @@ export type HybridSearchResult = {
 };
 
 /**
- * Calls a port. A throw or rejection becomes a RetrievalError carrying the original error. Ports
- * may be synchronous or return a Promise; `Promise.try` invokes them immediately in both cases.
+ * Calls a port. Ports may be synchronous or return a Promise; `Promise.try` invokes them immediately
+ * in both cases. A core error (for example a ValidationError from a candidate filter) is an expected
+ * failure the port reports on purpose, so it fails the pipeline as itself and transports return its
+ * code; any other throw or rejection becomes a RetrievalError carrying the original error.
  */
-export function callPort<A>(stage: RetrievalStage, run: () => A | PromiseLike<A>): Effect.Effect<A, RetrievalError> {
+export function callPort<A>(
+  stage: RetrievalStage,
+  run: () => A | PromiseLike<A>,
+): Effect.Effect<A, MemoraError | RetrievalError> {
   return Effect.tryPromise({
     try: () => Promise.try(run),
-    catch: (cause) => new RetrievalError({ cause, stage }),
+    catch: (cause) => (isMemoraError(cause) ? cause : new RetrievalError({ cause, stage })),
   });
 }
 
 /** Runs one port call as a pipeline stage, in its own `Retrieval.<stage>` span. */
-export function runStage<A>(stage: RetrievalStage, run: () => A | PromiseLike<A>): Effect.Effect<A, RetrievalError> {
+export function runStage<A>(
+  stage: RetrievalStage,
+  run: () => A | PromiseLike<A>,
+): Effect.Effect<A, MemoraError | RetrievalError> {
   return callPort(stage, run).pipe(Effect.withSpan(`Retrieval.${stage}`));
 }
 
@@ -109,10 +118,10 @@ export function requirePositiveInteger(value: number, fieldName: string): Effect
 /**
  * Runs a pipeline for the Promise facades. Their callers map rejections to transport errors by
  * class, `code` and message, so a port failure rejects with the port's own error, as it did before
- * the pipelines ran on Effect. ValidationError rejects as itself: it extends Error and carries the
+ * the pipelines ran on Effect. Core errors reject as themselves: they extend Error and carry the
  * message the plain Error used to have.
  */
-export function runPipelineAsPromise<A>(effect: Effect.Effect<A, ValidationError | RetrievalError>): Promise<A> {
+export function runPipelineAsPromise<A>(effect: Effect.Effect<A, MemoraError | RetrievalError>): Promise<A> {
   return Effect.runPromise(effect.pipe(Effect.catchTag("RetrievalError", (error) => Effect.die(error.cause))));
 }
 
