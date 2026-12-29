@@ -71,7 +71,7 @@ The six expected failures are `Schema.TaggedError` classes in `@memora/core/doma
 
 - zod stays the validation library for GraphQL and MCP inputs because the MCP SDK derives agent-visible JSON schemas from it (`packages/mcp/src/__snapshots__/mcp-contract.json`). Derive enum values from `@memora/core/domain` arrays.
 - Use Effect `Schema` to decode untrusted data that is not an MCP or GraphQL input: SQLite rows whose text columns hold enums or JSON, GraphQL responses in the web app, environment values.
-- Narrow with schemas or predicates instead of `as` casts; `typescript/no-unsafe-type-assertion` is being enabled after the migration.
+- Narrow with schemas or predicates instead of `as` casts; lint rejects unsafe assertions (`typescript/no-unsafe-type-assertion`). Where TypeScript cannot express a fact, such as an untyped `require()` or an object built from runtime entries, keep the assertion and suppress the rule on that line with the reason: `// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- <reason>`.
 
 ## Tests
 
