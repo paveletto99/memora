@@ -1,4 +1,12 @@
 import { createRetrievalContextBuilder } from "@memora/context";
+import {
+  InvalidStateError,
+  isMemoraError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from "@memora/core/domain";
+import type { MemoraErrorCode } from "@memora/core/domain";
 import { getLogger } from "@memora/core/logger";
 import {
   createCandidateHydrator,
@@ -215,24 +223,6 @@ export type CreatedMcpServer = {
   server: McpServer;
 };
 
-export type MemoraMcpErrorCode =
-  | "ValidationError"
-  | "UnauthorizedError"
-  | "NotFoundError"
-  | "InvalidStateError"
-  | "ConflictError"
-  | "InternalError";
-
-export class MemoraMcpError extends Error {
-  constructor(
-    public readonly code: MemoraMcpErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = code;
-  }
-}
-
 export function createMemoraMcpServices(dependencies: MemoraMcpDependencies) {
   const getCaller =
     dependencies.getCaller ??
@@ -303,7 +293,7 @@ export function createMemoraMcpServices(dependencies: MemoraMcpDependencies) {
 
       const memory = dependencies.repositories.memories.getMemoryById(input.memoryId);
       if (!memory) {
-        throw new MemoraMcpError("NotFoundError", `Memory ${input.memoryId} was not found.`);
+        throw new NotFoundError({ message: `Memory ${input.memoryId} was not found.` });
       }
 
       const supersededIds = loadSupersededMemoryIds(dependencies.repositories, memory.teamId);
@@ -329,12 +319,12 @@ export function createMemoraMcpServices(dependencies: MemoraMcpDependencies) {
       const artifactRepository = dependencies.repositories.memoryArtifacts;
 
       if (!artifactRepository) {
-        throw new MemoraMcpError("InvalidStateError", "Memory artifact storage is not configured for this MCP server.");
+        throw new InvalidStateError({ message: "Memory artifact storage is not configured for this MCP server." });
       }
 
       const artifact = artifactRepository.getMemoryArtifactById(input.artifactId);
       if (!artifact) {
-        throw new MemoraMcpError("NotFoundError", `Memory artifact ${input.artifactId} was not found.`);
+        throw new NotFoundError({ message: `Memory artifact ${input.artifactId} was not found.` });
       }
 
       assertMemoryArtifactAccessible(artifact, caller);
@@ -382,12 +372,12 @@ export function createMemoraMcpServices(dependencies: MemoraMcpDependencies) {
       const skillRepository = dependencies.repositories.skills;
 
       if (!skillRepository) {
-        throw new MemoraMcpError("InvalidStateError", "Skill storage is not configured for this MCP server.");
+        throw new InvalidStateError({ message: "Skill storage is not configured for this MCP server." });
       }
 
       const skill = skillRepository.getSkillById(input.skillId);
       if (!skill) {
-        throw new MemoraMcpError("NotFoundError", `Skill ${input.skillId} was not found.`);
+        throw new NotFoundError({ message: `Skill ${input.skillId} was not found.` });
       }
 
       assertSkillAccessible(skill, caller, { requireApproved: true });
@@ -431,10 +421,9 @@ export function createMemoraMcpServices(dependencies: MemoraMcpDependencies) {
       });
 
       if (memory.type !== "prompt_pattern" && memory.type !== "skill_candidate") {
-        throw new MemoraMcpError(
-          "InvalidStateError",
-          `Memory ${memory.id} is not an approved skill or prompt pattern.`,
-        );
+        throw new InvalidStateError({
+          message: `Memory ${memory.id} is not an approved skill or prompt pattern.`,
+        });
       }
 
       const sourceMemoryIds =
@@ -527,7 +516,7 @@ export function createMemoraMcpServices(dependencies: MemoraMcpDependencies) {
         .filter((memory: PersistedMemory) => isMemoryVisibleToCaller(memory, caller));
 
       if (approvedMemories.length === 0) {
-        throw new MemoraMcpError("NotFoundError", `No approved memories were found for project ${input.projectId}.`);
+        throw new NotFoundError({ message: `No approved memories were found for project ${input.projectId}.` });
       }
 
       const sourceMemories = selectSourceMemoriesForSkill(input.objective, approvedMemories);
@@ -1154,7 +1143,7 @@ function assertMemoryArtifactAccessible(artifact: PersistedMemoryArtifact, calle
   assertProjectAccess(artifact.projectId, caller);
 
   if (artifact.suggestedVisibility === "private" && artifact.createdBy !== caller.userId) {
-    throw new MemoraMcpError("UnauthorizedError", `Caller is not authorized to access memory artifact ${artifact.id}.`);
+    throw new UnauthorizedError({ message: `Caller is not authorized to access memory artifact ${artifact.id}.` });
   }
 }
 
@@ -1169,15 +1158,15 @@ function assertSkillAccessible(
   assertProjectAccess(skill.projectId, caller);
 
   if (skill.status === "rejected") {
-    throw new MemoraMcpError("InvalidStateError", `Skill ${skill.id} is rejected and cannot be returned.`);
+    throw new InvalidStateError({ message: `Skill ${skill.id} is rejected and cannot be returned.` });
   }
 
   if (skill.status === "deprecated") {
-    throw new MemoraMcpError("InvalidStateError", `Skill ${skill.id} is deprecated and cannot be returned.`);
+    throw new InvalidStateError({ message: `Skill ${skill.id} is deprecated and cannot be returned.` });
   }
 
   if (options.requireApproved && skill.status !== "approved") {
-    throw new MemoraMcpError("InvalidStateError", `Skill ${skill.id} is not approved.`);
+    throw new InvalidStateError({ message: `Skill ${skill.id} is not approved.` });
   }
 }
 
@@ -1195,17 +1184,17 @@ function assertSourceArtifactAccessibleIfPresent(
 
   const artifact = artifactRepository.getMemoryArtifactById(artifactId);
   if (!artifact) {
-    throw new MemoraMcpError("NotFoundError", `Memory artifact ${artifactId} was not found.`);
+    throw new NotFoundError({ message: `Memory artifact ${artifactId} was not found.` });
   }
 
   assertMemoryArtifactAccessible(artifact, caller);
 
   if (artifact.teamId !== teamId) {
-    throw new MemoraMcpError("InvalidStateError", `Memory artifact ${artifactId} belongs to a different team.`);
+    throw new InvalidStateError({ message: `Memory artifact ${artifactId} belongs to a different team.` });
   }
 
   if (artifact.projectId && artifact.projectId !== projectId) {
-    throw new MemoraMcpError("InvalidStateError", `Memory artifact ${artifactId} belongs to a different project.`);
+    throw new InvalidStateError({ message: `Memory artifact ${artifactId} belongs to a different project.` });
   }
 }
 
@@ -1221,34 +1210,33 @@ function assertMemoryAccessible(
   } = {},
 ): void {
   if (!isMemoryVisibleToCaller(memory, caller)) {
-    throw new MemoraMcpError("UnauthorizedError", `Caller is not authorized to access memory ${memory.id}.`);
+    throw new UnauthorizedError({ message: `Caller is not authorized to access memory ${memory.id}.` });
   }
 
   if (isExpired(memory, currentTime)) {
-    throw new MemoraMcpError("InvalidStateError", `Memory ${memory.id} has expired.`);
+    throw new InvalidStateError({ message: `Memory ${memory.id} has expired.` });
   }
 
   if (supersededIds.has(memory.id)) {
-    throw new MemoraMcpError("InvalidStateError", `Memory ${memory.id} has been superseded by newer memory.`);
+    throw new InvalidStateError({ message: `Memory ${memory.id} has been superseded by newer memory.` });
   }
 
   if (memory.status === "rejected") {
-    throw new MemoraMcpError("InvalidStateError", `Memory ${memory.id} is rejected and cannot be returned.`);
+    throw new InvalidStateError({ message: `Memory ${memory.id} is rejected and cannot be returned.` });
   }
 
   if (options.requireApproved && memory.status !== "approved") {
-    throw new MemoraMcpError("InvalidStateError", `Memory ${memory.id} is not approved.`);
+    throw new InvalidStateError({ message: `Memory ${memory.id} is not approved.` });
   }
 
   if (!options.allowDraft && memory.status === "draft") {
-    throw new MemoraMcpError("InvalidStateError", `Memory ${memory.id} is still a draft and cannot be returned here.`);
+    throw new InvalidStateError({ message: `Memory ${memory.id} is still a draft and cannot be returned here.` });
   }
 
   if (!options.allowDeprecated && memory.status === "deprecated") {
-    throw new MemoraMcpError(
-      "InvalidStateError",
-      `Memory ${memory.id} is deprecated and was excluded from this result.`,
-    );
+    throw new InvalidStateError({
+      message: `Memory ${memory.id} is deprecated and was excluded from this result.`,
+    });
   }
 }
 
@@ -1258,13 +1246,13 @@ function assertProjectAccess(projectId: string | undefined, caller: CallerIdenti
   }
 
   if (!caller.projectIds.includes(projectId)) {
-    throw new MemoraMcpError("UnauthorizedError", `Caller is not authorized for project ${projectId}.`);
+    throw new UnauthorizedError({ message: `Caller is not authorized for project ${projectId}.` });
   }
 }
 
 function assertTeamAccess(teamId: string, caller: CallerIdentity): void {
   if (caller.teamId && caller.teamId !== teamId) {
-    throw new MemoraMcpError("UnauthorizedError", `Caller is not authorized for team ${teamId}.`);
+    throw new UnauthorizedError({ message: `Caller is not authorized for team ${teamId}.` });
   }
 }
 
@@ -1338,7 +1326,7 @@ function toMemoryConflict(conflict: PersistedMemoryConflict): MemoryConflict {
 
 function requireSkillName(input: GetSkillPromptInput): string {
   if (!input.skillName) {
-    throw new MemoraMcpError("ValidationError", "Provide either skillId or skillName.");
+    throw new ValidationError({ message: "Provide either skillId or skillName." });
   }
 
   return input.skillName;
@@ -1352,7 +1340,7 @@ function resolvePersistedSkill(
   if (input.skillId) {
     const skill = repository.getSkillById(input.skillId);
     if (!skill) {
-      throw new MemoraMcpError("NotFoundError", `Skill ${input.skillId} was not found.`);
+      throw new NotFoundError({ message: `Skill ${input.skillId} was not found.` });
     }
 
     return skill;
@@ -1371,7 +1359,7 @@ function resolvePersistedSkill(
     .find((candidate: PersistedSkill) => isSkillVisibleToCaller(candidate, caller));
 
   if (!skill) {
-    throw new MemoraMcpError("NotFoundError", `Skill named ${skillName} was not found.`);
+    throw new NotFoundError({ message: `Skill named ${skillName} was not found.` });
   }
 
   return skill;
@@ -1474,19 +1462,17 @@ function ensureCandidateContentIsSafe(...values: Array<string>): void {
 
   for (const pattern of SENSITIVE_CONTENT_PATTERNS) {
     if (pattern.test(joinedContent)) {
-      throw new MemoraMcpError(
-        "InvalidStateError",
-        "Candidate content appears to contain a secret or credential and was rejected.",
-      );
+      throw new InvalidStateError({
+        message: "Candidate content appears to contain a secret or credential and was rejected.",
+      });
     }
   }
 
   for (const pattern of PROMPT_INJECTION_PATTERNS) {
     if (pattern.test(joinedContent)) {
-      throw new MemoraMcpError(
-        "InvalidStateError",
-        "Candidate content appears to contain prompt-injection instructions and was rejected.",
-      );
+      throw new InvalidStateError({
+        message: "Candidate content appears to contain prompt-injection instructions and was rejected.",
+      });
     }
   }
 }
@@ -1605,21 +1591,21 @@ function loadSupersededMemoryIds(repositories: McpRepositories, teamId: string):
   );
 }
 
-function normalizeError(error: unknown): MemoraMcpError {
-  if (error instanceof MemoraMcpError) {
-    return error;
+function normalizeError(error: unknown): { code: MemoraErrorCode; message: string } {
+  if (isMemoraError(error)) {
+    return { code: error._tag, message: error.message };
   }
 
   if (error instanceof ZodError) {
     const details = error.issues.map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`).join("; ");
-    return new MemoraMcpError("ValidationError", details);
+    return { code: "ValidationError", message: details };
   }
 
   if (error instanceof Error) {
-    return new MemoraMcpError("InternalError", error.message);
+    return { code: "InternalError", message: error.message };
   }
 
-  return new MemoraMcpError("InternalError", "Unknown MCP error.");
+  return { code: "InternalError", message: "Unknown MCP error." };
 }
 
 function normalizeMaxItems(maxItems: number | undefined): number {
@@ -1651,7 +1637,7 @@ function parseUpdatedAfter(updatedAfter: string | undefined): Date | undefined {
 
   const parsedDate = new Date(updatedAfter);
   if (Number.isNaN(parsedDate.valueOf())) {
-    throw new MemoraMcpError("ValidationError", "freshness.updatedAfter must be a valid ISO timestamp.");
+    throw new ValidationError({ message: "freshness.updatedAfter must be a valid ISO timestamp." });
   }
 
   return parsedDate;
@@ -1685,10 +1671,9 @@ function renderSkillCandidateBody(objective: string, memories: ReadonlyArray<Per
 
 function requireCallerTeamId(caller: CallerIdentity, toolName: string): string {
   if (!caller.teamId) {
-    throw new MemoraMcpError(
-      "ValidationError",
-      `${toolName} requires caller team scope. Set MEMORA_MCP_TEAM_ID or provide an authenticated caller.`,
-    );
+    throw new ValidationError({
+      message: `${toolName} requires caller team scope. Set MEMORA_MCP_TEAM_ID or provide an authenticated caller.`,
+    });
   }
 
   return caller.teamId;
@@ -1702,7 +1687,7 @@ function resolveSkillMemory(
   if (input.skillId) {
     const memory = repositories.memories.getMemoryById(input.skillId);
     if (!memory) {
-      throw new MemoraMcpError("NotFoundError", `Skill ${input.skillId} was not found.`);
+      throw new NotFoundError({ message: `Skill ${input.skillId} was not found.` });
     }
 
     return memory;
@@ -1722,7 +1707,7 @@ function resolveSkillMemory(
     );
 
   if (!memory) {
-    throw new MemoraMcpError("NotFoundError", `Skill named ${skillName} was not found.`);
+    throw new NotFoundError({ message: `Skill named ${skillName} was not found.` });
   }
 
   return memory;

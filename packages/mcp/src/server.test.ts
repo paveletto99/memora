@@ -1,3 +1,4 @@
+import { InvalidStateError, UnauthorizedError } from "@memora/core/domain";
 import {
   createMemoryArtifactRepository,
   createMemoryChunkRepository,
@@ -19,7 +20,7 @@ import type {
   SQLiteConnection,
 } from "@memora/db";
 import { describe, expect, it, vi } from "vitest";
-import { createMemoraMcpServices, MemoraMcpError } from "./server.js";
+import { createMemoraMcpServices } from "./server.js";
 
 const NOW = "2026-05-25T12:00:00.000Z";
 const TIMESTAMP = "2026-05-20T09:00:00.000Z";
@@ -300,7 +301,7 @@ describe("createMemoraMcpServices", () => {
           query: "out of scope project memory",
           teamId: "team-1",
         }),
-      ).rejects.toMatchObject({ code: "UnauthorizedError" });
+      ).rejects.toMatchObject({ _tag: "UnauthorizedError" });
 
       expect(harness.traceLogger).not.toHaveBeenCalled();
       expect(harness.repositories.retrievalTraces.listRetrievalTraces({ teamId: "team-1" })).toEqual([]);
@@ -327,13 +328,13 @@ describe("createMemoraMcpServices", () => {
         visibility: "private",
       });
 
-      expect(() => harness.services.getMemory({ memoryId: "memory-private" })).toThrow(MemoraMcpError);
+      expect(() => harness.services.getMemory({ memoryId: "memory-private" })).toThrow(UnauthorizedError);
 
       try {
         harness.services.getMemory({ memoryId: "memory-private" });
       } catch (error) {
-        expect(error).toBeInstanceOf(MemoraMcpError);
-        expect((error as MemoraMcpError).code).toBe("UnauthorizedError");
+        expect(error).toBeInstanceOf(UnauthorizedError);
+        expect(error).toMatchObject({ _tag: "UnauthorizedError" });
       }
     } finally {
       await harness.cleanup();
@@ -385,7 +386,7 @@ describe("createMemoraMcpServices", () => {
           teamId: "team-1",
           visibility: "team",
         }),
-      ).toThrow(MemoraMcpError);
+      ).toThrow(InvalidStateError);
 
       try {
         harness.services.createMemoryCandidate({
@@ -395,8 +396,8 @@ describe("createMemoraMcpServices", () => {
           visibility: "team",
         });
       } catch (error) {
-        expect(error).toBeInstanceOf(MemoraMcpError);
-        expect((error as MemoraMcpError).code).toBe("InvalidStateError");
+        expect(error).toBeInstanceOf(InvalidStateError);
+        expect(error).toMatchObject({ _tag: "InvalidStateError" });
       }
     } finally {
       await harness.cleanup();
@@ -430,7 +431,7 @@ describe("createMemoraMcpServices", () => {
           title: "Public artifact",
         }),
       });
-      expect(() => harness.services.getMemoryArtifact({ artifactId: "artifact-private" })).toThrow(MemoraMcpError);
+      expect(() => harness.services.getMemoryArtifact({ artifactId: "artifact-private" })).toThrow(UnauthorizedError);
     } finally {
       await harness.cleanup();
     }
@@ -561,7 +562,7 @@ describe("createMemoraMcpServices", () => {
         version: "0.1.0",
       });
 
-      expect(() => harness.services.getSkillPrompt({ skillId: "skill-draft" })).toThrow(MemoraMcpError);
+      expect(() => harness.services.getSkillPrompt({ skillId: "skill-draft" })).toThrow(InvalidStateError);
     } finally {
       await harness.cleanup();
     }
