@@ -36,27 +36,3 @@ export function createTelemetrySdk(options: TelemetryOptions): NodeSDK {
     instrumentations: [getNodeAutoInstrumentations()],
   });
 }
-
-/**
- * Starts telemetry for code that does not run under `runMain`: installs SIGTERM/SIGINT handlers that
- * flush the SDK and re-raise the signal. Effect entry points use `observabilityLayer` instead, which
- * shuts the SDK down as a finalizer.
- */
-export function startTelemetry(options: TelemetryOptions): NodeSDK {
-  const sdk = createTelemetrySdk(options);
-
-  sdk.start();
-
-  async function shutdown(signal: string) {
-    try {
-      await sdk.shutdown();
-    } finally {
-      process.kill(process.pid, signal);
-    }
-  }
-
-  process.once("SIGTERM", () => void shutdown("SIGTERM"));
-  process.once("SIGINT", () => void shutdown("SIGINT"));
-
-  return sdk;
-}

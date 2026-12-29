@@ -22,7 +22,7 @@ Convert code when Effect removes a real problem: an untyped failure, an unmanage
 
 - `@memora/core/domain` is browser-safe: vocabularies such as `MemoryStatus` (`Schema.Literals` plus the literal array `MEMORY_STATUSES`), record types, the tagged errors, and lifecycle checks. Import vocabularies from here instead of redeclaring unions. Keep array order stable; GraphQL enums and MCP JSON schemas are generated from it and snapshotted.
 - `@memora/core/runtime` is Node-only: `runMain`, `logFailures`, `observabilityLayer`, the LogTape logger bridge, and `withLogCategory`.
-- `@memora/core` re-exports the domain module plus the LogTape helpers and the OpenTelemetry tracing and metric helpers (`observeMcpOperation`, `observeMcpTool`, `recordHttpResponseMetric`, `recordWorkerJobMetric`). Those helpers use only the OpenTelemetry API. `@memora/core/telemetry` builds the NodeSDK; only `observabilityLayer` and the legacy `startTelemetry` facade should load it.
+- `@memora/core` re-exports the domain module plus the LogTape helpers and the OpenTelemetry tracing and metric helpers (`observeMcpOperation`, `observeMcpTool`, `recordHttpResponseMetric`, `recordWorkerJobMetric`). Those helpers use only the OpenTelemetry API. `@memora/core/telemetry` builds the NodeSDK; only `observabilityLayer` should load it.
 
 ## Errors
 

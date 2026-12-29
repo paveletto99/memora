@@ -73,83 +73,48 @@ async function withActiveSpan<T>(
 }
 ```
 
-## Node.js Stdio Setup
+## Node.js Entry Points
+
+The GraphQL API, MCP server, worker, and db CLI each run their program with `runMain` from
+`@memora/core/runtime` and provide `observabilityLayer` outermost:
 
 ```typescript
-// telemetry.ts
-import { NodeSDK } from "@opentelemetry/sdk-node";
-import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
-import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-grpc";
-import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-grpc";
-import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
-import { resourceFromAttributes } from "@opentelemetry/resources";
-import {
-  ATTR_SERVICE_NAME,
-  ATTR_SERVICE_VERSION,
-} from "@opentelemetry/semantic-conventions";
+import { logFailures, observabilityLayer, runMain, withLogCategory } from "@memora/core/runtime";
+import { Effect } from "effect";
 
-export interface TelemetryOptions {
-  serviceName: string;
-  serviceVersion: string;
-}
-
-export function startTelemetry(options: TelemetryOptions): NodeSDK {
-  const sdk = new NodeSDK({
-    resource: resourceFromAttributes({
-      [ATTR_SERVICE_NAME]: options.serviceName,
-      [ATTR_SERVICE_VERSION]: options.serviceVersion,
-    }),
-
-    traceExporter: new OTLPTraceExporter({
-      url:
-        process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT ??
-        process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
-    }),
-
-    metricReader: new PeriodicExportingMetricReader({
-      exporter: new OTLPMetricExporter({
-        url:
-          process.env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT ??
-          process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
-      }),
-      exportIntervalMillis: Number(
-        process.env.OTEL_METRIC_EXPORT_INTERVAL_MS ?? 5000
-      ),
-    }),
-
-    instrumentations: [getNodeAutoInstrumentations()],
-  });
-
-  sdk.start();
-
-  async function shutdown(signal: string) {
-    try {
-      await sdk.shutdown();
-    } finally {
-      process.kill(process.pid, signal);
-    }
-  }
-
-  process.once("SIGTERM", () => void shutdown("SIGTERM"));
-  process.once("SIGINT", () => void shutdown("SIGINT"));
-
-  return sdk;
-}
+runMain(
+  program.pipe(
+    logFailures,
+    withLogCategory("worker.entrypoint"),
+    Effect.provide(observabilityLayer({ serviceName: "apps-worker", serviceVersion, telemetryEnabled: true })),
+  ),
+);
 ```
 
-Then call `startTelemetry` in the entrypoint of each service:
+- `observabilityLayer` configures LogTape for the service and routes Effect logs through it. With
+  `telemetryEnabled`, it also starts the OpenTelemetry NodeSDK from `createTelemetrySdk`
+  (`@memora/core/telemetry`: OTLP gRPC trace and metric exporters, Node auto-instrumentations,
+  endpoints from the `OTEL_EXPORTER_OTLP_*` variables) and backs Effect spans, such as the ones
+  `Effect.fn("Service.method")` creates, with OpenTelemetry spans.
+- Releasing the layer shuts the SDK down, which flushes it, and then flushes LogTape. A failed SDK
+  shutdown is logged as a warning.
+- `runMain` interrupts the program on SIGINT or SIGTERM so its finalizers run (HTTP servers close,
+  SQLite connections close, telemetry flushes), then raises the signal again so the process ends
+  terminated by it. A second signal ends the process at once.
+- `logFailures` logs a failure at error level, with its message and the full cause. `runMain` writes
+  failures that were not logged that way to stderr, and a failed program exits non-zero.
+- The SDK starts while the layer is built, so modules that auto-instrumentations should patch must
+  load after that. The MCP CLI imports its server and transports dynamically for this reason.
 
-```typescript
-// index.ts
-import { startTelemetry } from "@memora/core/telemetry";
+| Service | Telemetry | Setting |
+| --- | --- | --- |
+| MCP server (`packages/mcp`) | On | Off when `MEMORA_MCP_TELEMETRY_ENABLED=false` |
+| Worker (`apps/worker`) | On | Off when `MEMORA_WORKER_TELEMETRY_ENABLED=false` |
+| GraphQL API (`apps/api`) | Off; LogTape logs only | None |
+| db CLI (`packages/db`) | Off | None |
 
-startTelemetry({
-  serviceName: "apps-api",
-  serviceVersion: process.env.npm_package_version ?? "0.0.0",
-});
-
-// Import/start app after telemetry bootstrap.
-```
+The SvelteKit server (`apps/web`) does not use `runMain`; `hooks.server.ts` configures LogTape
+through `initializeWebLogger`.
 
 ## OpenTelemetry Semantic Conventions
 
