@@ -1,4 +1,5 @@
 import { defineConfig } from "tsdown";
+import packageJson from "./package.json" with { type: "json" };
 
 export default defineConfig({
   entry: ["src/**/*.ts", "!src/**/*.test.ts"],
@@ -8,6 +9,6 @@ export default defineConfig({
   clean: true,
   external: [],
   env: {
-    npm_package_version: "{{version}}",
+    npm_package_version: packageJson.version,
   },
 });

@@ -1,4 +1,5 @@
 import { defineConfig } from "tsdown";
+import packageJson from "./package.json" with { type: "json" };
 
 export default defineConfig({
   entry: ["src/**/*.ts", "logger/**/*.ts", "!src/**/*.test.ts", "!logger/**/*.test.ts"],
@@ -10,6 +11,6 @@ export default defineConfig({
     // Only mark test-only packages as external
   ],
   env: {
-    npm_package_version: "{{version}}",
+    npm_package_version: packageJson.version,
   },
 });
