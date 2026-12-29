@@ -1,69 +1,85 @@
 import { metrics, context as otelContext, propagation, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
-import type { Span } from "@opentelemetry/api";
+import type { MeterProvider, Span } from "@opentelemetry/api";
 
 // Tracing and metric helpers for the MCP server, its HTTP transport, and the worker. They use only the
 // OpenTelemetry API so that importing them does not load the SDK, which observabilityLayer starts on
 // demand.
 
 const tracer = trace.getTracer("mcp-server");
-const meter = metrics.getMeter("mcp-server");
-const workerMeter = metrics.getMeter("worker");
 
 const TRACE_CONTEXT_KEYS = ["traceparent", "tracestate", "baggage"] as const;
 
-/** Count of MCP tool calls */
-export const mcpToolCalls = meter.createCounter("mcp.tool.calls", {
-  description: "Number of MCP tool calls",
-  unit: "{call}",
-});
+type Instruments = ReturnType<typeof createInstruments>;
 
-/** Count of failed MCP tool calls */
-export const mcpToolErrors = meter.createCounter("mcp.tool.errors", {
-  description: "Number of failed MCP tool calls",
-  unit: "{error}",
-});
+function createInstruments(provider: MeterProvider) {
+  const meter = provider.getMeter("mcp-server");
+  const workerMeter = provider.getMeter("worker");
 
-/** MCP tool execution duration histogram */
-export const mcpToolDuration = meter.createHistogram("mcp.tool.duration", {
-  description: "MCP tool execution duration",
-  unit: "ms",
-});
+  return {
+    /** Count of MCP tool calls */
+    mcpToolCalls: meter.createCounter("mcp.tool.calls", {
+      description: "Number of MCP tool calls",
+      unit: "{call}",
+    }),
+    /** Count of failed MCP tool calls */
+    mcpToolErrors: meter.createCounter("mcp.tool.errors", {
+      description: "Number of failed MCP tool calls",
+      unit: "{error}",
+    }),
+    /** MCP tool execution duration histogram */
+    mcpToolDuration: meter.createHistogram("mcp.tool.duration", {
+      description: "MCP tool execution duration",
+      unit: "ms",
+    }),
+    mcpServerOperationCalls: meter.createCounter("mcp.server.operation.calls", {
+      description: "Number of MCP server operations",
+      unit: "{operation}",
+    }),
+    mcpServerOperationErrors: meter.createCounter("mcp.server.operation.errors", {
+      description: "Number of failed MCP server operations",
+      unit: "{error}",
+    }),
+    mcpServerOperationDuration: meter.createHistogram("mcp.server.operation.duration", {
+      description: "MCP server operation duration",
+      unit: "ms",
+    }),
+    serverResponses: meter.createCounter("app.server.response", {
+      description: "Count of tracked HTTP responses",
+      unit: "{response}",
+    }),
+    /** GenAI token usage counter */
+    genAiTokenUsage: meter.createCounter("gen_ai.client.token.usage", {
+      description: "GenAI token usage observed by the client",
+      unit: "{token}",
+    }),
+    workerJobRuns: workerMeter.createCounter("worker.job.runs", {
+      description: "Number of worker jobs executed",
+      unit: "{job}",
+    }),
+    workerJobDuration: workerMeter.createHistogram("worker.job.duration", {
+      description: "Worker job execution duration",
+      unit: "ms",
+    }),
+  };
+}
 
-export const mcpServerOperationCalls = meter.createCounter("mcp.server.operation.calls", {
-  description: "Number of MCP server operations",
-  unit: "{operation}",
-});
+let currentInstruments: { instruments: Instruments; provider: MeterProvider } | undefined;
 
-export const mcpServerOperationErrors = meter.createCounter("mcp.server.operation.errors", {
-  description: "Number of failed MCP server operations",
-  unit: "{error}",
-});
+/**
+ * The metric instruments of the global MeterProvider registered now. The OpenTelemetry API has no
+ * proxy meter: a meter taken before the SDK registers its provider stays a no-op, and this module
+ * loads before entry points start the SDK. Instruments are therefore created on first use, and again
+ * whenever a different provider is registered.
+ */
+function instruments(): Instruments {
+  const provider = metrics.getMeterProvider();
 
-export const mcpServerOperationDuration = meter.createHistogram("mcp.server.operation.duration", {
-  description: "MCP server operation duration",
-  unit: "ms",
-});
+  if (currentInstruments?.provider !== provider) {
+    currentInstruments = { instruments: createInstruments(provider), provider };
+  }
 
-export const serverResponses = meter.createCounter("app.server.response", {
-  description: "Count of tracked HTTP responses",
-  unit: "{response}",
-});
-
-/** GenAI token usage counter */
-export const genAiTokenUsage = meter.createCounter("gen_ai.client.token.usage", {
-  description: "GenAI token usage observed by the client",
-  unit: "{token}",
-});
-
-export const workerJobRuns = workerMeter.createCounter("worker.job.runs", {
-  description: "Number of worker jobs executed",
-  unit: "{job}",
-});
-
-export const workerJobDuration = workerMeter.createHistogram("worker.job.duration", {
-  description: "Worker job execution duration",
-  unit: "ms",
-});
+  return currentInstruments.instruments;
+}
 
 export type WorkerJobMetricInput = {
   durationMs: number;
@@ -134,6 +150,7 @@ export async function observeMcpOperation<T>(options: ObserveMcpOperationOptions
   const metricAttributes = buildMcpMetricAttributes(options);
   const parentContext = extractMcpTraceContext(options.traceCarrier);
   const start = performance.now();
+  const { mcpServerOperationCalls, mcpServerOperationDuration, mcpServerOperationErrors } = instruments();
 
   mcpServerOperationCalls.add(1, metricAttributes);
 
@@ -209,6 +226,7 @@ export async function observeMcpTool<T>(options: ObserveMcpToolOptions<T>): Prom
   };
 
   const start = performance.now();
+  const { genAiTokenUsage, mcpToolCalls, mcpToolDuration, mcpToolErrors } = instruments();
   mcpToolCalls.add(1, metricAttrs);
 
   try {
@@ -263,7 +281,7 @@ export type HttpResponseMetricInput = {
 };
 
 export function recordHttpResponseMetric(input: HttpResponseMetricInput): void {
-  serverResponses.add(1, {
+  instruments().serverResponses.add(1, {
     "http.request.method": input.method,
     "http.route": input.route,
     "http.response.status_code": input.statusCode,
@@ -277,6 +295,8 @@ export function recordWorkerJobMetric(input: WorkerJobMetricInput): void {
     "worker.job.status": input.status,
     "worker.job.type": input.jobType,
   };
+
+  const { workerJobDuration, workerJobRuns } = instruments();
 
   workerJobRuns.add(1, attributes);
   workerJobDuration.record(input.durationMs, attributes);
