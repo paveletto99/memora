@@ -1,3 +1,4 @@
+import { RETRIEVED_MEMORY_STATUSES } from "@memora/core/domain";
 import { z } from "zod";
 import { createMemoryCandidateInputSchema as graphqlCreateMemoryCandidateInputSchema } from "../graphql/index.js";
 import {
@@ -15,7 +16,7 @@ import {
 export const MAX_CONTEXT_ITEMS = 12;
 export const createMemoryCandidateInputSchema = graphqlCreateMemoryCandidateInputSchema;
 
-const retrievedMemoryStatusSchema = z.enum(["approved", "deprecated"] as const);
+const retrievedMemoryStatusSchema = z.enum(RETRIEVED_MEMORY_STATUSES);
 
 export const persistedMemorySchema = z.object({
   body: nonEmptyStringSchema,

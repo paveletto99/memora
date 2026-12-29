@@ -10,6 +10,7 @@ import type {
   MemoryStatus,
   MemoryType,
   MemoryVisibility,
+  RetrievedMemoryStatus,
   SkillStatus,
 } from "./vocabulary.js";
 
@@ -136,7 +137,7 @@ export type RetrievedMemory = {
   };
 
   confidence: MemoryConfidence;
-  status: "approved" | "deprecated";
+  status: RetrievedMemoryStatus;
 
   updatedAt: string;
 

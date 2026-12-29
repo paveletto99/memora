@@ -21,6 +21,13 @@ export const MEMORY_STATUSES = ["draft", "approved", "deprecated", "rejected"] a
 export const MemoryStatus = Schema.Literals(MEMORY_STATUSES);
 export type MemoryStatus = typeof MemoryStatus.Type;
 
+// Statuses a memory can have when retrieval returns it: approved, or deprecated when the caller
+// includes deprecated memory. Drafts and rejected memories are never returned to agents.
+export const RETRIEVED_MEMORY_STATUSES = ["approved", "deprecated"] as const satisfies ReadonlyArray<MemoryStatus>;
+export const RetrievedMemoryStatus = Schema.Literals(RETRIEVED_MEMORY_STATUSES);
+export type RetrievedMemoryStatus = typeof RetrievedMemoryStatus.Type;
+export const isRetrievedMemoryStatus = Schema.is(RetrievedMemoryStatus);
+
 export const MEMORY_VISIBILITIES = ["private", "team", "org"] as const;
 export const MemoryVisibility = Schema.Literals(MEMORY_VISIBILITIES);
 export type MemoryVisibility = typeof MemoryVisibility.Type;
