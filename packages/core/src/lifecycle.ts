@@ -1,5 +1,6 @@
-import { MemoraDomainError } from "./errors.js";
-import type { MemoryStatus, SkillStatus } from "./types.js";
+import { Effect } from "effect";
+import { InvalidStateError } from "./errors.js";
+import type { MemoryStatus, SkillStatus } from "./vocabulary.js";
 
 const MEMORY_STATUS_TRANSITIONS: Readonly<Record<MemoryStatus, ReadonlyArray<MemoryStatus>>> = {
   approved: ["deprecated"],
@@ -23,14 +24,14 @@ export function isValidMemoryStatusTransition(from: MemoryStatus, to: MemoryStat
   return MEMORY_STATUS_TRANSITIONS[from].includes(to);
 }
 
-export function assertValidMemoryStatusTransition(from: MemoryStatus, to: MemoryStatus): void {
+export const ensureValidMemoryStatusTransition = Effect.fn("Lifecycle.ensureValidMemoryStatusTransition")(function* (
+  from: MemoryStatus,
+  to: MemoryStatus,
+) {
   if (!isValidMemoryStatusTransition(from, to)) {
-    throw new MemoraDomainError("InvalidStateError", `Invalid memory status transition: ${from} -> ${to}.`, {
-      from,
-      to,
-    });
+    return yield* new InvalidStateError({ message: `Invalid memory status transition: ${from} -> ${to}.` });
   }
-}
+});
 
 export function getValidSkillStatusTransitions(status: SkillStatus): ReadonlyArray<SkillStatus> {
   return SKILL_STATUS_TRANSITIONS[status];
@@ -40,11 +41,11 @@ export function isValidSkillStatusTransition(from: SkillStatus, to: SkillStatus)
   return SKILL_STATUS_TRANSITIONS[from].includes(to);
 }
 
-export function assertValidSkillStatusTransition(from: SkillStatus, to: SkillStatus): void {
+export const ensureValidSkillStatusTransition = Effect.fn("Lifecycle.ensureValidSkillStatusTransition")(function* (
+  from: SkillStatus,
+  to: SkillStatus,
+) {
   if (!isValidSkillStatusTransition(from, to)) {
-    throw new MemoraDomainError("InvalidStateError", `Invalid skill status transition: ${from} -> ${to}.`, {
-      from,
-      to,
-    });
+    return yield* new InvalidStateError({ message: `Invalid skill status transition: ${from} -> ${to}.` });
   }
-}
+});

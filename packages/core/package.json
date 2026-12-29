@@ -15,6 +15,10 @@
       "types": "./dist/src/index.d.mts",
       "default": "./dist/src/index.mjs"
     },
+    "./domain": {
+      "types": "./dist/src/domain.d.mts",
+      "default": "./dist/src/domain.mjs"
+    },
     "./telemetry": {
       "types": "./dist/src/telemetry.d.mts",
       "default": "./dist/src/telemetry.mjs"

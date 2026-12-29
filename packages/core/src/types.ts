@@ -1,18 +1,19 @@
-export type MemoryType =
-  | "decision"
-  | "procedure"
-  | "project_fact"
-  | "coding_convention"
-  | "failure_lesson"
-  | "prompt_pattern"
-  | "skill_candidate"
-  | "open_question";
-export type MemoryTypes = MemoryType;
-export type MemoryStatus = "draft" | "approved" | "deprecated" | "rejected";
-export type MemoryVisibility = "private" | "team" | "org";
-export type MemoryConfidence = "low" | "medium" | "high";
+import type {
+  AuditAction,
+  AuditTargetType,
+  JobRunStatus,
+  JobRunType,
+  MemoryArtifactSourceType,
+  MemoryConfidence,
+  MemoryConflictSeverity,
+  MemoryConflictType,
+  MemoryStatus,
+  MemoryType,
+  MemoryVisibility,
+  SkillStatus,
+} from "./vocabulary.js";
 
-export type MemoryArtifactSourceType = "llm_thread" | "markdown" | "document" | "manual_note";
+export type MemoryTypes = MemoryType;
 export type SourceType = MemoryArtifactSourceType;
 
 // Artifacts are source material. They should not automatically become retrievable memory.
@@ -134,7 +135,7 @@ export type RetrievedMemory = {
     sourceSpan?: string;
   };
 
-  confidence: "low" | "medium" | "high";
+  confidence: MemoryConfidence;
   status: "approved" | "deprecated";
 
   updatedAt: string;
@@ -157,19 +158,12 @@ export type MemoryConflict = {
   memoryAId: string;
   memoryBId: string;
 
-  conflictType:
-    | "contradictory_decision"
-    | "superseded_memory"
-    | "scope_mismatch"
-    | "stale_memory"
-    | "ambiguous_guidance";
+  conflictType: MemoryConflictType;
 
-  severity: "low" | "medium" | "high";
+  severity: MemoryConflictSeverity;
 
   explanation: string;
 };
-
-export type SkillStatus = "draft" | "approved" | "deprecated" | "rejected";
 
 export type Skill = {
   id: string;
@@ -189,23 +183,6 @@ export type Skill = {
   approvedAt?: string;
   deprecatedAt?: string;
 };
-
-export type AuditAction =
-  | "memory_artifact_created"
-  | "memory_candidate_created"
-  | "memory_candidate_approved"
-  | "memory_candidate_rejected"
-  | "memory_deprecated"
-  | "memory_visibility_changed"
-  | "skill_candidate_created"
-  | "skill_approved"
-  | "skill_rejected"
-  | "skill_deprecated"
-  | "retrieval_trace_created"
-  | "job_run_created"
-  | "job_run_updated";
-
-export type AuditTargetType = "memory_artifact" | "memory" | "skill" | "retrieval_trace" | "job_run";
 
 export type AuditEvent = {
   id: string;
@@ -232,19 +209,6 @@ export type RetrievalTrace = {
   omitted: ContextPacket["omitted"];
   createdAt: string;
 };
-
-export type JobRunType =
-  | "artifact_ingestion"
-  | "memory_candidate_extraction"
-  | "memory_chunking"
-  | "embedding_generation"
-  | "lexical_indexing"
-  | "vector_indexing"
-  | "conflict_detection"
-  | "retrieval_evaluation"
-  | "skill_candidate_generation";
-
-export type JobRunStatus = "queued" | "running" | "succeeded" | "failed" | "canceled";
 
 export type JobRun = {
   id: string;
