@@ -170,11 +170,14 @@ Requires Node 26 (see `.nvmrc`). After switching Node versions, rebuild the nati
 
 ```bash
 pnpm install
+pnpm format
 pnpm lint
 pnpm test
 pnpm build
 pnpm db:migrate
 ```
+
+`pnpm format` runs oxfmt. `pnpm lint` runs oxlint with `@cloudflare/oxlint-config` (configured in `oxlint.config.ts`); its type-aware rules and TypeScript diagnostics resolve `@memora/*` through `dist/`, so it builds `packages/*` first.
 
 If a command is missing or fails, report the command, failure, likely missing setup, and next smallest validation step.
 

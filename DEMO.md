@@ -546,7 +546,8 @@ Run these from the repository root.
 | `pnpm --filter @memora/mcp start:http` | Start the MCP server over streamable HTTP. |
 | `pnpm build` | Build packages and apps through Turbo. |
 | `pnpm test` | Run workspace tests with `.env` and `.env.local` loaded. |
-| `pnpm lint` | Run workspace lint tasks. |
+| `pnpm lint` | Build `packages/*`, then run oxlint with type-aware rules and TypeScript diagnostics. |
+| `pnpm format` | Format the workspace with oxfmt. |
 
 ## Troubleshooting
 

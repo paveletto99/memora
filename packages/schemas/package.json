@@ -24,7 +24,6 @@
   "scripts": {
     "build": "tsdown",
     "dev": "tsdown --watch",
-    "lint": "biome check .",
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest --passWithNoTests",
     "tsgo": "tsgo --noEmit"

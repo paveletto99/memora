@@ -28,21 +28,26 @@
     "test": "dotenv -e .env -e .env.local -- turbo test",
     "test:ci": "CI=true dotenv -e .env -e .env.local -- turbo test",
     "test:watch": "dotenv -e .env -e .env.local -- turbo test:watch",
-    "lint": "turbo lint",
-    "lint:fix": "biome lint --fix"
+    "lint": "turbo run build --filter='./packages/*' --output-logs=errors-only && oxlint",
+    "lint:fix": "turbo run build --filter='./packages/*' --output-logs=errors-only && oxlint --fix",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check"
   },
   "dependencies": {
-    "@biomejs/biome": "catalog:",
     "dotenv": "catalog:",
     "dotenv-cli": "^11.0.0",
     "pptxgenjs": "^4.0.1",
     "vitest": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/oxlint-config": "catalog:",
     "@types/node": "catalog:",
     "@typescript/native-preview": "catalog:",
+    "oxfmt": "catalog:",
+    "oxlint": "catalog:",
     "ts-node": "catalog:",
     "tsdown": "catalog:",
+    "tsrs": "catalog:",
     "tsx": "catalog:",
     "turbo": "catalog:",
     "typescript": "catalog:"

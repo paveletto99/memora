@@ -19,7 +19,6 @@
   "scripts": {
     "build": "tsdown",
     "dev": "tsdown --watch",
-    "lint": "biome check .",
     "start": "pnpm run tsgo && pnpm run build && node dist/index.mjs",
     "test": "vitest run",
     "test:watch": "vitest",

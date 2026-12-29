@@ -12,9 +12,6 @@
       "persistent": true,
       "cache": false
     },
-    "lint": {
-      "outputs": []
-    },
     "migrate": {
       "dependsOn": ["^build"],
       "cache": false
