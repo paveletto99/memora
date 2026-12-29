@@ -31,7 +31,7 @@ The six expected failures are `Schema.TaggedError` classes in `@memora/core/doma
 - Fail with `yield* new NotFoundError({ message })` inside `Effect.gen`, or `Effect.fail(...)`.
 - The classes extend `Error`, so code that is not converted yet may `throw` them; this replaces the per-surface `MemoraGraphqlServiceError`, `MemoraMcpError`, and `MemoraWorkerError` classes as surfaces migrate.
 - Infrastructure failures get package-specific tagged errors with an `operation` label and `cause: Schema.Defect` (for example `PersistenceError` in `@memora/db`). Map them to `InternalError` at the transport, without leaking SQL or file paths in the message unless the old behavior did.
-- Recognize errors with `_tag` checks (`Predicate.isTagged`, `isMemoraError`, `Effect.catchTag`), not `instanceof`; the lint config forbids `instanceof`.
+- Recognize errors with `_tag` checks (`Predicate.isTagged`, `isMemoraError`, `Effect.catchTag`), not `instanceof`: tags still match when two copies of a package are loaded. The lint config rejects `instanceof` except against classes whose names end in `Error` or `Exception`.
 
 ## Services and layers
 
@@ -82,4 +82,4 @@ The six expected failures are `Schema.TaggedError` classes in `@memora/core/doma
 ## Lint constraints that shape Effect code
 
 - No namespace imports (`import * as X`): use `import { Effect, Layer } from "effect"` and named imports from subpaths such as `@effect/opentelemetry/OtelTracer`. Do not import the `@effect/opentelemetry` index; it loads modules that need OpenTelemetry SDK 3.x.
-- No `instanceof`; no non-null assertions; no unsafe `any` flows. Type-aware rules run against `dist/`, so build `packages/*` before linting (`pnpm lint` does this).
+- No `instanceof` (except against `*Error`/`*Exception` classes); no non-null assertions; no unsafe `any` flows. Type-aware rules run against `dist/`, so build `packages/*` before linting (`pnpm lint` does this).

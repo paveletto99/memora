@@ -1,3 +1,4 @@
+import type { Schema } from "effect";
 import type {
   AuditAction,
   AuditTargetType,
@@ -194,7 +195,7 @@ export type AuditEvent = {
   teamId: string;
   projectId?: string;
   createdAt: string;
-  metadata?: Record<string, unknown>;
+  metadata?: Schema.JsonObject;
 };
 
 export type RetrievalTrace = {
@@ -227,5 +228,5 @@ export type JobRun = {
   attempts: number;
   maxAttempts: number;
   errorMessage?: string;
-  metadata?: Record<string, unknown>;
+  metadata?: Schema.JsonObject;
 };

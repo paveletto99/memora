@@ -13,7 +13,7 @@ import {
   getLogger as getLogTapeLogger,
   parseLogLevel,
 } from "@logtape/logtape";
-import type { Logger, LogLevel } from "@logtape/logtape";
+import type { Logger, LogLevel, LogRecord } from "@logtape/logtape";
 import { getOpenTelemetrySink } from "@logtape/otel";
 
 const ROOT_LOG_CATEGORY = ["memora"] as const;
@@ -206,9 +206,10 @@ function usesOtlpHttpProtocol(): boolean {
   return protocol === "http/json" || protocol === "http/protobuf";
 }
 
-export type LogContext = Record<string, unknown>;
+// Structured log fields: whatever LogTape accepts as record properties.
+export type LogContext = LogRecord["properties"];
 
-export type LogContexts = Record<string, Record<string, unknown>>;
+export type LogContexts = Record<string, LogContext>;
 
 export interface BaseLogOptions {
   contexts?: LogContexts;
@@ -237,7 +238,7 @@ interface SerializedError {
   cause?: SerializedError;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord(value: unknown): value is LogContext {
   return typeof value === "object" && value !== null;
 }
 

@@ -1,5 +1,5 @@
 import { getLogger } from "@logtape/logtape";
-import type { Logger as LogTapeLogger } from "@logtape/logtape";
+import type { Logger as LogTapeLogger, LogRecord } from "@logtape/logtape";
 import { Array as Arr, Cause, Context, Effect, Layer, Logger, Predicate, References, Tracer } from "effect";
 import type { LogLevel } from "effect";
 
@@ -22,7 +22,7 @@ export const logTapeLogger = Logger.make(({ cause, date, fiber, logLevel, messag
   const logger = getLogger(
     Predicate.isString(category) && category.length > 0 ? [ROOT_CATEGORY, ...category.split(".")] : [ROOT_CATEGORY],
   );
-  const properties: Record<string, unknown> = {};
+  const properties: LogRecord["properties"] = {};
 
   for (const [key, value] of Object.entries(annotations)) {
     if (key !== LOG_CATEGORY) {
@@ -61,7 +61,7 @@ function writeRecord(
   logger: LogTapeLogger,
   logLevel: LogLevel.LogLevel,
   message: string,
-  properties: Record<string, unknown>,
+  properties: LogRecord["properties"],
 ): void {
   switch (logLevel) {
     case "All":

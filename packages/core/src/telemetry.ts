@@ -135,7 +135,7 @@ export type WorkerJobMetricInput = {
 
 export type McpTransport = "stdio" | "sse" | "http";
 
-export type McpTraceCarrier = Partial<Record<(typeof TRACE_CONTEXT_KEYS)[number], string>> | Record<string, unknown>;
+export type McpTraceCarrier = Partial<Record<(typeof TRACE_CONTEXT_KEYS)[number], string>>;
 
 export type McpObservationAttributes = Record<string, string | number | boolean>;
 
@@ -221,7 +221,7 @@ export async function observeMcpOperation<T>(options: ObserveMcpOperationOptions
         } catch (error) {
           const errorType = getSafeErrorType(error);
           span.setAttribute("error.type", errorType);
-          span.recordException(error as Error);
+          span.recordException(error instanceof Error ? error : String(error));
           span.setStatus({
             code: SpanStatusCode.ERROR,
             message: error instanceof Error ? error.message : String(error),
