@@ -1,5 +1,5 @@
 import { initializeWebLogger, webLogger } from "$lib/server/observability";
-import type { Handle, HandleServerError } from "@sveltejs/kit";
+import type { Handle, HandleServerError, RequestEvent } from "@sveltejs/kit";
 
 export const handle: Handle = async ({ event, resolve }) => {
   await initializeWebLogger();
@@ -21,25 +21,36 @@ export const handle: Handle = async ({ event, resolve }) => {
   return response;
 };
 
-export const handleError: HandleServerError = async ({ error, event, status }) => {
-  await initializeWebLogger();
+/** What `handleError` reads of a failed request. */
+type FailedRequest = {
+  readonly error: unknown;
+  readonly event: Pick<RequestEvent, "request" | "route">;
+  readonly status: number;
+};
 
-  webLogger.error("web_request_failed", () => ({
-    error: {
-      type: error instanceof Error ? error.name : "_OTHER",
-    },
-    http: {
-      method: event.request.method,
-      route: event.route.id ?? "unmatched",
-      statusCode: status,
-      statusClass: toStatusClass(status),
-    },
-  }));
+export const handleError = (async ({ error, event, status }: FailedRequest) => {
+  // SvelteKit also reports client errors here, such as 404 for an unmatched route or 405 for a page
+  // without actions. Those are not server failures, and `handle` already logs them with their status.
+  if (status >= 500) {
+    await initializeWebLogger();
+
+    webLogger.error("web_request_failed", () => ({
+      error: {
+        type: error instanceof Error ? error.name : "_OTHER",
+      },
+      http: {
+        method: event.request.method,
+        route: event.route.id ?? "unmatched",
+        statusCode: status,
+        statusClass: toStatusClass(status),
+      },
+    }));
+  }
 
   return {
     message: "Internal server error",
   };
-};
+}) satisfies HandleServerError;
 
 function toStatusClass(statusCode: number): string {
   if (statusCode >= 100 && statusCode < 600) {
