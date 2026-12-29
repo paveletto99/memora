@@ -1,5 +1,5 @@
 import { layerGlobal as otelTracerLayer } from "@effect/opentelemetry/OtelTracer";
-import { Effect, Layer } from "effect";
+import { Cause, Effect, Layer } from "effect";
 import { disposeLogger, initializeLogger } from "../../logger/logging.js";
 import { logTapeLoggerLayer } from "./logging.js";
 
@@ -44,16 +44,23 @@ export function observabilityLayer(options: ObservabilityOptions) {
           sdk.start();
           return sdk;
         }),
-        (sdk) =>
-          Effect.tryPromise(() => sdk.shutdown()).pipe(
-            Effect.catch((error) => Effect.logWarning("OpenTelemetry SDK shutdown failed", error)),
-          ),
+        shutdownTelemetrySdk,
       ),
     ),
     otelTracerLayer,
   );
 
   return telemetry.pipe(Layer.provideMerge(logging));
+}
+
+/**
+ * Flushes and stops the SDK. A failure, such as an unreachable collector, only loses telemetry, so it
+ * is logged as a warning that carries what the SDK rejected with as its cause.
+ */
+export function shutdownTelemetrySdk(sdk: { shutdown(): Promise<void> }): Effect.Effect<void> {
+  return Effect.tryPromise({ catch: (error) => error, try: () => sdk.shutdown() }).pipe(
+    Effect.catch((error) => Effect.logWarning("OpenTelemetry SDK shutdown failed", Cause.fail(error))),
+  );
 }
 
 // LogTape is gone by the time its own flush fails, so stderr is the only place left to report it.
