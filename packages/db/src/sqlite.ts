@@ -18,6 +18,7 @@ export type SQLiteRunResult = {
 type SQLiteDriverDatabase = {
   close(): void;
   exec(sql: string): SQLiteDriverDatabase;
+  loadExtension(file: string, entrypoint?: string): void;
   pragma(source: string): void;
   prepare(sql: string): SQLiteStatement;
   transaction<T>(callback: (callback: (connection: SQLiteConnection) => T) => T): {
@@ -32,10 +33,6 @@ type SQLiteDriverDatabaseConstructor = new (
     timeout?: number;
   },
 ) => SQLiteDriverDatabase;
-
-type SQLiteVecModule = {
-  load(database: SQLiteDriverDatabase): void;
-};
 
 export type SQLiteConnection = {
   close(): void;
@@ -81,7 +78,7 @@ export async function openSQLiteConnection(options: OpenSQLiteConnectionOptions 
       timeout: 5000,
     });
 
-    loadSQLiteVecExtension(rawDatabase);
+    await loadSQLiteVecExtension(rawDatabase);
 
     if (options.enableForeignKeys ?? true) {
       rawDatabase.pragma("foreign_keys = ON");
@@ -104,13 +101,8 @@ export async function openSQLiteConnection(options: OpenSQLiteConnectionOptions 
   }
 }
 
-function loadSQLiteVecExtension(database: SQLiteDriverDatabase): void {
-  const sqliteVec = require("sqlite-vec") as SQLiteVecModule;
-
-  if (typeof sqliteVec.load !== "function") {
-    throw new Error("sqlite-vec did not expose a load() function.");
-  }
-
+async function loadSQLiteVecExtension(database: SQLiteDriverDatabase): Promise<void> {
+  const sqliteVec = await import("sqlite-vec");
   sqliteVec.load(database);
 
   const version = database.prepare("SELECT vec_version() AS version;").get<{
