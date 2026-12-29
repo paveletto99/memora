@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { recordWorkerJobMetric } from "@memora/core";
 import {
   InvalidStateError,
   isMemoraError,
@@ -44,7 +45,7 @@ import type {
   RetrievalEvaluationMetrics,
   Memory as RetrievalMemory,
 } from "@memora/retrieval";
-import { Cause, Clock, Context, Effect, Layer, ManagedRuntime, Predicate, Schema } from "effect";
+import { Cause, Clock, Context, Effect, Exit, Layer, ManagedRuntime, Predicate, Schema } from "effect";
 import { ArtifactTextStorage } from "./artifactTextStorage.js";
 import type { ArtifactTextStore } from "./artifactTextStorage.js";
 import {
@@ -761,6 +762,7 @@ function makeMemoraWorker(
       // The succeeded-status update is part of the job: when it fails, the job is recorded as failed.
       return yield* runStartedJob(startedJob).pipe(
         Effect.catchCause((cause) => recordJobFailure(repositories.jobRuns, startedJob, cause)),
+        withJobMetric(startedJob.type),
       );
     });
 
@@ -889,6 +891,27 @@ function recordJobFailure(
 
     return yield* Effect.failCause(cause);
   });
+}
+
+/**
+ * Records the worker.job.runs and worker.job.duration metrics once a job has succeeded or failed.
+ * Like recordJobFailure, it skips a job that was interrupted.
+ */
+function withJobMetric(jobType: JobRunType) {
+  return <A, E, R>(job: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    Effect.flatMap(Clock.monotonicTimeNanos, (startedAt) =>
+      Effect.onExit(job, (exit) =>
+        Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)
+          ? Effect.void
+          : Effect.map(Clock.monotonicTimeNanos, (finishedAt) =>
+              recordWorkerJobMetric({
+                durationMs: Number(finishedAt - startedAt) / 1_000_000,
+                jobType,
+                status: Exit.isSuccess(exit) ? "succeeded" : "failed",
+              }),
+            ),
+      ),
+    );
 }
 
 /** The message and name a failed job records: those of the error a wrapper carries, or of the failure itself. */

@@ -17,7 +17,15 @@ import type {
   RepositoriesShape,
 } from "@memora/db";
 import { defaultEmbeddingProviderLayer } from "@memora/retrieval";
-import { Cause, Effect, Exit, Layer } from "effect";
+import { metrics } from "@opentelemetry/api";
+import {
+  AggregationTemporality,
+  InMemoryMetricExporter,
+  MeterProvider,
+  PeriodicExportingMetricReader,
+} from "@opentelemetry/sdk-metrics";
+import type { MetricData } from "@opentelemetry/sdk-metrics";
+import { Cause, Effect, Exit, Layer, Predicate } from "effect";
 import { TestClock } from "effect/testing";
 import { ArtifactTextStorage } from "./artifactTextStorage.js";
 import type { ArtifactTextStorageShape } from "./artifactTextStorage.js";
@@ -82,6 +90,38 @@ const seedExtractionJob = Effect.fnUntraced(function* (repositories: Repositorie
 
 const unusedArtifactText = (artifact: PersistedMemoryArtifact) => Effect.die(`unexpected read of ${artifact.id}`);
 
+// A MeterProvider registered as the global one for the test's scope. `collect` exports what was
+// recorded so far.
+const inMemoryMeterProvider = Effect.acquireRelease(
+  Effect.sync(() => {
+    const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
+    const provider = new MeterProvider({
+      readers: [new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 60_000 })],
+    });
+    metrics.setGlobalMeterProvider(provider);
+
+    const collect: Effect.Effect<Array<MetricData>> = Effect.promise(() => provider.forceFlush()).pipe(
+      Effect.map(() =>
+        exporter
+          .getMetrics()
+          .flatMap((resourceMetrics) => resourceMetrics.scopeMetrics)
+          .flatMap((scopeMetrics) => scopeMetrics.metrics),
+      ),
+    );
+
+    return { collect, provider };
+  }),
+  ({ provider }) =>
+    Effect.promise(() => {
+      metrics.disable();
+      return provider.shutdown();
+    }),
+);
+
+function dataPointsOf(collected: ReadonlyArray<MetricData>, name: string) {
+  return collected.find((metric) => metric.descriptor.name === name)?.dataPoints ?? [];
+}
+
 describe("MemoraWorker.runJob", () => {
   it.effect("records a handler failure's message and name on the failed job and returns the failure", () =>
     Effect.gen(function* () {
@@ -114,6 +154,65 @@ describe("MemoraWorker.runJob", () => {
           status: "failed",
         });
       }).pipe(Effect.provide(workerOver(databasePath, unusedArtifactText)));
+    }),
+  );
+
+  it.effect("counts and times each succeeded and failed job by type and status", () =>
+    Effect.gen(function* () {
+      const meterProvider = yield* inMemoryMeterProvider;
+      const databasePath = yield* migratedDatabasePath;
+
+      yield* Effect.gen(function* () {
+        const repositories = yield* Repositories;
+        const worker = yield* MemoraWorker;
+        yield* repositories.jobRuns.createJobRun({
+          ...createQueuedJobRun({
+            id: "job-evaluate",
+            queuedAt: TIMESTAMP,
+            teamId: "team-1",
+            type: "retrieval_evaluation",
+          }),
+          metadata: { relevantIds: ["memory-1"], results: [{ id: "memory-1" }] },
+        });
+        yield* repositories.jobRuns.createJobRun({
+          ...createQueuedJobRun({
+            id: "job-ingest",
+            queuedAt: TIMESTAMP,
+            teamId: "team-1",
+            type: "artifact_ingestion",
+          }),
+          metadata: { rawText: "Decision: count failed jobs.", sourceType: "llm_thread", title: "  " },
+        });
+
+        yield* worker.runJob("job-evaluate");
+        yield* worker.runJob("job-ingest").pipe(Effect.flip);
+        // A job that already succeeded is returned without running again, so it is not counted twice.
+        yield* worker.runJob("job-evaluate");
+      }).pipe(Effect.provide(workerOver(databasePath, unusedArtifactText)));
+
+      const collected = yield* meterProvider.collect;
+      const evaluated = { "worker.job.status": "succeeded", "worker.job.type": "retrieval_evaluation" };
+      const ingested = { "worker.job.status": "failed", "worker.job.type": "artifact_ingestion" };
+      expect(
+        dataPointsOf(collected, "worker.job.runs").map(({ attributes, value }) => ({ attributes, value })),
+      ).toEqual(
+        expect.arrayContaining([
+          { attributes: evaluated, value: 1 },
+          { attributes: ingested, value: 1 },
+        ]),
+      );
+      expect(dataPointsOf(collected, "worker.job.runs")).toHaveLength(2);
+      expect(
+        dataPointsOf(collected, "worker.job.duration").map(({ attributes, value }) => ({
+          attributes,
+          count: Predicate.isObject(value) ? value.count : undefined,
+        })),
+      ).toEqual(
+        expect.arrayContaining([
+          { attributes: evaluated, count: 1 },
+          { attributes: ingested, count: 1 },
+        ]),
+      );
     }),
   );
 
