@@ -2,15 +2,14 @@
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { getLogger, initializeLogger } from "@memora/core/logger";
 import { config } from "dotenv";
 import { resolveWorkerServiceName, startWorkerTelemetry } from "./observability.js";
 import type { ArtifactTextStore } from "./worker.js";
 
 const logger = getLogger(["worker", "entrypoint"]);
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, "../../../");
+const rootDir = path.resolve(import.meta.dirname, "../../../");
 
 config();
 config({ path: path.join(rootDir, ".env") });

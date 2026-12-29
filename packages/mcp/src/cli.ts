@@ -3,14 +3,13 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { getLogger, initializeLogger } from "@memora/core/logger";
 import { config } from "dotenv";
 import { recordMcpHttpResponse, resolveMcpServiceName, startMcpTelemetry } from "./observability.js";
 import type { CreatedMcpServer } from "./server.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, "../../../");
+const rootDir = path.resolve(import.meta.dirname, "../../../");
 
 config();
 config({ path: path.join(rootDir, ".env") });

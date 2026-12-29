@@ -1,6 +1,5 @@
 import { access, readdir, readFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { openSQLiteConnection, resolveDatabasePath, type SQLiteConnection } from "./sqlite.js";
 
 type AppliedMigrationRow = {
@@ -34,7 +33,7 @@ export type ValidationResult = {
   validated: string[];
 };
 
-const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
 const MIGRATIONS_DIRECTORY = resolve(PACKAGE_ROOT, "migrations");
 
 export const MIGRATIONS_TABLE_NAME = "__memora_migrations";

@@ -6,8 +6,7 @@ import { MEMORA_API_SERVICE_NAME, startMemoraGraphqlServer } from "./server.js";
 
 export * from "./server.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, "../../../");
+const rootDir = path.resolve(import.meta.dirname, "../../../");
 
 config(); // Try current directory first
 config({ path: path.join(rootDir, ".env") }); // Also try root directory (fallback for shared values)
