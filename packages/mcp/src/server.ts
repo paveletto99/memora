@@ -225,7 +225,17 @@ export const makeMcpServer = Effect.fnUntraced(function* (options: CreateMcpServ
   // Tool spans use the caller's tracer, which is OpenTelemetry's when the CLI runs with telemetry.
   const runtime = ManagedRuntime.make(Layer.mergeAll(toolsLayer, Layer.succeed(Tracer.Tracer, yield* Tracer.Tracer)));
 
-  yield* Effect.addFinalizer(() => runtime.disposeEffect);
+  // Set just before the runtime is disposed, so a handler called later fails with a clear message
+  // instead of what the disposed runtime reports.
+  let closed = false;
+  yield* Effect.addFinalizer(() =>
+    Effect.andThen(
+      Effect.sync(() => {
+        closed = true;
+      }),
+      runtime.disposeEffect,
+    ),
+  );
   yield* runtime.contextEffect;
 
   const server = new McpServer({
@@ -233,7 +243,7 @@ export const makeMcpServer = Effect.fnUntraced(function* (options: CreateMcpServ
     version: MCP_SERVER_VERSION,
   });
 
-  return { registered: registerSurface(server, runtime), server };
+  return { registered: registerSurface(server, runtime, () => closed), server };
 });
 
 /** Promise facade over makeMcpServer, reading the environment; `close()` closes its scope. */
@@ -334,18 +344,25 @@ function createMcpRepositories(connection: SQLiteConnection, enableVectorSearch:
   return repositories;
 }
 
-function registerSurface(server: McpServer, runtime: McpToolsRuntime): RegisteredMemoraMcpSurface {
+function registerSurface(
+  server: McpServer,
+  runtime: McpToolsRuntime,
+  isClosed: () => boolean = () => false,
+): RegisteredMemoraMcpSurface {
+  const run = <A>(
+    call: (tools: MemoraMcpToolsShape) => Effect.Effect<A, McpToolError>,
+  ): Promise<Exit.Exit<A, unknown>> =>
+    isClosed()
+      ? Promise.resolve(Exit.die(new Error("The MCP server is closed.")))
+      : runtime.runPromiseExit(Effect.flatMap(MemoraMcpTools, call));
+
   const runTool = <A extends Record<string, unknown>>(
     call: (tools: MemoraMcpToolsShape) => Effect.Effect<A, McpToolError>,
   ): Promise<CallToolResult> =>
-    runtime
-      .runPromiseExit(Effect.flatMap(MemoraMcpTools, call))
-      .then((exit) => (Exit.isSuccess(exit) ? toolSuccessResult(exit.value) : toolErrorResult(exit.cause)));
+    run(call).then((exit) => (Exit.isSuccess(exit) ? toolSuccessResult(exit.value) : toolErrorResult(exit.cause)));
 
   const readResource = <A>(call: (tools: MemoraMcpToolsShape) => Effect.Effect<A, McpToolError>): Promise<A> =>
-    runtime
-      .runPromiseExit(Effect.flatMap(MemoraMcpTools, call))
-      .then((exit) => (Exit.isSuccess(exit) ? exit.value : throwVisibleError(exit.cause)));
+    run(call).then((exit) => (Exit.isSuccess(exit) ? exit.value : throwVisibleError(exit.cause)));
 
   const tools = {
     create_memory_candidate: server.registerTool(

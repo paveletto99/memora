@@ -170,6 +170,21 @@ describe("makeMcpServer", () => {
     }),
   );
 
+  it.effect("fails tool calls made after its scope closes with a clear InternalError", () =>
+    Effect.gen(function* () {
+      const repositories = yield* inMemoryRepositories;
+      const scope = yield* Scope.make();
+      const { server } = yield* makeMcpServer({ caller: CALLER, repositories }).pipe(Scope.provide(scope));
+      const client = yield* connectClient(server);
+
+      yield* Scope.close(scope, Exit.void);
+
+      expect(yield* client.callTool("get_memory", { memoryId: "memory-1" })).toEqual(
+        toolError("InternalError", "The MCP server is closed."),
+      );
+    }),
+  );
+
   it.effect("closes the database it opened when its scope closes", () =>
     Effect.gen(function* () {
       const databasePath = yield* migratedDatabasePath;
