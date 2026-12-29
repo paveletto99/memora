@@ -94,6 +94,7 @@ export async function openSQLiteConnection(options: OpenSQLiteConnectionOptions 
 
     throw new Error(
       `Unable to open SQLite database at ${databasePath}. Ensure better-sqlite3 and sqlite-vec are installed and their native bindings are available. ${details}`,
+      { cause: error },
     );
   }
 }
