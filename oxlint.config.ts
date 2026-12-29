@@ -25,7 +25,6 @@ export default defineConfig({
     "@nkzw/no-instanceof": "off",
     "import/consistent-type-specifier-style": "off",
     "quality/no-chained-type-assertions": "off",
-    "quality/no-conditional-empty-object-spread": "off",
     "quality/no-unknown-returns": "off",
     "quality/no-unsafe-dictionary-type": "off",
     "typescript/array-type": "off",

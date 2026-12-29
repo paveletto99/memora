@@ -260,8 +260,8 @@ export async function observeMcpTool<T>(options: ObserveMcpToolOptions<T>): Prom
   const metricAttrs: Record<string, string> = {
     "gen_ai.tool.name": options.toolName,
     "app.transport": options.transport,
-    ...(options.provider ? { "gen_ai.provider.name": options.provider } : {}),
-    ...(options.model ? { "gen_ai.request.model": options.model } : {}),
+    ...(options.provider ? { "gen_ai.provider.name": options.provider } : null),
+    ...(options.model ? { "gen_ai.request.model": options.model } : null),
   };
 
   const start = performance.now();
@@ -276,8 +276,8 @@ export async function observeMcpTool<T>(options: ObserveMcpToolOptions<T>): Prom
       requestId: options.requestId,
       traceCarrier: options.traceCarrier,
       attributes: {
-        ...(options.provider ? { "gen_ai.provider.name": options.provider } : {}),
-        ...(options.model ? { "gen_ai.request.model": options.model } : {}),
+        ...(options.provider ? { "gen_ai.provider.name": options.provider } : null),
+        ...(options.model ? { "gen_ai.request.model": options.model } : null),
         ...(options.attributes ?? {}),
       },
       execute: options.execute,
@@ -367,9 +367,9 @@ function buildMcpSpanAttributes(options: McpOperationMetadata): McpObservationAt
     "network.transport": networkTransport,
     "network.protocol.name": options.transport === "stdio" ? "mcp" : "http",
     "app.transport": options.transport,
-    ...(options.sessionId ? { "mcp.session.id": options.sessionId } : {}),
-    ...(options.protocolVersion ? { "mcp.protocol.version": options.protocolVersion } : {}),
-    ...(options.requestId !== undefined ? { "jsonrpc.request.id": String(options.requestId) } : {}),
+    ...(options.sessionId ? { "mcp.session.id": options.sessionId } : null),
+    ...(options.protocolVersion ? { "mcp.protocol.version": options.protocolVersion } : null),
+    ...(options.requestId !== undefined ? { "jsonrpc.request.id": String(options.requestId) } : null),
     ...(options.attributes ?? {}),
   };
 }
@@ -380,10 +380,10 @@ function buildMcpMetricAttributes(options: McpOperationMetadata): McpObservation
     "app.transport": options.transport,
     ...(typeof options.attributes?.["gen_ai.tool.name"] === "string"
       ? { "gen_ai.tool.name": options.attributes["gen_ai.tool.name"] }
-      : {}),
+      : null),
     ...(typeof options.attributes?.["gen_ai.prompt.name"] === "string"
       ? { "gen_ai.prompt.name": options.attributes["gen_ai.prompt.name"] }
-      : {}),
+      : null),
   };
 }
 
