@@ -257,7 +257,7 @@ function mapSearchMemoryChunkVectorRow(row: SearchMemoryChunkVectorRow): VectorM
 }
 
 function normalizeEmbedding(embedding: MemoryChunkVectorEmbedding): Float32Array {
-  if (embedding instanceof Float32Array) {
+  if (ArrayBuffer.isView(embedding)) {
     return embedding;
   }
 

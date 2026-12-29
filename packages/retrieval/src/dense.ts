@@ -80,7 +80,7 @@ function validateDenseSearchRequest(input: DenseSearchRequest): void {
 }
 
 function validateDenseEmbedding(embedding: DenseEmbedding): void {
-  const embeddingLength = embedding instanceof Float32Array ? embedding.length : embedding.length;
+  const embeddingLength = embedding.length;
 
   if (!Number.isInteger(embeddingLength) || embeddingLength <= 0) {
     throw new Error("query embedding must contain at least one dimension.");

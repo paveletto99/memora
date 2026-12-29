@@ -1346,7 +1346,7 @@ function ensureCandidateContentIsSafe(value: string): void {
 }
 
 function getEmbeddingDimension(embedding: DenseEmbedding): number {
-  return embedding instanceof Float32Array ? embedding.length : embedding.length;
+  return embedding.length;
 }
 
 function estimateTokens(value: string): number {
