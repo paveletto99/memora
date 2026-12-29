@@ -16,7 +16,7 @@ type Props = {
 let { candidates, memories, onOpenCandidate, onSelectSkill, selectedSkill, skills }: Props = $props();
 
 const versionHistory = $derived(
-  [...skills.filter((skill) => skill.parentSkillId === selectedSkill.parentSkillId)].sort(compareSkillVersions),
+  skills.filter((skill) => skill.parentSkillId === selectedSkill.parentSkillId).sort(compareSkillVersions),
 );
 const supersededSkill = $derived(skills.find((skill) => skill.id === selectedSkill.supersedesSkillId));
 
