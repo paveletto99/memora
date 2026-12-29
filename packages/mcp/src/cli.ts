@@ -158,7 +158,7 @@ async function startHttpServer(server: CreatedMcpServer["server"], options: CliO
 
   await server.connect(transport);
 
-  const httpServer = createServer(async (request, response) => {
+  async function handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const routeInfo = getHttpRouteInfo(request, options);
 
     try {
@@ -197,6 +197,10 @@ async function startHttpServer(server: CreatedMcpServer["server"], options: CliO
         },
       }));
     }
+  }
+
+  const httpServer = createServer((request, response) => {
+    void handleRequest(request, response);
   });
 
   await new Promise<void>((resolve, reject) => {
