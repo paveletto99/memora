@@ -1,3 +1,5 @@
+export { DatabaseConnection } from "./databaseConnection.js";
+export { PersistenceError } from "./errors.js";
 export type {
   ApplyMigrationsOptions,
   ApplyMigrationsResult,
