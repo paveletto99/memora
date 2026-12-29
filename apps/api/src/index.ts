@@ -8,8 +8,8 @@ export * from "./server.js";
 
 const rootDir = path.resolve(import.meta.dirname, "../../../");
 
-config(); // Try current directory first
-config({ path: path.join(rootDir, ".env") }); // Also try root directory (fallback for shared values)
+config({ quiet: true }); // Try current directory first
+config({ path: path.join(rootDir, ".env"), quiet: true }); // Also try root directory (fallback for shared values)
 
 const logger = getLogger(["api", "entrypoint"]);
 

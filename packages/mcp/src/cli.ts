@@ -10,8 +10,9 @@ import type { CreatedMcpServer } from "./server.js";
 
 const rootDir = path.resolve(import.meta.dirname, "../../../");
 
-config();
-config({ path: path.join(rootDir, ".env") });
+// quiet: dotenv otherwise prints a banner on stdout, which the stdio transport reserves for JSON-RPC.
+config({ quiet: true });
+config({ path: path.join(rootDir, ".env"), quiet: true });
 
 const logger = getLogger(["mcp", "entrypoint"]);
 

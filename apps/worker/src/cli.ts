@@ -11,8 +11,8 @@ import type { ArtifactTextStore } from "./worker.js";
 const logger = getLogger(["worker", "entrypoint"]);
 const rootDir = path.resolve(import.meta.dirname, "../../../");
 
-config();
-config({ path: path.join(rootDir, ".env") });
+config({ quiet: true });
+config({ path: path.join(rootDir, ".env"), quiet: true });
 
 async function runWorkerCli(): Promise<void> {
   const serviceName = resolveWorkerServiceName();
