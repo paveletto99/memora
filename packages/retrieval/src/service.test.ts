@@ -308,7 +308,9 @@ describe("MemoryRetrieval", () => {
   );
 
   it("has a port failure case for every pipeline stage", () => {
-    expect(STAGE_FAILURES.map((failure) => failure.stage)).toEqual([...RETRIEVAL_STAGES]);
+    const pipelineStages = RETRIEVAL_STAGES.filter((stage) => stage !== "embedding");
+
+    expect(STAGE_FAILURES.map((failure) => failure.stage)).toEqual(pipelineStages);
   });
 });
 

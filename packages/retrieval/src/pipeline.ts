@@ -15,8 +15,7 @@ import type {
   RetrievalWeights,
 } from "./types.js";
 
-// Building blocks shared by the MemorySearch and MemoryRetrieval pipelines. Not exported from the
-// package index.
+// Building blocks shared by the retrieval services. Not exported from the package index.
 
 export type HybridSearchRequest = {
   denseLimit: number;
@@ -38,15 +37,19 @@ export type HybridSearchResult = {
 };
 
 /**
- * Runs one port call as a pipeline stage in its own `Retrieval.<stage>` span. A throw or rejection
- * becomes a RetrievalError carrying the original error. Ports may be synchronous or return a
- * Promise; `Promise.try` invokes them immediately in both cases.
+ * Calls a port. A throw or rejection becomes a RetrievalError carrying the original error. Ports
+ * may be synchronous or return a Promise; `Promise.try` invokes them immediately in both cases.
  */
-export function runStage<A>(stage: RetrievalStage, run: () => A | PromiseLike<A>): Effect.Effect<A, RetrievalError> {
+export function callPort<A>(stage: RetrievalStage, run: () => A | PromiseLike<A>): Effect.Effect<A, RetrievalError> {
   return Effect.tryPromise({
     try: () => Promise.try(run),
     catch: (cause) => new RetrievalError({ cause, stage }),
-  }).pipe(Effect.withSpan(`Retrieval.${stage}`));
+  });
+}
+
+/** Runs one port call as a pipeline stage, in its own `Retrieval.<stage>` span. */
+export function runStage<A>(stage: RetrievalStage, run: () => A | PromiseLike<A>): Effect.Effect<A, RetrievalError> {
+  return callPort(stage, run).pipe(Effect.withSpan(`Retrieval.${stage}`));
 }
 
 /** Query analysis, weight choice, lexical and dense retrieval in parallel, then weighted RRF. */

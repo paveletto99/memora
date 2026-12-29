@@ -1,6 +1,9 @@
 import { ValidationError } from "@memora/core/domain";
+import { Context, Effect, Layer } from "effect";
 import { DEFAULT_DENSE_EMBEDDING_MODEL, TOKEN_PATTERN } from "./const.js";
-import type { DenseEmbeddingProvider, DenseEmbeddingRequest } from "./types.js";
+import type { RetrievalError } from "./errors.js";
+import { callPort, requireNonEmptyString, requirePositiveInteger } from "./pipeline.js";
+import type { DenseEmbedding, DenseEmbeddingProvider, DenseEmbeddingRequest } from "./types.js";
 
 export const DEFAULT_DETERMINISTIC_EMBEDDING_DIMENSIONS = 1536;
 
@@ -53,6 +56,61 @@ export function createDefaultDenseEmbeddingProvider(): DenseEmbeddingProvider {
 
 export function getDefaultDenseEmbeddingModel(): string {
   return DEFAULT_DENSE_EMBEDDING_MODEL;
+}
+
+export type EmbeddingProviderShape = {
+  readonly embedQuery: (
+    input: DenseEmbeddingRequest,
+  ) => Effect.Effect<DenseEmbedding, ValidationError | RetrievalError>;
+};
+
+/** Embeds query and chunk text for dense retrieval and vector indexing. */
+export class EmbeddingProvider extends Context.Service<EmbeddingProvider, EmbeddingProviderShape>()(
+  "@memora/retrieval/EmbeddingProvider",
+) {}
+
+/** Deterministic hashing embeddings, computed locally without a model. */
+export function deterministicEmbeddingProviderLayer(
+  options: DeterministicEmbeddingProviderOptions = {},
+): Layer.Layer<EmbeddingProvider, ValidationError> {
+  return Layer.effect(
+    EmbeddingProvider,
+    Effect.gen(function* () {
+      const dimensions = options.dimensions ?? DEFAULT_DETERMINISTIC_EMBEDDING_DIMENSIONS;
+      yield* requirePositiveInteger(dimensions, "dimensions");
+
+      return makeDeterministicEmbeddingProvider(dimensions);
+    }),
+  );
+}
+
+/** The default provider: the same deterministic embeddings as createDefaultDenseEmbeddingProvider. */
+export const defaultEmbeddingProviderLayer: Layer.Layer<EmbeddingProvider> = Layer.succeed(
+  EmbeddingProvider,
+  makeDeterministicEmbeddingProvider(DEFAULT_DETERMINISTIC_EMBEDDING_DIMENSIONS),
+);
+
+/** Serves a Promise-based provider, such as one injected into an app, as the EmbeddingProvider service. */
+export function embeddingProviderLayer(provider: DenseEmbeddingProvider): Layer.Layer<EmbeddingProvider> {
+  return Layer.succeed(
+    EmbeddingProvider,
+    EmbeddingProvider.of({
+      embedQuery: Effect.fn("EmbeddingProvider.embedQuery")(function* (input: DenseEmbeddingRequest) {
+        return yield* callPort("embedding", () => provider.embedQuery(input));
+      }),
+    }),
+  );
+}
+
+function makeDeterministicEmbeddingProvider(dimensions: number): EmbeddingProviderShape {
+  return EmbeddingProvider.of({
+    embedQuery: Effect.fn("EmbeddingProvider.embedQuery")(function* (input: DenseEmbeddingRequest) {
+      yield* requireNonEmptyString(input.query, "query");
+      yield* requireNonEmptyString(input.embeddingModel, "embeddingModel");
+
+      return embedTextDeterministically(input.query, { dimensions });
+    }),
+  });
 }
 
 function tokenize(value: string): Array<string> {
