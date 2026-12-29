@@ -1,3 +1,18 @@
+import {
+  AUDIT_ACTIONS,
+  AUDIT_TARGET_TYPES,
+  JOB_RUN_STATUSES,
+  JOB_RUN_TYPES,
+  MEMORY_ARTIFACT_SOURCE_TYPES,
+  MEMORY_CONFIDENCES,
+  MEMORY_CONFLICT_SEVERITIES,
+  MEMORY_CONFLICT_STATUSES,
+  MEMORY_CONFLICT_TYPES,
+  MEMORY_STATUSES,
+  MEMORY_TYPES,
+  MEMORY_VISIBILITIES,
+  SKILL_STATUSES,
+} from "@memora/core/domain";
 import { z } from "zod";
 import {
   auditActionSchema,
@@ -362,115 +377,38 @@ export type CreateSkillVersionInput = z.infer<typeof createSkillVersionInputSche
 export type ListRetrievalTracesInput = z.infer<typeof listRetrievalTracesInputSchema>;
 export type ListAuditEventsInput = z.infer<typeof listAuditEventsInputSchema>;
 
+// Enums are generated from the @memora/core/domain vocabularies so the GraphQL contract cannot drift
+// from the values the API validates and stores.
+function graphqlEnum(name: string, values: ReadonlyArray<string>): string {
+  return [`enum ${name} {`, ...values.map((value) => `    ${value}`), "  }"].join("\n");
+}
+
 export const memoraGraphqlTypeDefs = /* GraphQL */ `
-  enum MemoryType {
-    decision
-    procedure
-    project_fact
-    coding_convention
-    failure_lesson
-    prompt_pattern
-    skill_candidate
-    open_question
-  }
+  ${graphqlEnum("MemoryType", MEMORY_TYPES)}
 
-  enum MemoryVisibility {
-    private
-    team
-    org
-  }
+  ${graphqlEnum("MemoryVisibility", MEMORY_VISIBILITIES)}
 
-  enum MemoryStatus {
-    draft
-    approved
-    deprecated
-    rejected
-  }
+  ${graphqlEnum("MemoryStatus", MEMORY_STATUSES)}
 
-  enum MemoryConfidence {
-    low
-    medium
-    high
-  }
+  ${graphqlEnum("MemoryConfidence", MEMORY_CONFIDENCES)}
 
-  enum MemoryArtifactSourceType {
-    llm_thread
-    markdown
-    document
-    manual_note
-  }
+  ${graphqlEnum("MemoryArtifactSourceType", MEMORY_ARTIFACT_SOURCE_TYPES)}
 
-  enum JobRunType {
-    artifact_ingestion
-    memory_candidate_extraction
-    memory_chunking
-    embedding_generation
-    lexical_indexing
-    vector_indexing
-    conflict_detection
-    retrieval_evaluation
-    skill_candidate_generation
-  }
+  ${graphqlEnum("JobRunType", JOB_RUN_TYPES)}
 
-  enum JobRunStatus {
-    queued
-    running
-    succeeded
-    failed
-    canceled
-  }
+  ${graphqlEnum("JobRunStatus", JOB_RUN_STATUSES)}
 
-  enum SkillStatus {
-    draft
-    approved
-    deprecated
-    rejected
-  }
+  ${graphqlEnum("SkillStatus", SKILL_STATUSES)}
 
-  enum MemoryConflictType {
-    contradictory_decision
-    superseded_memory
-    scope_mismatch
-    stale_memory
-    ambiguous_guidance
-  }
+  ${graphqlEnum("MemoryConflictType", MEMORY_CONFLICT_TYPES)}
 
-  enum MemoryConflictSeverity {
-    low
-    medium
-    high
-  }
+  ${graphqlEnum("MemoryConflictSeverity", MEMORY_CONFLICT_SEVERITIES)}
 
-  enum MemoryConflictStatus {
-    open
-    resolved
-    dismissed
-  }
+  ${graphqlEnum("MemoryConflictStatus", MEMORY_CONFLICT_STATUSES)}
 
-  enum AuditAction {
-    memory_artifact_created
-    memory_candidate_created
-    memory_candidate_approved
-    memory_candidate_rejected
-    memory_deprecated
-    memory_visibility_changed
-    skill_candidate_created
-    skill_version_created
-    skill_approved
-    skill_rejected
-    skill_deprecated
-    retrieval_trace_created
-    job_run_created
-    job_run_updated
-  }
+  ${graphqlEnum("AuditAction", AUDIT_ACTIONS)}
 
-  enum AuditTargetType {
-    memory_artifact
-    memory
-    skill
-    retrieval_trace
-    job_run
-  }
+  ${graphqlEnum("AuditTargetType", AUDIT_TARGET_TYPES)}
 
   type MemoryArtifact {
     contentHash: String

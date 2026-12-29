@@ -1,67 +1,37 @@
+import {
+  AUDIT_ACTIONS,
+  AUDIT_TARGET_TYPES,
+  JOB_RUN_STATUSES,
+  JOB_RUN_TYPES,
+  MEMORA_ERROR_CODES,
+  MEMORY_ARTIFACT_SOURCE_TYPES,
+  MEMORY_CONFIDENCES,
+  MEMORY_CONFLICT_SEVERITIES,
+  MEMORY_CONFLICT_STATUSES,
+  MEMORY_CONFLICT_TYPES,
+  MEMORY_STATUSES,
+  MEMORY_TYPES,
+  MEMORY_VISIBILITIES,
+  SKILL_STATUSES,
+} from "@memora/core/domain";
 import { z } from "zod";
 
-export const ARTIFACT_SOURCE_TYPES = ["llm_thread", "markdown", "document", "manual_note"] as const;
-
-export const MEMORY_TYPES = [
-  "decision",
-  "procedure",
-  "project_fact",
-  "coding_convention",
-  "failure_lesson",
-  "prompt_pattern",
-  "skill_candidate",
-  "open_question",
-] as const;
-export const MEMORY_VISIBILITIES = ["private", "team", "org"] as const;
-export const MEMORY_STATUSES = ["draft", "approved", "deprecated", "rejected"] as const;
-export const MEMORY_CONFIDENCES = ["low", "medium", "high"] as const;
-export const SKILL_STATUSES = ["draft", "approved", "deprecated", "rejected"] as const;
-export const CONFLICT_TYPES = [
-  "contradictory_decision",
-  "superseded_memory",
-  "scope_mismatch",
-  "stale_memory",
-  "ambiguous_guidance",
-] as const;
-export const CONFLICT_SEVERITIES = ["low", "medium", "high"] as const;
-export const CONFLICT_STATUSES = ["open", "resolved", "dismissed"] as const;
-export const AUDIT_ACTIONS = [
-  "memory_artifact_created",
-  "memory_candidate_created",
-  "memory_candidate_approved",
-  "memory_candidate_rejected",
-  "memory_deprecated",
-  "memory_visibility_changed",
-  "skill_candidate_created",
-  "skill_version_created",
-  "skill_approved",
-  "skill_rejected",
-  "skill_deprecated",
-  "retrieval_trace_created",
-  "job_run_created",
-  "job_run_updated",
-] as const;
-export const AUDIT_TARGET_TYPES = ["memory_artifact", "memory", "skill", "retrieval_trace", "job_run"] as const;
-export const JOB_RUN_TYPES = [
-  "artifact_ingestion",
-  "memory_candidate_extraction",
-  "memory_chunking",
-  "embedding_generation",
-  "lexical_indexing",
-  "vector_indexing",
-  "conflict_detection",
-  "retrieval_evaluation",
-  "skill_candidate_generation",
-] as const;
-export const JOB_RUN_STATUSES = ["queued", "running", "succeeded", "failed", "canceled"] as const;
-export const MEMORA_ERROR_CODES = [
-  "ValidationError",
-  "UnauthorizedError",
-  "NotFoundError",
-  "InvalidStateError",
-  "ConflictError",
-  "InternalError",
-] as const;
+export {
+  AUDIT_ACTIONS,
+  AUDIT_TARGET_TYPES,
+  JOB_RUN_STATUSES,
+  JOB_RUN_TYPES,
+  MEMORA_ERROR_CODES,
+  MEMORY_CONFIDENCES,
+  MEMORY_STATUSES,
+  MEMORY_TYPES,
+  MEMORY_VISIBILITIES,
+  SKILL_STATUSES,
+};
+export const ARTIFACT_SOURCE_TYPES = MEMORY_ARTIFACT_SOURCE_TYPES;
+export const CONFLICT_TYPES = MEMORY_CONFLICT_TYPES;
+export const CONFLICT_SEVERITIES = MEMORY_CONFLICT_SEVERITIES;
+export const CONFLICT_STATUSES = MEMORY_CONFLICT_STATUSES;
 
 export const nonEmptyStringSchema = z.string().trim().min(1);
 
