@@ -183,6 +183,8 @@ If a command is missing or fails, report the command, failure, likely missing se
 
 Do not claim tests passed unless they were actually run or the repository provides evidence that they passed.
 
+To prove behavior end to end (GraphQL, MCP, worker, web UI), use the `verify-memora` skill in `.agents/skills/verify-memora/`. It launches an isolated stack on a fresh database and keeps evidence under `.memora/verify/`.
+
 ---
 
 ## Greenfield Exception
