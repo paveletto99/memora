@@ -1654,7 +1654,7 @@ function parseUpdatedAfter(updatedAfter: string | undefined): Date | undefined {
 function readTemplateVariable(variables: Record<string, unknown>, key: string): string {
   const value = variables[key];
   if (Array.isArray(value)) {
-    const [firstValue] = value;
+    const firstValue: unknown = value[0];
     return nonEmptyStringSchema.parse(firstValue);
   }
 

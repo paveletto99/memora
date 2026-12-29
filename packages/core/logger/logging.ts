@@ -204,7 +204,7 @@ export interface BaseLogOptions {
 export type LogOptions = BaseLogOptions;
 
 export function getLogger(scope: string | readonly string[], defaults?: LogContext): Logger {
-  const category = Array.isArray(scope) ? scope : [scope];
+  const category = typeof scope === "string" ? [scope] : scope;
   const logger = getLogTapeLogger([...ROOT_LOG_CATEGORY, ...category]);
 
   return defaults ? logger.with(defaults) : logger;
