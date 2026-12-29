@@ -354,9 +354,8 @@ describe("foundation repositories", () => {
 
 async function openMigratedMemoryDatabase(): Promise<SQLiteConnection> {
   const connection = await openSQLiteConnection({ databasePath: ":memory:" });
-  const migrations = await loadMigrations();
 
-  for (const migration of migrations.filter((migration) => !migration.optional)) {
+  for (const migration of await loadMigrations()) {
     connection.exec(migration.sql);
   }
 
