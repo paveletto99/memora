@@ -15,6 +15,7 @@ import {
   MemoryVisibility,
   SkillStatus,
 } from "@memora/core/domain";
+import { withLogCategory } from "@memora/core/runtime";
 import { Effect, Option, Schema } from "effect";
 
 const WEB_MVP_QUERY = /* GraphQL */ `
@@ -276,7 +277,10 @@ type WorkbenchQueryData = typeof WorkbenchQueryData.Type;
 
 const decodeMetadata = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)));
 
-/** Loads the workbench for the configured team and project, or the sample data when the API fails. */
+/**
+ * Loads the workbench for the configured team and project. When the API is not configured or the
+ * request fails, the page shows the sample data and a warning names the reason.
+ */
 export function loadWorkbench(fetch: typeof globalThis.fetch): Effect.Effect<MvpData, never, WebConfig> {
   return Effect.gen(function* () {
     const { projectId, teamId } = yield* WebConfig;
@@ -288,7 +292,15 @@ export function loadWorkbench(fetch: typeof globalThis.fetch): Effect.Effect<Mvp
     });
 
     return mapWorkbenchData(data);
-  }).pipe(Effect.catch(() => Effect.succeed(mvpData)));
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning("web_workbench_sample_data").pipe(
+        Effect.annotateLogs({ error: { message: error.message, type: error._tag } }),
+        Effect.as(mvpData),
+      ),
+    ),
+    withLogCategory("web.workbench"),
+  );
 }
 
 function mapWorkbenchData(data: WorkbenchQueryData): MvpData {

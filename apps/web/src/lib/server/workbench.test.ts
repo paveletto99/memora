@@ -2,13 +2,39 @@ import { mvpData } from "$lib/mvp-data";
 import { webConfigLayer } from "$lib/server/config";
 import { loadWorkbench } from "$lib/server/workbench";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Logger, References } from "effect";
 
 const config = webConfigLayer({
   MEMORA_WEB_GRAPHQL_ENDPOINT: "http://api.test/graphql",
   MEMORA_WEB_PROJECT_ID: "project-a",
   MEMORA_WEB_TEAM_ID: "team-a",
 });
+
+type CapturedLog = {
+  readonly annotations: Readonly<Record<string, unknown>>;
+  readonly level: string;
+  readonly message: unknown;
+};
+
+// The runtime routes Effect logs to LogTape; tests capture them at the Effect logger instead.
+function captureLogs() {
+  const logs: Array<CapturedLog> = [];
+  const layer = Logger.layer([
+    Logger.make(({ fiber, logLevel, message }) => {
+      logs.push({ annotations: fiber.getRef(References.CurrentLogAnnotations), level: logLevel, message });
+    }),
+  ]);
+
+  return { layer, logs };
+}
+
+function sampleDataWarning(type: string, message: string): CapturedLog {
+  return {
+    annotations: { error: { message, type }, logCategory: "web.workbench" },
+    level: "Warn",
+    message: ["web_workbench_sample_data"],
+  };
+}
 
 // A WebMvp response as the API returns it: nullable fields come back as null.
 const liveData = {
@@ -217,14 +243,18 @@ function recordingFetch(body: unknown) {
   return { fetch, requests };
 }
 
+const unreachableApi: typeof globalThis.fetch = () => Promise.reject(new TypeError("fetch failed"));
+
 describe("loadWorkbench", () => {
   it.effect("maps the live API response into the workbench data", () =>
     Effect.gen(function* () {
       const { fetch, requests } = recordingFetch({ data: liveData });
-      const workbench = yield* loadWorkbench(fetch).pipe(Effect.provide(config));
+      const { layer, logs } = captureLogs();
+      const workbench = yield* loadWorkbench(fetch).pipe(Effect.provide(config), Effect.provide(layer));
 
       const bodies = yield* Effect.promise(() => Promise.all(requests.map((request) => request.json())));
       expect(bodies).toMatchObject([{ variables: { projectId: "project-a", teamId: "team-a" } }]);
+      expect(logs).toEqual([]);
 
       // toEqual treats missing keys as undefined, so a null that leaked through would fail here.
       expect(workbench).toEqual({
@@ -430,21 +460,44 @@ describe("loadWorkbench", () => {
     }),
   );
 
-  it.effect("falls back to the sample data when the response does not decode", () =>
+  it.effect("falls back to the sample data and warns when the response does not decode", () =>
     Effect.gen(function* () {
-      const reviewQueue = liveData.reviewQueue.map((memory) => ({ ...memory, confidence: "certain" }));
+      const reviewQueue = liveData.reviewQueue.map((memory) => ({ ...memory, title: null }));
       const { fetch } = recordingFetch({ data: { ...liveData, reviewQueue } });
+      const { layer, logs } = captureLogs();
 
-      expect(yield* loadWorkbench(fetch).pipe(Effect.provide(config))).toBe(mvpData);
+      expect(yield* loadWorkbench(fetch).pipe(Effect.provide(config), Effect.provide(layer))).toBe(mvpData);
+      expect(logs).toEqual([
+        sampleDataWarning(
+          "GraphqlDecodeError",
+          'GraphQL response data does not match the query: Expected string\n  at ["reviewQueue"][0]["title"]',
+        ),
+      ]);
     }),
   );
 
-  it.effect("falls back to the sample data without calling fetch when no endpoint is set", () =>
+  it.effect("falls back to the sample data and warns when the API is unreachable", () =>
+    Effect.gen(function* () {
+      const { layer, logs } = captureLogs();
+
+      expect(yield* loadWorkbench(unreachableApi).pipe(Effect.provide(config), Effect.provide(layer))).toBe(mvpData);
+      expect(logs).toEqual([sampleDataWarning("GraphqlTransportError", "fetch failed")]);
+    }),
+  );
+
+  it.effect("falls back to the sample data and warns, without calling fetch, when no endpoint is set", () =>
     Effect.gen(function* () {
       const { fetch, requests } = recordingFetch({ data: liveData });
+      const { layer, logs } = captureLogs();
 
-      expect(yield* loadWorkbench(fetch).pipe(Effect.provide(webConfigLayer({})))).toBe(mvpData);
+      expect(yield* loadWorkbench(fetch).pipe(Effect.provide(webConfigLayer({})), Effect.provide(layer))).toBe(mvpData);
       expect(requests).toEqual([]);
+      expect(logs).toEqual([
+        sampleDataWarning(
+          "GraphqlEndpointNotConfiguredError",
+          "MEMORA_WEB_GRAPHQL_ENDPOINT or MEMORA_GRAPHQL_ENDPOINT is not configured.",
+        ),
+      ]);
     }),
   );
 });
