@@ -544,7 +544,6 @@ Run these from the repository root.
 | `pnpm --filter @memora/worker start -- <job-id>` | Process one worker job by ID. |
 | `pnpm --filter @memora/mcp start` | Start the MCP server over stdio. |
 | `pnpm --filter @memora/mcp start:http` | Start the MCP server over streamable HTTP. |
-| `pnpm build` | Run the root TypeScript build. |
 | `pnpm build` | Build packages and apps through Turbo. |
 | `pnpm test` | Run workspace tests with `.env` and `.env.local` loaded. |
 | `pnpm lint` | Run workspace lint tasks. |
