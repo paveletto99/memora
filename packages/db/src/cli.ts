@@ -23,11 +23,6 @@ type CliOptions = {
 function parseCliOptions(arguments_: Array<string>): CliOptions {
   const options: CliOptions = {
     command: "migrate",
-    databasePath:
-      process.env.MEMORA_DB_DATABASE_PATH ??
-      (() => {
-        throw new Error("MEMORA_DB_DATABASE_PATH is not set");
-      })(),
     dryRun: false,
   };
 
@@ -60,6 +55,17 @@ function parseCliOptions(arguments_: Array<string>): CliOptions {
   return options;
 }
 
+// Only migrate needs a database path; validate always runs against an in-memory database.
+function resolveMigrationDatabasePath(options: CliOptions): string {
+  const databasePath = options.databasePath ?? process.env.MEMORA_DB_DATABASE_PATH;
+
+  if (databasePath === undefined) {
+    throw new Error("MEMORA_DB_DATABASE_PATH is not set");
+  }
+
+  return databasePath;
+}
+
 async function main(): Promise<void> {
   await initializeLogger({ serviceName: process.env.MEMORA_DB_SERVICE_NAME ?? "memora-db-cli" });
 
@@ -76,7 +82,7 @@ async function main(): Promise<void> {
   }
 
   const result = await applyMigrations({
-    databasePath: options.databasePath,
+    databasePath: resolveMigrationDatabasePath(options),
     dryRun: options.dryRun,
     log: (line) => logger.info(line),
   });
