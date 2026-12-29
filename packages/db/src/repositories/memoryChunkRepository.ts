@@ -53,9 +53,9 @@ const QUALIFIED_MEMORY_CHUNK_COLUMNS = `
 `;
 
 export type MemoryChunkRepository = {
-  createMemoryChunks(input: readonly CreateMemoryChunkInput[]): PersistedMemoryChunk[];
-  listMemoryChunksByMemoryId(options: ListMemoryChunksOptions): PersistedMemoryChunk[];
-  searchMemoryChunksLexical(query: string, options: SearchMemoryChunksLexicalOptions): LexicalMemoryChunkResult[];
+  createMemoryChunks(input: ReadonlyArray<CreateMemoryChunkInput>): Array<PersistedMemoryChunk>;
+  listMemoryChunksByMemoryId(options: ListMemoryChunksOptions): Array<PersistedMemoryChunk>;
+  searchMemoryChunksLexical(query: string, options: SearchMemoryChunksLexicalOptions): Array<LexicalMemoryChunkResult>;
 };
 
 export function createMemoryChunkRepository(connection: SQLiteConnection): MemoryChunkRepository {
@@ -85,7 +85,7 @@ export function createMemoryChunkRepository(connection: SQLiteConnection): Memor
   `);
 
   return {
-    createMemoryChunks(input: readonly CreateMemoryChunkInput[]): PersistedMemoryChunk[] {
+    createMemoryChunks(input: ReadonlyArray<CreateMemoryChunkInput>): Array<PersistedMemoryChunk> {
       if (input.length === 0) {
         return [];
       }
@@ -116,14 +116,17 @@ export function createMemoryChunkRepository(connection: SQLiteConnection): Memor
         });
       });
     },
-    listMemoryChunksByMemoryId(options: ListMemoryChunksOptions): PersistedMemoryChunk[] {
+    listMemoryChunksByMemoryId(options: ListMemoryChunksOptions): Array<PersistedMemoryChunk> {
       assertNonEmptyString(options.memoryId, "memoryId");
 
       const rows = selectChunksByMemoryId.all<MemoryChunkRow>(options.memoryId);
 
       return rows.map(mapMemoryChunkRow);
     },
-    searchMemoryChunksLexical(query: string, options: SearchMemoryChunksLexicalOptions): LexicalMemoryChunkResult[] {
+    searchMemoryChunksLexical(
+      query: string,
+      options: SearchMemoryChunksLexicalOptions,
+    ): Array<LexicalMemoryChunkResult> {
       assertNonEmptyString(query, "query");
       assertNonEmptyString(options.teamId, "teamId");
 
@@ -132,7 +135,7 @@ export function createMemoryChunkRepository(connection: SQLiteConnection): Memor
       }
 
       const filters = ["memory_chunks_fts MATCH ?", "memory_chunks.team_id = ?"];
-      const parameters: SQLiteParameter[] = [query, options.teamId];
+      const parameters: Array<SQLiteParameter> = [query, options.teamId];
 
       const memoryStatuses = normalizeNonEmptyValues(
         options.memoryStatuses ?? [options.memoryStatus ?? "approved"],
@@ -211,7 +214,7 @@ function normalizeLimit(limit: number | undefined, fallback: number): number {
   return limit;
 }
 
-function normalizeNonEmptyValues<T extends string>(values: readonly T[], fieldName: string): T[] {
+function normalizeNonEmptyValues<T extends string>(values: ReadonlyArray<T>, fieldName: string): Array<T> {
   if (values.length === 0) {
     throw new Error(`${fieldName} must contain at least one value when provided.`);
   }
@@ -225,7 +228,7 @@ function normalizeNonEmptyValues<T extends string>(values: readonly T[], fieldNa
   return normalizedValues;
 }
 
-function normalizeProjectIds(options: SearchMemoryChunksLexicalOptions): string[] {
+function normalizeProjectIds(options: SearchMemoryChunksLexicalOptions): Array<string> {
   const projectIds = [...(options.projectIds ?? []), ...(options.projectId ? [options.projectId] : [])];
 
   if (projectIds.length === 0) {

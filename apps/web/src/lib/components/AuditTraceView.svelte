@@ -5,8 +5,8 @@ import { Activity, Clock3, Route } from "lucide-svelte";
 import Pill from "./Pill.svelte";
 
 type Props = {
-  auditEvents: AuditEvent[];
-  traces: RetrievalTrace[];
+  auditEvents: Array<AuditEvent>;
+  traces: Array<RetrievalTrace>;
   selectedTrace: RetrievalTrace;
   onSelectTrace: (traceId: string) => void;
 };

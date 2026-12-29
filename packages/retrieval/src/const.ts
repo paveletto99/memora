@@ -38,7 +38,7 @@ export const INTENT_MEMORY_TYPE_DEFAULTS = {
   exact_lookup: [],
   procedure_lookup: ["procedure", "coding_convention"],
   skill_generation: ["skill_candidate", "prompt_pattern", "procedure"],
-} satisfies Record<RetrievalIntent, readonly MemoryType[]>;
+} satisfies Record<RetrievalIntent, ReadonlyArray<MemoryType>>;
 
 export const RETRIEVAL_WEIGHTS = {
   conflict_check: { dense: 1.2, lexical: 1.2 },
@@ -62,4 +62,4 @@ export const MEMORY_TYPE_HINTS = [
   { terms: ["skill", "skills", "onboarding"], type: "skill_candidate" },
   { terms: ["fact", "facts"], type: "project_fact" },
   { terms: ["open question", "unknown", "unclear"], type: "open_question" },
-] satisfies ReadonlyArray<{ terms: readonly string[]; type: MemoryType }>;
+] satisfies ReadonlyArray<{ terms: ReadonlyArray<string>; type: MemoryType }>;

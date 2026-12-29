@@ -9,11 +9,11 @@ import type {
 
 export function createLexicalRetriever(repository: LexicalMemoryChunkSearchRepository): LexicalRetriever {
   return {
-    async searchLexically(input: LexicalSearchRequest): Promise<readonly LexicalSearchHit[]> {
+    async searchLexically(input: LexicalSearchRequest): Promise<ReadonlyArray<LexicalSearchHit>> {
       validateLexicalSearchRequest(input);
 
       const query = buildLexicalFtsQuery(input.query);
-      const memoryStatuses: MemoryStatus[] = input.includeDeprecated ? ["approved", "deprecated"] : ["approved"];
+      const memoryStatuses: Array<MemoryStatus> = input.includeDeprecated ? ["approved", "deprecated"] : ["approved"];
 
       const results = repository.searchMemoryChunksLexical(query, {
         limit: input.limit ?? DEFAULT_LEXICAL_LIMIT,
@@ -69,11 +69,11 @@ function validateLexicalSearchRequest(input: LexicalSearchRequest): void {
   }
 }
 
-function tokenizeForLexicalQuery(value: string): string[] {
+function tokenizeForLexicalQuery(value: string): Array<string> {
   return value.toLowerCase().match(TOKEN_PATTERN) ?? [];
 }
 
-function extractQuotedTerms(value: string): string[] {
+function extractQuotedTerms(value: string): Array<string> {
   return value
     .matchAll(QUOTED_TERM_PATTERN)
     .map((match) => match[1]?.replaceAll('""', '"').trim() ?? "")
@@ -85,7 +85,7 @@ function quoteFtsValue(value: string): string {
   return `"${value.replaceAll('"', '""')}"`;
 }
 
-function uniqueStrings(values: readonly string[]): string[] {
+function uniqueStrings(values: ReadonlyArray<string>): Array<string> {
   return [...new Set(values.filter((value) => value.trim().length > 0))];
 }
 

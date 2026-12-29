@@ -140,13 +140,13 @@ export type DetectMemoryConflictsResult = {
   conflictsCreated: number;
   conflictsDetected: number;
   conflictsSkipped: number;
-  conflictIds: string[];
+  conflictIds: Array<string>;
   teamId: string;
 };
 
 export type EvaluateRetrievalInput = {
   k?: number;
-  relevantIds: string[];
+  relevantIds: Array<string>;
   results: Array<{ id: string; relevance?: number }>;
 };
 
@@ -159,11 +159,11 @@ export type EvaluateRetrievalResult = {
 export type GenerateSkillDraftInput = {
   createdBy?: string;
   description?: string;
-  memoryIds: string[];
+  memoryIds: Array<string>;
   name?: string;
   projectId?: string;
   promptTemplate?: string;
-  requiredTools?: string[];
+  requiredTools?: Array<string>;
   teamId: string;
   version?: string;
 };
@@ -171,7 +171,7 @@ export type GenerateSkillDraftInput = {
 export type GenerateSkillDraftResult = {
   created: boolean;
   skillId: string;
-  sourceMemoryIds: string[];
+  sourceMemoryIds: Array<string>;
 };
 
 export type RunWorkerJobResult = {
@@ -183,7 +183,7 @@ export type RunNextWorkerJobResult = RunWorkerJobResult | null;
 
 export type RunQueuedWorkerJobsResult = {
   jobsRun: number;
-  results: RunWorkerJobResult[];
+  results: Array<RunWorkerJobResult>;
 };
 
 export class MemoraWorkerError extends Error {
@@ -418,7 +418,7 @@ export function createMemoraWorkerServices(dependencies: MemoraWorkerDependencie
         staleUpdatedBefore: input.staleUpdatedBefore,
       });
       const timestamp = now().toISOString();
-      const conflictIds: string[] = [];
+      const conflictIds: Array<string> = [];
       let conflictsCreated = 0;
       let conflictsSkipped = 0;
 
@@ -560,7 +560,7 @@ export function createMemoraWorkerServices(dependencies: MemoraWorkerDependencie
         throw new MemoraWorkerError("ValidationError", "limit must be a positive integer.");
       }
 
-      const results: RunWorkerJobResult[] = [];
+      const results: Array<RunWorkerJobResult> = [];
       for (let index = 0; index < limit; index++) {
         const result = await services.runNextJob();
         if (!result) {
@@ -734,7 +734,7 @@ function findNextRunnableJob(repository: JobRunRepository): PersistedJobRun | un
   );
 }
 
-function oldestJob(jobs: readonly PersistedJobRun[]): PersistedJobRun | undefined {
+function oldestJob(jobs: ReadonlyArray<PersistedJobRun>): PersistedJobRun | undefined {
   return [...jobs].sort((left, right) => Date.parse(left.queuedAt) - Date.parse(right.queuedAt))[0];
 }
 
@@ -867,7 +867,7 @@ function shouldEnqueueExtraction(job: PersistedJobRun): boolean {
 function loadConflictDetectionMemories(
   repository: MemoryRepository,
   input: DetectMemoryConflictsInput,
-): PersistedMemory[] {
+): Array<PersistedMemory> {
   const memories = repository.listMemories({
     limit: MEMORY_SCAN_LIMIT,
     projectId: input.projectId,
@@ -897,7 +897,7 @@ function loadConflictDetectionMemories(
   return uniqueMemories([targetMemory, ...memories]);
 }
 
-function uniqueMemories(memories: readonly PersistedMemory[]): PersistedMemory[] {
+function uniqueMemories(memories: ReadonlyArray<PersistedMemory>): Array<PersistedMemory> {
   const memoriesById = new Map<string, PersistedMemory>();
   for (const memory of memories) {
     memoriesById.set(memory.id, memory);
@@ -941,7 +941,7 @@ function toConflictDetectionCandidate(memory: PersistedMemory): HydratedRetrieva
 }
 
 function commonProjectId(
-  memories: readonly PersistedMemory[],
+  memories: ReadonlyArray<PersistedMemory>,
   memoryAId: string,
   memoryBId: string,
 ): string | undefined {
@@ -954,7 +954,7 @@ function commonProjectId(
 function findExistingSkillDraft(
   repository: SkillRepository,
   teamId: string,
-  sourceMemoryIds: readonly string[],
+  sourceMemoryIds: ReadonlyArray<string>,
 ): PersistedSkill | undefined {
   const normalizedSourceIds = normalizeUniqueMemoryIds(sourceMemoryIds);
 
@@ -963,7 +963,7 @@ function findExistingSkillDraft(
     .find((skill) => arraysEqual(normalizeUniqueMemoryIds(skill.sourceMemoryIds), normalizedSourceIds));
 }
 
-function normalizeUniqueMemoryIds(memoryIds: readonly string[]): string[] {
+function normalizeUniqueMemoryIds(memoryIds: ReadonlyArray<string>): Array<string> {
   if (memoryIds.length === 0) {
     throw new MemoraWorkerError("ValidationError", "memoryIds must contain at least one value.");
   }
@@ -971,11 +971,11 @@ function normalizeUniqueMemoryIds(memoryIds: readonly string[]): string[] {
   return [...new Set(memoryIds.map((memoryId) => normalizeNonEmptyString(memoryId, "memoryId")))].sort();
 }
 
-function arraysEqual(left: readonly string[], right: readonly string[]): boolean {
+function arraysEqual(left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
-function commonMemoryProjectId(memories: readonly PersistedMemory[]): string | undefined {
+function commonMemoryProjectId(memories: ReadonlyArray<PersistedMemory>): string | undefined {
   const projectIds = [
     ...new Set(
       memories
@@ -988,14 +988,14 @@ function commonMemoryProjectId(memories: readonly PersistedMemory[]): string | u
   return projectIds.length === 1 ? projectIds[0] : undefined;
 }
 
-function buildSkillDescription(memories: readonly PersistedMemory[]): string {
+function buildSkillDescription(memories: ReadonlyArray<PersistedMemory>): string {
   const [firstMemory] = memories;
   return memories.length === 1
     ? `Draft skill candidate generated from approved memory: ${firstMemory?.title ?? "memory"}.`
     : `Draft skill candidate generated from ${memories.length} approved memories.`;
 }
 
-function createSkillName(memories: readonly PersistedMemory[]): string {
+function createSkillName(memories: ReadonlyArray<PersistedMemory>): string {
   const [firstMemory] = memories;
   const baseName = firstMemory?.title ?? "memory-skill";
   const normalizedName = baseName
@@ -1007,7 +1007,7 @@ function createSkillName(memories: readonly PersistedMemory[]): string {
   return normalizedName.length > 0 ? normalizedName : "memory-skill";
 }
 
-function chooseDraftSkillVersion(existingSkills: readonly PersistedSkill[], baseVersion?: string): string {
+function chooseDraftSkillVersion(existingSkills: ReadonlyArray<PersistedSkill>, baseVersion?: string): string {
   const usedVersions = new Set(existingSkills.map((skill) => skill.version));
   let candidateVersion = baseVersion ? incrementPatchVersion(baseVersion) : "0.1.0";
 
@@ -1028,7 +1028,7 @@ function incrementPatchVersion(version: string): string {
   return `${major}.${minor}.${Number.parseInt(patch ?? "0", 10) + 1}`;
 }
 
-function buildSkillPromptTemplate(memories: readonly PersistedMemory[]): string {
+function buildSkillPromptTemplate(memories: ReadonlyArray<PersistedMemory>): string {
   const memorySummaries = memories.map((memory) => `- ${memory.title}: ${memory.summary}`).join("\n");
 
   return [
@@ -1138,7 +1138,7 @@ function parseOptionalIntegerMetadata(metadata: Record<string, unknown>, fieldNa
   return value;
 }
 
-function requireStringArrayMetadata(metadata: Record<string, unknown>, fieldName: string): string[] {
+function requireStringArrayMetadata(metadata: Record<string, unknown>, fieldName: string): Array<string> {
   const value = parseOptionalStringArrayMetadata(metadata, fieldName);
   if (!value || value.length === 0) {
     throw new MemoraWorkerError("ValidationError", `metadata.${fieldName} must contain at least one string.`);
@@ -1150,7 +1150,7 @@ function requireStringArrayMetadata(metadata: Record<string, unknown>, fieldName
 function parseOptionalStringArrayMetadata(
   metadata: Record<string, unknown> | undefined,
   fieldName: string,
-): string[] | undefined {
+): Array<string> | undefined {
   if (!metadata || metadata[fieldName] === undefined || metadata[fieldName] === null) {
     return undefined;
   }
@@ -1257,13 +1257,13 @@ function findExistingCandidateForArtifact(
     .find((memory) => memory.sourceArtifactId === artifact.id && memory.status !== "rejected");
 }
 
-function splitMemoryIntoChunks(memory: PersistedMemory, maxCharacters: number): string[] {
+function splitMemoryIntoChunks(memory: PersistedMemory, maxCharacters: number): Array<string> {
   const prefix = [`${memory.type}: ${memory.title}`, memory.summary].filter(Boolean).join("\n");
   const paragraphs = memory.body
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.trim())
     .filter((paragraph) => paragraph.length > 0);
-  const chunks: string[] = [];
+  const chunks: Array<string> = [];
   let currentChunk = prefix;
 
   for (const paragraph of paragraphs) {

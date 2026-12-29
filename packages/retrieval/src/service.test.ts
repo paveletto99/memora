@@ -13,9 +13,9 @@ const BASE_TIMESTAMP = "2026-05-20T09:00:00.000Z";
 
 describe("createMemoryRetrievalService", () => {
   it("orchestrates hybrid retrieval through context building", async () => {
-    const contextBuilderInputs: RetrievalContextBuilderInput[] = [];
-    let fusedRankedLists: readonly RankedList[] = [];
-    const traceRecords: Array<{ diagnostics: { fusedResultIds: string[]; lexicalResultIds: string[] } }> = [];
+    const contextBuilderInputs: Array<RetrievalContextBuilderInput> = [];
+    let fusedRankedLists: ReadonlyArray<RankedList> = [];
+    const traceRecords: Array<{ diagnostics: { fusedResultIds: Array<string>; lexicalResultIds: Array<string> } }> = [];
 
     const candidate = createCandidate("chunk-a", "memory-a", 0.04);
     const dependencies: MemoryRetrievalServiceDependencies = {

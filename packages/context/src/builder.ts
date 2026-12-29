@@ -61,7 +61,7 @@ export class ContextPacketBuilder {
     const lowScoreCount = droppedForBudget;
 
     // Step 5: Format memories
-    const memories: RetrievedMemory[] = packed.map((candidate) =>
+    const memories: Array<RetrievedMemory> = packed.map((candidate) =>
       formatRetrievedMemory(candidate, this.options.maxExcerptLength),
     );
 
@@ -102,7 +102,7 @@ export class ContextPacketBuilder {
   /**
    * Build prompt hints based on conflicts and options.
    */
-  private buildPromptHints(conflicts: MemoryConflict[]): string[] {
+  private buildPromptHints(conflicts: Array<MemoryConflict>): Array<string> {
     const hints = [...DEFAULT_PROMPT_HINTS];
 
     // Add custom hints
@@ -157,7 +157,7 @@ export function createRetrievalContextBuilder(options: ContextPackingOptions = {
  */
 export function createEmptyContextPacket(
   query: string,
-  scope: { teamId: string; projectIds?: string[] },
+  scope: { teamId: string; projectIds?: Array<string> },
 ): ContextPacket {
   return {
     query,

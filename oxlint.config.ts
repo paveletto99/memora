@@ -23,7 +23,6 @@ export default defineConfig({
   rules: {
     // Temporarily off while adopting the preset; each rule is enabled or justified in its own commit.
     "quality/no-unsafe-dictionary-type": "off",
-    "typescript/array-type": "off",
     "typescript/no-unsafe-type-assertion": "off",
   },
 });

@@ -5,7 +5,7 @@ import { ExternalLink, Play, Search } from "lucide-svelte";
 import Pill from "./Pill.svelte";
 
 type Props = {
-  results: SearchResult[];
+  results: Array<SearchResult>;
   onOpenArtifact: (artifactId: string) => void;
 };
 

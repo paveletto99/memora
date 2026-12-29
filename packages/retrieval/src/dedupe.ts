@@ -4,25 +4,25 @@ import type { DeduplicateByMemoryOptions, HydratedRetrievalCandidate, MemoryDedu
 export function createMemoryDeduper(defaultOptions: DeduplicateByMemoryOptions = {}): MemoryDeduper {
   return {
     dedupeByMemory(
-      candidates: readonly HydratedRetrievalCandidate[],
+      candidates: ReadonlyArray<HydratedRetrievalCandidate>,
       options: DeduplicateByMemoryOptions = {},
-    ): readonly HydratedRetrievalCandidate[] {
+    ): ReadonlyArray<HydratedRetrievalCandidate> {
       return dedupeByMemory(candidates, { ...defaultOptions, ...options });
     },
   };
 }
 
 export function dedupeByMemory(
-  candidates: readonly HydratedRetrievalCandidate[],
+  candidates: ReadonlyArray<HydratedRetrievalCandidate>,
   options: DeduplicateByMemoryOptions = {},
-): readonly HydratedRetrievalCandidate[] {
+): ReadonlyArray<HydratedRetrievalCandidate> {
   const maxChunksPerMemory = normalizePositiveInteger(
     options.maxChunksPerMemory ?? DEFAULT_MAX_CHUNKS_PER_MEMORY,
     "maxChunksPerMemory",
   );
   const maxTotalChunks = normalizeOptionalPositiveInteger(options.maxTotalChunks, "maxTotalChunks");
   const countByMemoryId = new Map<string, number>();
-  const deduped: HydratedRetrievalCandidate[] = [];
+  const deduped: Array<HydratedRetrievalCandidate> = [];
 
   for (const candidate of candidates) {
     assertNonEmptyString(candidate.memory.id, "candidate.memory.id");

@@ -16,7 +16,7 @@ export function createRetrievalCandidateFilter(
 ): RetrievalCandidateFilter {
   return {
     async filterCandidates(
-      candidates: readonly HydratedRetrievalCandidate[],
+      candidates: ReadonlyArray<HydratedRetrievalCandidate>,
       input: RetrievalCandidateFilterInput,
     ): Promise<RetrievalCandidateFilterResult> {
       return filterRetrievalCandidates(candidates, input, options);
@@ -25,7 +25,7 @@ export function createRetrievalCandidateFilter(
 }
 
 export async function filterRetrievalCandidates(
-  candidates: readonly HydratedRetrievalCandidate[],
+  candidates: ReadonlyArray<HydratedRetrievalCandidate>,
   input: RetrievalCandidateFilterInput,
   options: RetrievalCandidateFilterOptions = {},
 ): Promise<RetrievalCandidateFilterResult> {
@@ -38,7 +38,7 @@ export async function filterRetrievalCandidates(
     stale: 0,
     unauthorized: 0,
   };
-  const filtered: HydratedRetrievalCandidate[] = [];
+  const filtered: Array<HydratedRetrievalCandidate> = [];
 
   for (const candidate of candidates) {
     const memory = candidate.memory;

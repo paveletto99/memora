@@ -54,7 +54,7 @@ export function getDefaultDenseEmbeddingModel(): string {
   return DEFAULT_DENSE_EMBEDDING_MODEL;
 }
 
-function tokenize(value: string): string[] {
+function tokenize(value: string): Array<string> {
   return (value.toLowerCase().match(TOKEN_PATTERN) ?? []).filter((token) => token.length > 0);
 }
 

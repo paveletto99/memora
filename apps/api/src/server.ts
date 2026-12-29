@@ -86,7 +86,7 @@ const DEFAULT_JOB_MAX_ATTEMPTS = 3;
 const GRAPHQL_PATH = "/graphql";
 const HEALTH_PATH = "/health";
 const SEARCH_SCAN_LIMIT = 500;
-const ACTIVE_JOB_STATUSES: readonly JobRunStatus[] = ["queued", "running"];
+const ACTIVE_JOB_STATUSES: ReadonlyArray<JobRunStatus> = ["queued", "running"];
 const SENSITIVE_CONTENT_PATTERNS = [
   /api[_ -]?key/i,
   /secret/i,
@@ -228,8 +228,8 @@ type ParsedCreateSkillVersionInput = {
   baseSkillId: string;
   description?: string;
   promptTemplate?: string;
-  requiredTools?: string[];
-  sourceMemoryIds?: string[];
+  requiredTools?: Array<string>;
+  sourceMemoryIds?: Array<string>;
   version?: string;
 };
 
@@ -334,7 +334,7 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
       return transitionSkillStatus(dependencies.repositories, now, caller, rawId, "draft", "approved", rawReviewNotes);
     },
 
-    auditEvents(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlAuditEvent[] {
+    auditEvents(rawInput: unknown, caller: GraphqlCallerIdentity): Array<GraphqlAuditEvent> {
       const input = parseWithSchema<ParsedListAuditEventsInput>(listAuditEventsInputSchema, rawInput);
       const requestedLimit = input.limit ?? DEFAULT_LIST_LIMIT;
 
@@ -547,7 +547,7 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
       });
     },
 
-    enqueueMemoryIndexingJobs(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlJobRun[] {
+    enqueueMemoryIndexingJobs(rawInput: unknown, caller: GraphqlCallerIdentity): Array<GraphqlJobRun> {
       const input = parseWithSchema<ParsedEnqueueMemoryIndexingJobsInput>(
         enqueueMemoryIndexingJobsInputSchema,
         rawInput,
@@ -610,7 +610,7 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
       return canAccessJobRun(job, dependencies.repositories, caller) ? job : null;
     },
 
-    jobRuns(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlJobRun[] {
+    jobRuns(rawInput: unknown, caller: GraphqlCallerIdentity): Array<GraphqlJobRun> {
       const input = parseWithSchema<ParsedListJobRunsInput>(listJobRunsInputSchema, rawInput);
       const requestedLimit = input.limit ?? DEFAULT_LIST_LIMIT;
 
@@ -663,7 +663,7 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
       return canAccessMemoryConflict(conflict, dependencies.repositories, caller) ? conflict : null;
     },
 
-    memoryConflicts(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlMemoryConflict[] {
+    memoryConflicts(rawInput: unknown, caller: GraphqlCallerIdentity): Array<GraphqlMemoryConflict> {
       const input = parseWithSchema<ParsedListMemoryConflictsInput>(listMemoryConflictsInputSchema, rawInput);
       const requestedLimit = input.limit ?? DEFAULT_LIST_LIMIT;
 
@@ -683,7 +683,7 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
         .filter((conflict) => canAccessMemoryConflict(conflict, dependencies.repositories, caller));
     },
 
-    memoryArtifacts(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlMemoryArtifact[] {
+    memoryArtifacts(rawInput: unknown, caller: GraphqlCallerIdentity): Array<GraphqlMemoryArtifact> {
       const input = parseWithSchema<ParsedListMemoryArtifactsInput>(listMemoryArtifactsInputSchema, rawInput);
       const requestedLimit = input.limit ?? DEFAULT_LIST_LIMIT;
 
@@ -729,7 +729,7 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
         : null;
     },
 
-    retrievalTraces(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlRetrievalTrace[] {
+    retrievalTraces(rawInput: unknown, caller: GraphqlCallerIdentity): Array<GraphqlRetrievalTrace> {
       const input = parseWithSchema<ParsedListRetrievalTracesInput>(listRetrievalTracesInputSchema, rawInput);
       const requestedLimit = input.limit ?? DEFAULT_LIST_LIMIT;
 
@@ -749,7 +749,7 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
         .map((trace) => toGraphqlRetrievalTrace(trace, dependencies.repositories, caller));
     },
 
-    async searchMemories(rawInput: unknown, caller: GraphqlCallerIdentity): Promise<GraphqlMemory[]> {
+    async searchMemories(rawInput: unknown, caller: GraphqlCallerIdentity): Promise<Array<GraphqlMemory>> {
       const input = parseWithSchema<ParsedSearchMemoriesInput>(searchMemoriesInputSchema, rawInput);
       const requestedLimit = input.limit ?? DEFAULT_LIST_LIMIT;
 
@@ -802,7 +802,7 @@ export function createMemoraGraphqlServices(dependencies: MemoraGraphqlDependenc
       return canAccessSkill(skill, caller) ? skill : null;
     },
 
-    skills(rawInput: unknown, caller: GraphqlCallerIdentity): GraphqlSkill[] {
+    skills(rawInput: unknown, caller: GraphqlCallerIdentity): Array<GraphqlSkill> {
       const input = parseWithSchema<ParsedListSkillsInput>(listSkillsInputSchema, rawInput);
       const requestedLimit = input.limit ?? DEFAULT_LIST_LIMIT;
 
@@ -1295,7 +1295,7 @@ function createRootValue(services: MemoraGraphqlServices): Record<string, unknow
   };
 }
 
-function ensureCandidateContentIsSafe(...values: string[]): void {
+function ensureCandidateContentIsSafe(...values: Array<string>): void {
   const joinedContent = values.join("\n");
 
   for (const pattern of SENSITIVE_CONTENT_PATTERNS) {
@@ -1329,8 +1329,8 @@ function hydrateRetrievalSearchResults(
   repositories: ApiRepositories,
   caller: GraphqlCallerIdentity,
   input: ParsedSearchMemoriesInput,
-  results: readonly SearchMemoryResult[],
-): GraphqlMemory[] {
+  results: ReadonlyArray<SearchMemoryResult>,
+): Array<GraphqlMemory> {
   const orderedMemoryIds = [...new Set(results.map((result) => result.memoryId))];
 
   if (orderedMemoryIds.length === 0) {
@@ -1527,7 +1527,7 @@ function parseOptionalReviewNotes(value: unknown): string | undefined {
   return trimmedValue.length > 0 ? trimmedValue : undefined;
 }
 
-function parseCommaSeparatedList(value: string | undefined): string[] {
+function parseCommaSeparatedList(value: string | undefined): Array<string> {
   if (!value) {
     return [];
   }
@@ -1956,7 +1956,7 @@ function recordSkillAuditEvent(
 
 function assertSkillSourceMemoriesAccessible(
   repositories: ApiRepositories,
-  sourceMemoryIds: readonly string[] | undefined,
+  sourceMemoryIds: ReadonlyArray<string> | undefined,
   caller: GraphqlCallerIdentity,
 ): void {
   if (!sourceMemoryIds) {
@@ -1974,7 +1974,7 @@ function assertSkillSourceMemoriesAccessible(
   }
 }
 
-function chooseNextSkillVersion(baseVersion: string, existingSkills: readonly PersistedSkill[]): string {
+function chooseNextSkillVersion(baseVersion: string, existingSkills: ReadonlyArray<PersistedSkill>): string {
   const usedVersions = new Set(existingSkills.map((skill) => skill.version));
   let candidateVersion = incrementPatchVersion(baseVersion);
 
@@ -2101,7 +2101,7 @@ type ZodLikeIssue = {
 };
 
 type ZodLikeError = {
-  issues: ZodLikeIssue[];
+  issues: Array<ZodLikeIssue>;
   name: string;
 };
 

@@ -44,7 +44,7 @@ const JOB_RUN_COLUMNS = `
 export type JobRunRepository = {
   createJobRun(input: CreateJobRunInput): PersistedJobRun;
   getJobRunById(id: string): PersistedJobRun | null;
-  listJobRuns(options?: ListJobRunsOptions): PersistedJobRun[];
+  listJobRuns(options?: ListJobRunsOptions): Array<PersistedJobRun>;
   updateJobRunStatus(input: UpdateJobRunStatusInput): PersistedJobRun | null;
 };
 
@@ -113,9 +113,9 @@ export function createJobRunRepository(connection: SQLiteConnection): JobRunRepo
       const row = selectJobRunById.get<JobRunRow>(id);
       return row ? mapJobRunRow(row) : null;
     },
-    listJobRuns(options: ListJobRunsOptions = {}): PersistedJobRun[] {
-      const filters: string[] = [];
-      const parameters: SQLiteParameter[] = [];
+    listJobRuns(options: ListJobRunsOptions = {}): Array<PersistedJobRun> {
+      const filters: Array<string> = [];
+      const parameters: Array<SQLiteParameter> = [];
 
       addStringFilter(filters, parameters, "team_id", options.teamId, "teamId");
       addStringFilter(filters, parameters, "project_id", options.projectId, "projectId");
@@ -187,8 +187,8 @@ function validateJobRunInput(input: CreateJobRunInput): void {
 }
 
 function addStringFilter(
-  filters: string[],
-  parameters: SQLiteParameter[],
+  filters: Array<string>,
+  parameters: Array<SQLiteParameter>,
   columnName: string,
   value: string | undefined,
   fieldName: string,

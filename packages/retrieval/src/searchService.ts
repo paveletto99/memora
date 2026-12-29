@@ -18,7 +18,7 @@ export function createHybridMemorySearchService(
   options: MemorySearchServiceOptions = {},
 ): MemorySearchService {
   return {
-    async searchMemories(input: SearchMemoriesRequest): Promise<readonly SearchMemoryResult[]> {
+    async searchMemories(input: SearchMemoriesRequest): Promise<ReadonlyArray<SearchMemoryResult>> {
       validateSearchMemoriesRequest(input);
 
       if (input.status && input.status !== "approved" && input.status !== "deprecated") {
@@ -59,10 +59,10 @@ export function createHybridMemorySearchService(
 }
 
 function createRankedLists(
-  lexicalResults: readonly LexicalSearchHit[],
-  denseResults: readonly DenseSearchHit[],
+  lexicalResults: ReadonlyArray<LexicalSearchHit>,
+  denseResults: ReadonlyArray<DenseSearchHit>,
   weights: { dense: number; lexical: number },
-): readonly RankedList[] {
+): ReadonlyArray<RankedList> {
   return [
     {
       items: lexicalResults.map(toRankedItem),

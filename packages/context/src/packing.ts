@@ -41,9 +41,9 @@ export function truncateExcerpt(text: string, maxLength: number): string {
  * Sort candidates by memory type priority and RRF score.
  */
 export function sortCandidatesByPriority(
-  candidates: HydratedRetrievalCandidate[],
-  priorityOrder: readonly MemoryType[] = DEFAULT_MEMORY_TYPE_PRIORITY,
-): HydratedRetrievalCandidate[] {
+  candidates: Array<HydratedRetrievalCandidate>,
+  priorityOrder: ReadonlyArray<MemoryType> = DEFAULT_MEMORY_TYPE_PRIORITY,
+): Array<HydratedRetrievalCandidate> {
   const priorityMap = new Map(priorityOrder.map((type, idx) => [type, idx]));
 
   return [...candidates].sort((a, b) => {
@@ -63,8 +63,8 @@ export function sortCandidatesByPriority(
 /**
  * Deduplicate candidates, keeping the highest scoring occurrence.
  */
-export function deduplicateCandidates(candidates: HydratedRetrievalCandidate[]): {
-  deduplicated: HydratedRetrievalCandidate[];
+export function deduplicateCandidates(candidates: Array<HydratedRetrievalCandidate>): {
+  deduplicated: Array<HydratedRetrievalCandidate>;
   duplicateCount: number;
 } {
   const seen = new Map<string, HydratedRetrievalCandidate>();
@@ -86,10 +86,10 @@ export function deduplicateCandidates(candidates: HydratedRetrievalCandidate[]):
  * Filter candidates based on packing options.
  */
 export function filterCandidates(
-  candidates: HydratedRetrievalCandidate[],
+  candidates: Array<HydratedRetrievalCandidate>,
   options: ContextPackingOptions,
 ): {
-  filtered: HydratedRetrievalCandidate[];
+  filtered: Array<HydratedRetrievalCandidate>;
   staleCount: number;
   unauthorizedCount: number;
 } {
@@ -127,10 +127,10 @@ export function filterCandidates(
  * Pack candidates into a token budget, returning those that fit.
  */
 export function packWithinTokenBudget(
-  candidates: HydratedRetrievalCandidate[],
+  candidates: Array<HydratedRetrievalCandidate>,
   options: ContextPackingOptions,
 ): {
-  packed: HydratedRetrievalCandidate[];
+  packed: Array<HydratedRetrievalCandidate>;
   droppedForBudget: number;
   estimatedTokens: number;
 } {
@@ -138,7 +138,7 @@ export function packWithinTokenBudget(
   const maxMemories = options.maxMemories ?? 10;
   const maxExcerptLength = options.maxExcerptLength ?? 500;
 
-  const packed: HydratedRetrievalCandidate[] = [];
+  const packed: Array<HydratedRetrievalCandidate> = [];
   let totalTokens = 0;
   let droppedForBudget = 0;
 

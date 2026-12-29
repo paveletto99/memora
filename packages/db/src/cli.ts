@@ -20,7 +20,7 @@ type CliOptions = {
   dryRun: boolean;
 };
 
-function parseCliOptions(arguments_: string[]): CliOptions {
+function parseCliOptions(arguments_: Array<string>): CliOptions {
   const options: CliOptions = {
     command: "migrate",
     databasePath:

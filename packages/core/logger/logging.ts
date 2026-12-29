@@ -197,12 +197,12 @@ export type LogContexts = Record<string, Record<string, unknown>>;
 export interface BaseLogOptions {
   contexts?: LogContexts;
   extra?: LogContext;
-  loggerScope?: string | readonly string[];
+  loggerScope?: string | ReadonlyArray<string>;
 }
 
 export type LogOptions = BaseLogOptions;
 
-export function getLogger(scope: string | readonly string[], defaults?: LogContext): Logger {
+export function getLogger(scope: string | ReadonlyArray<string>, defaults?: LogContext): Logger {
   const category = typeof scope === "string" ? [scope] : scope;
   const logger = getLogTapeLogger([...ROOT_LOG_CATEGORY, ...category]);
 
@@ -211,7 +211,7 @@ export function getLogger(scope: string | readonly string[], defaults?: LogConte
 interface ParsedBaseOptions {
   contexts?: LogContexts;
   extra?: LogContext;
-  loggerScope?: string | readonly string[];
+  loggerScope?: string | ReadonlyArray<string>;
 }
 
 interface SerializedError {
@@ -337,7 +337,7 @@ function serializeError(value: unknown, depth = 0): SerializedError {
 
 export const logger = getLogger([]);
 
-const DEFAULT_LOGGER_SCOPE: readonly string[] = [];
+const DEFAULT_LOGGER_SCOPE: ReadonlyArray<string> = [];
 
 function buildLogProperties(
   level: LogLevel,

@@ -5,8 +5,8 @@ import { AlertTriangle, Check, ExternalLink, FileText, MoreVertical, Pencil, X }
 import Pill from "./Pill.svelte";
 
 type Props = {
-  candidates: ReviewCandidate[];
-  conflicts: MemoryConflict[];
+  candidates: Array<ReviewCandidate>;
+  conflicts: Array<MemoryConflict>;
   selectedCandidate: ReviewCandidate;
   onSelectCandidate: (candidateId: string) => void;
   onOpenArtifact: (artifactId: string) => void;

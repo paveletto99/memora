@@ -1,7 +1,7 @@
 import type { RetrievalEvaluationItem, RetrievalEvaluationMetrics, RetrievalEvaluationOptions } from "./types.js";
 
 export function evaluateRetrievalRanking(
-  results: readonly RetrievalEvaluationItem[],
+  results: ReadonlyArray<RetrievalEvaluationItem>,
   options: RetrievalEvaluationOptions,
 ): RetrievalEvaluationMetrics {
   const k = normalizePositiveInteger(options.k ?? (results.length || 1), "k");
@@ -18,7 +18,7 @@ export function evaluateRetrievalRanking(
 }
 
 export function calculatePrecisionAtK(
-  results: readonly RetrievalEvaluationItem[],
+  results: ReadonlyArray<RetrievalEvaluationItem>,
   relevantIds: ReadonlySet<string>,
 ): number {
   if (results.length === 0) {
@@ -29,7 +29,7 @@ export function calculatePrecisionAtK(
 }
 
 export function calculateRecallAtK(
-  results: readonly RetrievalEvaluationItem[],
+  results: ReadonlyArray<RetrievalEvaluationItem>,
   relevantIds: ReadonlySet<string>,
 ): number {
   if (relevantIds.size === 0) {
@@ -40,7 +40,7 @@ export function calculateRecallAtK(
 }
 
 export function calculateMeanReciprocalRank(
-  results: readonly RetrievalEvaluationItem[],
+  results: ReadonlyArray<RetrievalEvaluationItem>,
   relevantIds: ReadonlySet<string>,
 ): number {
   const firstRelevantIndex = results.findIndex((result) => relevantIds.has(result.id));
@@ -53,7 +53,7 @@ export function calculateMeanReciprocalRank(
 }
 
 export function calculateNdcgAtK(
-  results: readonly RetrievalEvaluationItem[],
+  results: ReadonlyArray<RetrievalEvaluationItem>,
   relevantIds: ReadonlySet<string>,
 ): number {
   if (results.length === 0 || relevantIds.size === 0) {
@@ -76,7 +76,7 @@ export function calculateNdcgAtK(
   return roundMetric(dcg / idealDcg);
 }
 
-export function calculateDuplicateRate(results: readonly RetrievalEvaluationItem[]): number {
+export function calculateDuplicateRate(results: ReadonlyArray<RetrievalEvaluationItem>): number {
   if (results.length === 0) {
     return 0;
   }
@@ -86,7 +86,10 @@ export function calculateDuplicateRate(results: readonly RetrievalEvaluationItem
   return roundMetric((results.length - uniqueIds.size) / results.length);
 }
 
-function countRelevantResults(results: readonly RetrievalEvaluationItem[], relevantIds: ReadonlySet<string>): number {
+function countRelevantResults(
+  results: ReadonlyArray<RetrievalEvaluationItem>,
+  relevantIds: ReadonlySet<string>,
+): number {
   return results.filter((result) => relevantIds.has(result.id)).length;
 }
 

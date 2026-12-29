@@ -89,7 +89,7 @@ const demoSources: Record<string, DemoSource> = {
   },
 };
 
-const demoMemories: readonly DemoMemory[] = [
+const demoMemories: ReadonlyArray<DemoMemory> = [
   {
     body: [
       "Use TypeScript strictness as the first line of defense for repository contracts. Keep public package boundaries explicitly typed, prefer discriminated unions for lifecycle state, and validate external input with Zod before it enters domain logic.",
@@ -385,7 +385,7 @@ async function main(): Promise<void> {
   }
 }
 
-function parseOptions(arguments_: readonly string[], environment: NodeJS.ProcessEnv): SeedOptions {
+function parseOptions(arguments_: ReadonlyArray<string>, environment: NodeJS.ProcessEnv): SeedOptions {
   const options: SeedOptions = {
     createdBy: environment.MEMORA_DEMO_CREATED_BY ?? environment.MEMORA_USER_ID ?? DEFAULT_USER_ID,
     databasePath:
@@ -452,7 +452,7 @@ function artifactIdFor(memory: DemoMemory): string {
   return memory.id.replace("demo-memory-", "demo-artifact-");
 }
 
-function chunkMemory(memory: DemoMemory, options: SeedOptions): string[] {
+function chunkMemory(memory: DemoMemory, options: SeedOptions): Array<string> {
   return [
     [
       `Title: ${memory.title}`,

@@ -27,7 +27,7 @@ export type Memory = {
   status: MemoryStatus;
   summary: string;
   supersedesMemoryId?: string;
-  tags: string[];
+  tags: Array<string>;
   teamId: string;
   title: string;
   type: MemoryType;
@@ -41,8 +41,8 @@ export type RetrieveMemoryInput = {
     updatedAfter?: string;
   };
   maxItems?: number;
-  memoryTypes?: MemoryType[];
-  projectIds?: string[];
+  memoryTypes?: Array<MemoryType>;
+  projectIds?: Array<string>;
   query: string;
   teamId: string;
 };
@@ -87,18 +87,18 @@ export type MemoryConflict = {
 };
 
 export type ContextPacket = {
-  conflicts: MemoryConflict[];
-  memories: RetrievedMemory[];
+  conflicts: Array<MemoryConflict>;
+  memories: Array<RetrievedMemory>;
   omitted: {
     duplicate: number;
     lowScore: number;
     stale: number;
     unauthorized: number;
   };
-  promptHints: string[];
+  promptHints: Array<string>;
   query: string;
   scope: {
-    projectIds?: string[];
+    projectIds?: Array<string>;
     teamId: string;
   };
 };
@@ -113,21 +113,21 @@ export type RetrievalIntent =
   | "conflict_check";
 
 export type RetrievalScope = {
-  projectIds?: string[];
+  projectIds?: Array<string>;
   teamId: string;
   userId?: string;
 };
 
 export type QueryFeatures = {
-  codeSymbols: string[];
-  desiredMemoryTypes?: MemoryType[];
-  entities: string[];
-  exactTerms: string[];
+  codeSymbols: Array<string>;
+  desiredMemoryTypes?: Array<MemoryType>;
+  entities: Array<string>;
+  exactTerms: Array<string>;
   exactnessScore: number;
   intent: RetrievalIntent;
-  issueIds: string[];
-  projectHints: string[];
-  quotedTerms: string[];
+  issueIds: Array<string>;
+  projectHints: Array<string>;
+  quotedTerms: Array<string>;
   semanticScore: number;
 };
 
@@ -146,7 +146,7 @@ export type RankedItem = {
 export type RankedListName = "lexical" | "dense";
 
 export type RankedList = {
-  items: readonly RankedItem[];
+  items: ReadonlyArray<RankedItem>;
   name: RankedListName;
   weight: number;
 };
@@ -154,7 +154,7 @@ export type RankedList = {
 export type LexicalSearchRequest = {
   includeDeprecated?: boolean;
   limit: number;
-  memoryTypes?: MemoryType[];
+  memoryTypes?: Array<MemoryType>;
   query: string;
   scope: RetrievalScope;
   updatedAfter?: string;
@@ -174,10 +174,10 @@ export type LexicalSearchHit = {
 export type LexicalMemoryChunkSearchOptions = {
   limit?: number;
   memoryStatus?: MemoryStatus;
-  memoryStatuses?: readonly MemoryStatus[];
-  memoryTypes?: readonly MemoryType[];
+  memoryStatuses?: ReadonlyArray<MemoryStatus>;
+  memoryTypes?: ReadonlyArray<MemoryType>;
   projectId?: string;
-  projectIds?: readonly string[];
+  projectIds?: ReadonlyArray<string>;
   teamId: string;
   updatedAfter?: string;
 };
@@ -192,7 +192,7 @@ export type LexicalMemoryChunkSearchRepository = {
   searchMemoryChunksLexical(
     query: string,
     options: LexicalMemoryChunkSearchOptions,
-  ): readonly LexicalMemoryChunkSearchResult[];
+  ): ReadonlyArray<LexicalMemoryChunkSearchResult>;
 };
 
 export type DenseSearchHit = {
@@ -203,7 +203,7 @@ export type DenseSearchHit = {
   score: number;
 };
 
-export type DenseEmbedding = Float32Array | readonly number[];
+export type DenseEmbedding = Float32Array | ReadonlyArray<number>;
 
 export type DenseEmbeddingRequest = {
   embeddingModel: string;
@@ -218,10 +218,10 @@ export type DenseMemoryChunkVectorSearchOptions = {
   embeddingModel: string;
   limit?: number;
   memoryStatus?: MemoryStatus;
-  memoryStatuses?: readonly MemoryStatus[];
-  memoryTypes?: readonly MemoryType[];
+  memoryStatuses?: ReadonlyArray<MemoryStatus>;
+  memoryTypes?: ReadonlyArray<MemoryType>;
   projectId?: string;
-  projectIds?: readonly string[];
+  projectIds?: ReadonlyArray<string>;
   teamId: string;
   updatedAfter?: string;
 };
@@ -238,7 +238,7 @@ export type DenseMemoryChunkVectorSearchRepository = {
   searchMemoryChunksVector(
     queryEmbedding: DenseEmbedding,
     options: DenseMemoryChunkVectorSearchOptions,
-  ): readonly DenseMemoryChunkVectorSearchResult[];
+  ): ReadonlyArray<DenseMemoryChunkVectorSearchResult>;
 };
 
 export type DenseRetrieverOptions = {
@@ -264,16 +264,16 @@ export type HydratedRetrievalCandidate = {
 };
 
 export type RetrievalDiagnostics = {
-  denseResultIds: string[];
-  fusedResultIds: string[];
-  lexicalResultIds: string[];
+  denseResultIds: Array<string>;
+  fusedResultIds: Array<string>;
+  lexicalResultIds: Array<string>;
   omitted: ContextPacket["omitted"];
 };
 
 export type SearchMemoriesRequest = {
   limit: number;
-  memoryTypes?: MemoryType[];
-  projectIds?: string[];
+  memoryTypes?: Array<MemoryType>;
+  projectIds?: Array<string>;
   query: string;
   scope: RetrievalScope;
   status?: MemoryStatus;
@@ -302,7 +302,7 @@ export type CandidateHydrationChunk = {
 export type CandidateHydrationChunkRepository = {
   listMemoryChunksByMemoryId(input: {
     memoryId: string;
-  }): readonly CandidateHydrationChunk[] | Promise<readonly CandidateHydrationChunk[]>;
+  }): ReadonlyArray<CandidateHydrationChunk> | Promise<ReadonlyArray<CandidateHydrationChunk>>;
 };
 
 export type CandidateHydrationDependencies = {
@@ -323,9 +323,9 @@ export type ConflictDetectionOptions = {
 };
 
 export type RetrievalDiagnosticsInput = {
-  denseResults: readonly DenseSearchHit[];
-  fusedResults: readonly FusedSearchHit[];
-  lexicalResults: readonly LexicalSearchHit[];
+  denseResults: ReadonlyArray<DenseSearchHit>;
+  fusedResults: ReadonlyArray<FusedSearchHit>;
+  lexicalResults: ReadonlyArray<LexicalSearchHit>;
   omitted?: Partial<ContextPacket["omitted"]>;
 };
 
@@ -336,7 +336,7 @@ export type RetrievalEvaluationItem = {
 
 export type RetrievalEvaluationOptions = {
   k?: number;
-  relevantIds: readonly string[];
+  relevantIds: ReadonlyArray<string>;
 };
 
 export type RetrievalEvaluationMetrics = {
@@ -348,8 +348,8 @@ export type RetrievalEvaluationMetrics = {
 };
 
 export type RetrievalContextBuilderInput = {
-  candidates: readonly HydratedRetrievalCandidate[];
-  conflicts: readonly MemoryConflict[];
+  candidates: ReadonlyArray<HydratedRetrievalCandidate>;
+  conflicts: ReadonlyArray<MemoryConflict>;
   diagnostics: RetrievalDiagnostics;
   features: QueryFeatures;
   includeDeprecated?: boolean;
@@ -399,43 +399,43 @@ export interface RetrievalWeightChooser {
 }
 
 export interface LexicalRetriever {
-  searchLexically(input: LexicalSearchRequest): Promise<readonly LexicalSearchHit[]>;
+  searchLexically(input: LexicalSearchRequest): Promise<ReadonlyArray<LexicalSearchHit>>;
 }
 
 export interface DenseRetriever {
-  searchDensely(input: DenseSearchRequest): Promise<readonly DenseSearchHit[]>;
+  searchDensely(input: DenseSearchRequest): Promise<ReadonlyArray<DenseSearchHit>>;
 }
 
 export interface RankFusionEngine {
   fuse(
-    rankedLists: readonly RankedList[],
+    rankedLists: ReadonlyArray<RankedList>,
     options?: { k?: number },
-  ): Promise<readonly FusedSearchHit[]> | readonly FusedSearchHit[];
+  ): Promise<ReadonlyArray<FusedSearchHit>> | ReadonlyArray<FusedSearchHit>;
 }
 
 export interface CandidateHydrator {
   hydrateCandidates(
-    input: readonly FusedSearchHit[],
+    input: ReadonlyArray<FusedSearchHit>,
     options?: { limit?: number },
-  ): Promise<readonly HydratedRetrievalCandidate[]>;
+  ): Promise<ReadonlyArray<HydratedRetrievalCandidate>>;
 }
 
 export type RetrievalCandidateFilterInput = {
   includeDeprecated?: boolean;
-  memoryTypes?: readonly MemoryType[];
+  memoryTypes?: ReadonlyArray<MemoryType>;
   query: string;
   scope: RetrievalScope;
   updatedAfter?: string;
 };
 
 export type RetrievalCandidateFilterResult = {
-  candidates: readonly HydratedRetrievalCandidate[];
+  candidates: ReadonlyArray<HydratedRetrievalCandidate>;
   omitted?: Partial<ContextPacket["omitted"]>;
 };
 
 export interface RetrievalCandidateFilter {
   filterCandidates(
-    candidates: readonly HydratedRetrievalCandidate[],
+    candidates: ReadonlyArray<HydratedRetrievalCandidate>,
     input: RetrievalCandidateFilterInput,
   ): Promise<RetrievalCandidateFilterResult> | RetrievalCandidateFilterResult;
 }
@@ -456,23 +456,23 @@ export interface RetrievalTraceRecorder {
 export interface CandidateReranker {
   rerank(
     query: string,
-    candidates: readonly HydratedRetrievalCandidate[],
+    candidates: ReadonlyArray<HydratedRetrievalCandidate>,
     features: QueryFeatures,
-  ): Promise<readonly HydratedRetrievalCandidate[]>;
+  ): Promise<ReadonlyArray<HydratedRetrievalCandidate>>;
 }
 
 export interface MemoryDeduper {
   dedupeByMemory(
-    candidates: readonly HydratedRetrievalCandidate[],
+    candidates: ReadonlyArray<HydratedRetrievalCandidate>,
     options?: DeduplicateByMemoryOptions,
-  ): Promise<readonly HydratedRetrievalCandidate[]> | readonly HydratedRetrievalCandidate[];
+  ): Promise<ReadonlyArray<HydratedRetrievalCandidate>> | ReadonlyArray<HydratedRetrievalCandidate>;
 }
 
 export interface MemoryConflictDetector {
   detectConflicts(
-    memories: readonly ConflictDetectionInput[],
+    memories: ReadonlyArray<ConflictDetectionInput>,
     options?: ConflictDetectionOptions,
-  ): Promise<readonly MemoryConflict[]> | readonly MemoryConflict[];
+  ): Promise<ReadonlyArray<MemoryConflict>> | ReadonlyArray<MemoryConflict>;
 }
 
 export interface MemoryRetrievalService {
@@ -494,5 +494,5 @@ export type MemorySearchServiceOptions = {
 };
 
 export interface MemorySearchService {
-  searchMemories(input: SearchMemoriesRequest): Promise<readonly SearchMemoryResult[]>;
+  searchMemories(input: SearchMemoriesRequest): Promise<ReadonlyArray<SearchMemoryResult>>;
 }

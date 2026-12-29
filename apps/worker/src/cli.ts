@@ -74,7 +74,7 @@ function createFileArtifactTextStore(rootDirectory: string): ArtifactTextStore {
   };
 }
 
-function resolveJobId(argv: string[], environment: NodeJS.ProcessEnv): string | undefined {
+function resolveJobId(argv: Array<string>, environment: NodeJS.ProcessEnv): string | undefined {
   const positionalJobId = argv[2] && argv[2] !== "--queue" ? argv[2] : undefined;
   return positionalJobId ?? environment.MEMORA_WORKER_JOB_ID;
 }

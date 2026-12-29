@@ -5,9 +5,9 @@ import { CheckCircle2, FileText, Layers3, Link2, Play, ScrollText } from "lucide
 import Pill from "./Pill.svelte";
 
 type Props = {
-  artifacts: MemoryArtifact[];
-  candidates: ReviewCandidate[];
-  memories: ApprovedMemory[];
+  artifacts: Array<MemoryArtifact>;
+  candidates: Array<ReviewCandidate>;
+  memories: Array<ApprovedMemory>;
   selectedArtifact: MemoryArtifact;
   onSelectArtifact: (artifactId: string) => void;
   onOpenCandidate: (candidateId: string) => void;

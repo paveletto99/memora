@@ -43,7 +43,7 @@ const MEMORY_CONFLICT_COLUMNS = `
 export type MemoryConflictRepository = {
   createMemoryConflict(input: CreateMemoryConflictInput): PersistedMemoryConflict;
   getMemoryConflictById(id: string): PersistedMemoryConflict | null;
-  listMemoryConflicts(options?: ListMemoryConflictsOptions): PersistedMemoryConflict[];
+  listMemoryConflicts(options?: ListMemoryConflictsOptions): Array<PersistedMemoryConflict>;
   updateMemoryConflictStatus(input: UpdateMemoryConflictStatusInput): PersistedMemoryConflict | null;
 };
 
@@ -108,9 +108,9 @@ export function createMemoryConflictRepository(connection: SQLiteConnection): Me
       const row = selectMemoryConflictById.get<MemoryConflictRow>(id);
       return row ? mapMemoryConflictRow(row) : null;
     },
-    listMemoryConflicts(options: ListMemoryConflictsOptions = {}): PersistedMemoryConflict[] {
-      const filters: string[] = [];
-      const parameters: SQLiteParameter[] = [];
+    listMemoryConflicts(options: ListMemoryConflictsOptions = {}): Array<PersistedMemoryConflict> {
+      const filters: Array<string> = [];
+      const parameters: Array<SQLiteParameter> = [];
 
       addStringFilter(filters, parameters, "team_id", options.teamId, "teamId");
       addStringFilter(filters, parameters, "project_id", options.projectId, "projectId");
@@ -180,8 +180,8 @@ function validateMemoryConflictInput(input: CreateMemoryConflictInput): void {
 }
 
 function addStringFilter(
-  filters: string[],
-  parameters: SQLiteParameter[],
+  filters: Array<string>,
+  parameters: Array<SQLiteParameter>,
   columnName: string,
   value: string | undefined,
   fieldName: string,

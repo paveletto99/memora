@@ -1,21 +1,21 @@
 import { MemoraDomainError } from "./errors.js";
 import type { MemoryStatus, SkillStatus } from "./types.js";
 
-const MEMORY_STATUS_TRANSITIONS: Readonly<Record<MemoryStatus, readonly MemoryStatus[]>> = {
+const MEMORY_STATUS_TRANSITIONS: Readonly<Record<MemoryStatus, ReadonlyArray<MemoryStatus>>> = {
   approved: ["deprecated"],
   deprecated: [],
   draft: ["approved", "rejected"],
   rejected: [],
 };
 
-const SKILL_STATUS_TRANSITIONS: Readonly<Record<SkillStatus, readonly SkillStatus[]>> = {
+const SKILL_STATUS_TRANSITIONS: Readonly<Record<SkillStatus, ReadonlyArray<SkillStatus>>> = {
   approved: ["deprecated"],
   deprecated: [],
   draft: ["approved", "rejected"],
   rejected: [],
 };
 
-export function getValidMemoryStatusTransitions(status: MemoryStatus): readonly MemoryStatus[] {
+export function getValidMemoryStatusTransitions(status: MemoryStatus): ReadonlyArray<MemoryStatus> {
   return MEMORY_STATUS_TRANSITIONS[status];
 }
 
@@ -32,7 +32,7 @@ export function assertValidMemoryStatusTransition(from: MemoryStatus, to: Memory
   }
 }
 
-export function getValidSkillStatusTransitions(status: SkillStatus): readonly SkillStatus[] {
+export function getValidSkillStatusTransitions(status: SkillStatus): ReadonlyArray<SkillStatus> {
   return SKILL_STATUS_TRANSITIONS[status];
 }
 

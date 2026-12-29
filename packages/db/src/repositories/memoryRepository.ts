@@ -60,7 +60,7 @@ export type MemoryRepository = {
   createMemory(input: CreateMemoryInput): PersistedMemory;
   createMemoryCandidate(input: CreateMemoryCandidateInput): PersistedMemory;
   getMemoryById(id: string): PersistedMemory | null;
-  listMemories(options?: ListMemoriesOptions): PersistedMemory[];
+  listMemories(options?: ListMemoriesOptions): Array<PersistedMemory>;
   updateMemoryCandidate(input: UpdateMemoryCandidateInput): PersistedMemory | null;
   updateMemoryStatus(input: UpdateMemoryStatusInput): PersistedMemory | null;
 };
@@ -154,9 +154,9 @@ export function createMemoryRepository(connection: SQLiteConnection): MemoryRepo
 
       return row ? mapMemoryRow(row) : null;
     },
-    listMemories(options: ListMemoriesOptions = {}): PersistedMemory[] {
-      const filters: string[] = [];
-      const parameters: SQLiteParameter[] = [];
+    listMemories(options: ListMemoriesOptions = {}): Array<PersistedMemory> {
+      const filters: Array<string> = [];
+      const parameters: Array<SQLiteParameter> = [];
 
       if (options.teamId) {
         assertNonEmptyString(options.teamId, "teamId");

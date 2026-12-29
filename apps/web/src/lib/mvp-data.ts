@@ -47,7 +47,7 @@ export type ReviewCandidate = {
     label: string;
     level: RiskLevel;
   }>;
-  possibleConflictIds: string[];
+  possibleConflictIds: Array<string>;
   reviewerNotes: string;
 };
 
@@ -83,7 +83,7 @@ export type ApprovedMemory = {
   projectId?: string;
   sourceArtifactId: string;
   sourceSpan: string;
-  tags: string[];
+  tags: Array<string>;
   updatedAt: string;
 };
 
@@ -108,8 +108,8 @@ export type SkillDraft = {
   version: string;
   description: string;
   promptTemplate: string;
-  requiredTools: string[];
-  sourceMemoryIds: string[];
+  requiredTools: Array<string>;
+  sourceMemoryIds: Array<string>;
   ownerTeamId: string;
   projectId?: string;
   parentSkillId: string;
@@ -147,11 +147,11 @@ export type RetrievalTrace = {
   query: string;
   callerUserId: string;
   teamId: string;
-  projectIds: string[];
-  lexicalResultIds: string[];
-  denseResultIds: string[];
-  fusedResultIds: string[];
-  finalMemoryIds: string[];
+  projectIds: Array<string>;
+  lexicalResultIds: Array<string>;
+  denseResultIds: Array<string>;
+  fusedResultIds: Array<string>;
+  finalMemoryIds: Array<string>;
   omitted: {
     lowScore: number;
     unauthorized: number;
@@ -209,15 +209,15 @@ export type MvpData = {
     draftSkills: number;
     workerJobs: number;
   };
-  candidates: ReviewCandidate[];
-  artifacts: MemoryArtifact[];
-  approvedMemories: ApprovedMemory[];
-  conflicts: MemoryConflict[];
-  skills: SkillDraft[];
-  searchResults: SearchResult[];
-  traces: RetrievalTrace[];
-  auditEvents: AuditEvent[];
-  jobs: WorkerJob[];
+  candidates: Array<ReviewCandidate>;
+  artifacts: Array<MemoryArtifact>;
+  approvedMemories: Array<ApprovedMemory>;
+  conflicts: Array<MemoryConflict>;
+  skills: Array<SkillDraft>;
+  searchResults: Array<SearchResult>;
+  traces: Array<RetrievalTrace>;
+  auditEvents: Array<AuditEvent>;
+  jobs: Array<WorkerJob>;
 };
 
 export function createEditorDraft(candidate: ReviewCandidate): EditorDraft {

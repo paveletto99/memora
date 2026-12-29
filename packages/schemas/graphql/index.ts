@@ -192,7 +192,7 @@ export const listAuditEventsInputSchema = z.object({
 });
 
 export type GraphqlCallerIdentity = {
-  projectIds: readonly string[];
+  projectIds: ReadonlyArray<string>;
   teamId?: string;
   userId: string;
 };
@@ -282,9 +282,9 @@ export type GraphqlSkill = {
   parentSkillId: string;
   projectId?: string;
   promptTemplate: string;
-  requiredTools: string[];
+  requiredTools: Array<string>;
   reviewNotes?: string;
-  sourceMemoryIds: string[];
+  sourceMemoryIds: Array<string>;
   status: SkillStatus;
   supersedesSkillId?: string;
   updatedAt: string;
@@ -294,12 +294,12 @@ export type GraphqlSkill = {
 export type GraphqlRetrievalTrace = {
   callerUserId: string;
   createdAt: string;
-  denseResultIds: string[];
-  finalMemoryIds: string[];
-  finalMemories: GraphqlRetrievalTraceMemory[];
-  fusedResultIds: string[];
+  denseResultIds: Array<string>;
+  finalMemoryIds: Array<string>;
+  finalMemories: Array<GraphqlRetrievalTraceMemory>;
+  fusedResultIds: Array<string>;
   id: string;
-  lexicalResultIds: string[];
+  lexicalResultIds: Array<string>;
   metadata?: GraphqlRetrievalTraceMetadata;
   omitted: {
     duplicate: number;
@@ -307,7 +307,7 @@ export type GraphqlRetrievalTrace = {
     stale: number;
     unauthorized: number;
   };
-  projectIds?: string[];
+  projectIds?: Array<string>;
   query: string;
   teamId: string;
 };

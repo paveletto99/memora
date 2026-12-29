@@ -150,7 +150,7 @@ export function recordMcpHttpResponse(input: {
   recordHttpResponseMetric(input);
 }
 
-export function extractMcpTraceCarrier(...sources: unknown[]): McpTraceCarrier | undefined {
+export function extractMcpTraceCarrier(...sources: Array<unknown>): McpTraceCarrier | undefined {
   const carrier: Record<string, string> = {};
 
   for (const source of sources) {

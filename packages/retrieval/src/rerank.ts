@@ -5,9 +5,9 @@ export function createRuleBasedReranker(): CandidateReranker {
   return {
     async rerank(
       query: string,
-      candidates: readonly HydratedRetrievalCandidate[],
+      candidates: ReadonlyArray<HydratedRetrievalCandidate>,
       features: QueryFeatures,
-    ): Promise<readonly HydratedRetrievalCandidate[]> {
+    ): Promise<ReadonlyArray<HydratedRetrievalCandidate>> {
       return ruleBasedRerank(query, candidates, features);
     },
   };
@@ -15,9 +15,9 @@ export function createRuleBasedReranker(): CandidateReranker {
 
 export function ruleBasedRerank(
   query: string,
-  candidates: readonly HydratedRetrievalCandidate[],
+  candidates: ReadonlyArray<HydratedRetrievalCandidate>,
   features: QueryFeatures,
-): readonly HydratedRetrievalCandidate[] {
+): ReadonlyArray<HydratedRetrievalCandidate> {
   assertNonEmptyString(query, "query");
 
   return candidates
@@ -79,7 +79,7 @@ function calculateRerankScore(candidate: HydratedRetrievalCandidate, features: Q
   return roundRerankScore(score);
 }
 
-function countEntityMatches(candidate: HydratedRetrievalCandidate, entities: readonly string[]): number {
+function countEntityMatches(candidate: HydratedRetrievalCandidate, entities: ReadonlyArray<string>): number {
   if (entities.length === 0) {
     return 0;
   }
@@ -91,7 +91,7 @@ function countEntityMatches(candidate: HydratedRetrievalCandidate, entities: rea
   return uniqueStrings(entities).filter((entity) => searchableText.includes(normalizeText(entity))).length;
 }
 
-function includesNormalized(values: readonly string[], value: string): boolean {
+function includesNormalized(values: ReadonlyArray<string>, value: string): boolean {
   const normalizedValue = normalizeText(value);
 
   return values.some((candidate) => normalizeText(candidate) === normalizedValue);
@@ -101,7 +101,7 @@ function normalizeText(value: string): string {
   return value.toLowerCase();
 }
 
-function uniqueStrings(values: readonly string[]): string[] {
+function uniqueStrings(values: ReadonlyArray<string>): Array<string> {
   return [...new Set(values.filter((value) => value.trim().length > 0))];
 }
 

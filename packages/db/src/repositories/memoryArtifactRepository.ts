@@ -34,7 +34,7 @@ const MEMORY_ARTIFACT_COLUMNS = `
 export type MemoryArtifactRepository = {
   createMemoryArtifact(input: CreateMemoryArtifactInput): PersistedMemoryArtifact;
   getMemoryArtifactById(id: string): PersistedMemoryArtifact | null;
-  listMemoryArtifacts(options?: ListMemoryArtifactsOptions): PersistedMemoryArtifact[];
+  listMemoryArtifacts(options?: ListMemoryArtifactsOptions): Array<PersistedMemoryArtifact>;
 };
 
 export function createMemoryArtifactRepository(connection: SQLiteConnection): MemoryArtifactRepository {
@@ -94,9 +94,9 @@ export function createMemoryArtifactRepository(connection: SQLiteConnection): Me
 
       return row ? mapMemoryArtifactRow(row) : null;
     },
-    listMemoryArtifacts(options: ListMemoryArtifactsOptions = {}): PersistedMemoryArtifact[] {
-      const filters: string[] = [];
-      const parameters: SQLiteParameter[] = [];
+    listMemoryArtifacts(options: ListMemoryArtifactsOptions = {}): Array<PersistedMemoryArtifact> {
+      const filters: Array<string> = [];
+      const parameters: Array<SQLiteParameter> = [];
 
       if (options.teamId) {
         assertNonEmptyString(options.teamId, "teamId");

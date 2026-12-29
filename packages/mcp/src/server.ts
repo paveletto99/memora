@@ -138,18 +138,18 @@ const PROMPT_INJECTION_PATTERNS = [
 ];
 
 export type CallerIdentity = {
-  projectIds: readonly string[];
+  projectIds: ReadonlyArray<string>;
   teamId?: string;
   userId: string;
 };
 
 export type RetrievalTrace = {
-  denseResultIds: string[];
-  finalMemoryIds: string[];
-  fusedResultIds: string[];
-  lexicalResultIds: string[];
+  denseResultIds: Array<string>;
+  finalMemoryIds: Array<string>;
+  fusedResultIds: Array<string>;
+  lexicalResultIds: Array<string>;
   omitted: ContextPacket["omitted"];
-  projectIds?: string[];
+  projectIds?: Array<string>;
   query: string;
   teamId: string;
   timestamp: string;
@@ -950,7 +950,7 @@ function createRetrievalMemoryRepositoryAdapter(memoryRepository: MemoryReposito
 function createMcpRetrievalCandidateFilter(repositories: McpRepositories, now: () => Date): RetrievalCandidateFilter {
   return {
     filterCandidates(
-      candidates: readonly HydratedRetrievalCandidate[],
+      candidates: ReadonlyArray<HydratedRetrievalCandidate>,
       input: RetrievalCandidateFilterInput,
     ): RetrievalCandidateFilterResult {
       const currentTime = now();
@@ -962,7 +962,7 @@ function createMcpRetrievalCandidateFilter(repositories: McpRepositories, now: (
         stale: 0,
         unauthorized: 0,
       };
-      const filtered: HydratedRetrievalCandidate[] = [];
+      const filtered: Array<HydratedRetrievalCandidate> = [];
 
       for (const candidate of candidates) {
         const memory = candidate.memory;
@@ -1268,7 +1268,7 @@ function assertTeamAccess(teamId: string, caller: CallerIdentity): void {
   }
 }
 
-function buildSupersessionConflicts(memories: readonly PersistedMemory[]): MemoryConflict[] {
+function buildSupersessionConflicts(memories: ReadonlyArray<PersistedMemory>): Array<MemoryConflict> {
   const memoriesById = new Map(memories.map((memory) => [memory.id, memory]));
 
   return memories.flatMap((memory) => {
@@ -1296,9 +1296,9 @@ function buildSupersessionConflicts(memories: readonly PersistedMemory[]): Memor
 
 function buildStoredMemoryConflicts(
   repository: MemoryConflictRepository,
-  visibleMemories: readonly PersistedMemory[],
+  visibleMemories: ReadonlyArray<PersistedMemory>,
   scope: { projectId: string; teamId: string },
-): MemoryConflict[] {
+): Array<MemoryConflict> {
   const visibleMemoryIds = new Set(visibleMemories.map((memory) => memory.id));
 
   return repository
@@ -1315,7 +1315,7 @@ function buildStoredMemoryConflicts(
     .map(toMemoryConflict);
 }
 
-function mergeMemoryConflicts(...conflictGroups: readonly MemoryConflict[][]): MemoryConflict[] {
+function mergeMemoryConflicts(...conflictGroups: ReadonlyArray<Array<MemoryConflict>>): Array<MemoryConflict> {
   const conflictsById = new Map<string, MemoryConflict>();
 
   for (const conflict of conflictGroups.flat()) {
@@ -1400,7 +1400,7 @@ function buildDraftSkillName(objective: string): string {
   return `Skill: ${normalizedObjective.slice(0, maxObjectiveLength - 3).trimEnd()}...`;
 }
 
-function chooseDraftSkillVersion(existingSkills: readonly PersistedSkill[], baseVersion?: string): string {
+function chooseDraftSkillVersion(existingSkills: ReadonlyArray<PersistedSkill>, baseVersion?: string): string {
   const usedVersions = new Set(existingSkills.map((skill) => skill.version));
   let candidateVersion = baseVersion ? incrementPatchVersion(baseVersion) : "0.1.0";
 
@@ -1421,7 +1421,7 @@ function incrementPatchVersion(version: string): string {
   return `${major}.${minor}.${Number.parseInt(patch ?? "0", 10) + 1}`;
 }
 
-function renderSkillPromptTemplate(objective: string, memories: readonly PersistedMemory[]): string {
+function renderSkillPromptTemplate(objective: string, memories: ReadonlyArray<PersistedMemory>): string {
   return [
     "Use approved Memora memories as contextual knowledge for this skill.",
     `Objective: ${objective}`,
@@ -1438,7 +1438,7 @@ function renderSkillPromptTemplate(objective: string, memories: readonly Persist
   ].join("\n");
 }
 
-function sameStringSet(left: readonly string[], right: readonly string[]): boolean {
+function sameStringSet(left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean {
   if (left.length !== right.length) {
     return false;
   }
@@ -1469,7 +1469,7 @@ function defaultRetrievalTraceLogger(trace: RetrievalTrace): void {
   retrievalTraceLogger.info("retrieval_trace", () => trace);
 }
 
-function ensureCandidateContentIsSafe(...values: string[]): void {
+function ensureCandidateContentIsSafe(...values: Array<string>): void {
   const joinedContent = values.join("\n");
 
   for (const pattern of SENSITIVE_CONTENT_PATTERNS) {
@@ -1630,7 +1630,7 @@ function normalizeMaxItems(maxItems: number | undefined): number {
   return Math.min(maxItems, MAX_CONTEXT_ITEMS);
 }
 
-function parseSourceMemoryIdsFromSkillCandidateBody(body: string): string[] {
+function parseSourceMemoryIdsFromSkillCandidateBody(body: string): Array<string> {
   const match = body.match(/Source memory IDs:\n([\s\S]*?)(?:\n\n|$)/);
   if (!match) {
     return [];
@@ -1667,7 +1667,7 @@ function readTemplateVariable(variables: Record<string, unknown>, key: string): 
   return nonEmptyStringSchema.parse(value);
 }
 
-function renderSkillCandidateBody(objective: string, memories: readonly PersistedMemory[]): string {
+function renderSkillCandidateBody(objective: string, memories: ReadonlyArray<PersistedMemory>): string {
   return [
     `Objective: ${objective}`,
     "",
@@ -1728,7 +1728,10 @@ function resolveSkillMemory(
   return memory;
 }
 
-function selectSourceMemoriesForSkill(objective: string, memories: readonly PersistedMemory[]): PersistedMemory[] {
+function selectSourceMemoriesForSkill(
+  objective: string,
+  memories: ReadonlyArray<PersistedMemory>,
+): Array<PersistedMemory> {
   const scoredMemories = memories
     .map((memory) => ({
       memory,
@@ -1775,6 +1778,6 @@ function scoreMemoryAgainstObjective(objective: string, memory: PersistedMemory)
   return score;
 }
 
-function tokenize(value: string): string[] {
+function tokenize(value: string): Array<string> {
   return value.toLowerCase().match(/[a-z0-9_./:-]+/g) ?? [];
 }

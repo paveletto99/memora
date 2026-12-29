@@ -49,7 +49,7 @@ export function analyzeQuery(query: string): QueryFeatures {
   };
 }
 
-function extractQuotedTerms(value: string): string[] {
+function extractQuotedTerms(value: string): Array<string> {
   return value
     .matchAll(QUOTED_TERM_PATTERN)
     .map((match) => match[1]?.replaceAll('""', '"').trim() ?? "")
@@ -57,15 +57,15 @@ function extractQuotedTerms(value: string): string[] {
     .toArray();
 }
 
-function extractIssueIds(value: string): string[] {
+function extractIssueIds(value: string): Array<string> {
   return uniqueStrings((value.match(ISSUE_ID_PATTERN) ?? []).map((issueId) => issueId.toUpperCase()));
 }
 
-function extractFilePaths(value: string): string[] {
+function extractFilePaths(value: string): Array<string> {
   return uniqueStrings(value.match(FILE_PATH_PATTERN) ?? []);
 }
 
-function extractCodeSymbols(value: string): string[] {
+function extractCodeSymbols(value: string): Array<string> {
   const functionCalls = [...value.matchAll(FUNCTION_CALL_PATTERN)].map((match) => match[0].replace("(", "").trim());
 
   return uniqueStrings([
@@ -75,11 +75,11 @@ function extractCodeSymbols(value: string): string[] {
   ]);
 }
 
-function extractAcronyms(value: string): string[] {
+function extractAcronyms(value: string): Array<string> {
   return uniqueStrings((value.match(ACRONYM_PATTERN) ?? []).filter((acronym) => !ISSUE_ID_PATTERN.test(acronym)));
 }
 
-function extractProjectHints(value: string, issueIds: readonly string[]): string[] {
+function extractProjectHints(value: string, issueIds: ReadonlyArray<string>): Array<string> {
   const explicitHints = value
     .matchAll(PROJECT_HINT_PATTERN)
     .map((match) => normalizeProjectHint(match[1] ?? ""))
@@ -134,7 +134,7 @@ function inferRetrievalIntent(query: string, exactnessScore: number): RetrievalI
   return "conceptual_lookup";
 }
 
-function inferDesiredMemoryTypes(query: string, intent: RetrievalIntent): MemoryType[] {
+function inferDesiredMemoryTypes(query: string, intent: RetrievalIntent): Array<MemoryType> {
   const normalizedQuery = query.toLowerCase();
   const hintedTypes = MEMORY_TYPE_HINTS.flatMap((hint) =>
     hint.terms.some((term) => normalizedQuery.includes(term)) ? [hint.type] : [],
@@ -144,12 +144,12 @@ function inferDesiredMemoryTypes(query: string, intent: RetrievalIntent): Memory
 }
 
 function computeExactnessScore(input: {
-  acronyms: readonly string[];
-  codeSymbols: readonly string[];
-  filePaths: readonly string[];
-  issueIds: readonly string[];
+  acronyms: ReadonlyArray<string>;
+  codeSymbols: ReadonlyArray<string>;
+  filePaths: ReadonlyArray<string>;
+  issueIds: ReadonlyArray<string>;
   query: string;
-  quotedTerms: readonly string[];
+  quotedTerms: ReadonlyArray<string>;
 }): number {
   let score = 0;
 
@@ -193,7 +193,7 @@ function computeSemanticScore(query: string, intent: RetrievalIntent, exactnessS
   return clampScore(score);
 }
 
-function containsAny(value: string, terms: readonly string[]): boolean {
+function containsAny(value: string, terms: ReadonlyArray<string>): boolean {
   return terms.some((term) => value.includes(term));
 }
 
@@ -201,11 +201,11 @@ function clampScore(score: number): number {
   return Number(Math.min(1, Math.max(0, score)).toFixed(2));
 }
 
-function uniqueStrings(values: readonly string[]): string[] {
+function uniqueStrings(values: ReadonlyArray<string>): Array<string> {
   return [...new Set(values.filter((value) => value.trim().length > 0))];
 }
 
-function uniqueMemoryTypes(values: readonly MemoryType[]): MemoryType[] {
+function uniqueMemoryTypes(values: ReadonlyArray<MemoryType>): Array<MemoryType> {
   return [...new Set(values)];
 }
 

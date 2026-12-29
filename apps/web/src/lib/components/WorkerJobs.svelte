@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, Clock3, ExternalLink, LoaderCircle } from 
 import Pill from "./Pill.svelte";
 
 type Props = {
-  jobs: WorkerJob[];
+  jobs: Array<WorkerJob>;
   onOpenArtifact: (artifactId: string) => void;
 };
 

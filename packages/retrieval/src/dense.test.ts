@@ -4,7 +4,7 @@ import type { DenseEmbedding, DenseEmbeddingRequest, DenseMemoryChunkVectorSearc
 
 describe("createDenseRetriever", () => {
   it("embeds the query, delegates scoped vector search, and ranks lower distances first", async () => {
-    const embeddingCalls: DenseEmbeddingRequest[] = [];
+    const embeddingCalls: Array<DenseEmbeddingRequest> = [];
     const searchCalls: Array<{
       embedding: DenseEmbedding;
       options: DenseMemoryChunkVectorSearchOptions;

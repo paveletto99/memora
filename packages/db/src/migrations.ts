@@ -21,9 +21,9 @@ export type ApplyMigrationsOptions = {
 };
 
 export type ApplyMigrationsResult = {
-  applied: string[];
+  applied: Array<string>;
   databasePath: string;
-  pending: string[];
+  pending: Array<string>;
 };
 
 export type ValidateMigrationsOptions = {
@@ -31,7 +31,7 @@ export type ValidateMigrationsOptions = {
 };
 
 export type ValidationResult = {
-  validated: string[];
+  validated: Array<string>;
 };
 
 const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
@@ -48,7 +48,7 @@ const CREATE_MIGRATIONS_TABLE_SQL = `
   );
 `;
 
-export async function loadMigrations(): Promise<LoadedMigration[]> {
+export async function loadMigrations(): Promise<Array<LoadedMigration>> {
   const fileNames = (await readdir(MIGRATIONS_DIRECTORY))
     .filter((fileName: string) => fileName.endsWith(".sql"))
     .sort((left: string, right: string) => left.localeCompare(right));
@@ -116,7 +116,7 @@ export async function applyMigrations(options: ApplyMigrationsOptions = {}): Pro
     const insertAppliedMigration = database.prepare(
       `INSERT INTO ${MIGRATIONS_TABLE_NAME} (id, file_name, applied_at) VALUES (?, ?, ?);`,
     );
-    const applied: string[] = [];
+    const applied: Array<string> = [];
 
     database.transaction((currentDatabase) => {
       for (const migration of pendingMigrations) {
@@ -148,7 +148,10 @@ export async function validateMigrations(options: ValidateMigrationsOptions = {}
   };
 }
 
-async function getPendingMigrationIds(databasePath: string, selectedMigrations: LoadedMigration[]): Promise<string[]> {
+async function getPendingMigrationIds(
+  databasePath: string,
+  selectedMigrations: Array<LoadedMigration>,
+): Promise<Array<string>> {
   if (databasePath !== ":memory:" && !(await pathExists(databasePath))) {
     return selectedMigrations.map((migration) => migration.id);
   }

@@ -48,7 +48,7 @@ const RETRIEVAL_TRACE_COLUMNS = `
 export type RetrievalTraceRepository = {
   createRetrievalTrace(input: CreateRetrievalTraceInput): PersistedRetrievalTrace;
   getRetrievalTraceById(id: string): PersistedRetrievalTrace | null;
-  listRetrievalTraces(options?: ListRetrievalTracesOptions): PersistedRetrievalTrace[];
+  listRetrievalTraces(options?: ListRetrievalTracesOptions): Array<PersistedRetrievalTrace>;
 };
 
 export function createRetrievalTraceRepository(connection: SQLiteConnection): RetrievalTraceRepository {
@@ -104,9 +104,9 @@ export function createRetrievalTraceRepository(connection: SQLiteConnection): Re
       const row = selectRetrievalTraceById.get<RetrievalTraceRow>(id);
       return row ? mapRetrievalTraceRow(row) : null;
     },
-    listRetrievalTraces(options: ListRetrievalTracesOptions = {}): PersistedRetrievalTrace[] {
-      const filters: string[] = [];
-      const parameters: SQLiteParameter[] = [];
+    listRetrievalTraces(options: ListRetrievalTracesOptions = {}): Array<PersistedRetrievalTrace> {
+      const filters: Array<string> = [];
+      const parameters: Array<SQLiteParameter> = [];
 
       addStringFilter(filters, parameters, "team_id", options.teamId, "teamId");
       addStringFilter(filters, parameters, "caller_user_id", options.callerUserId, "callerUserId");
@@ -197,8 +197,8 @@ function validateRetrievalTraceInput(input: CreateRetrievalTraceInput): void {
 }
 
 function addStringFilter(
-  filters: string[],
-  parameters: SQLiteParameter[],
+  filters: Array<string>,
+  parameters: Array<SQLiteParameter>,
   columnName: string,
   value: string | undefined,
   fieldName: string,

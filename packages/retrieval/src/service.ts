@@ -121,10 +121,10 @@ function normalizeRetrievalScope(input: RetrievalRequest): RetrievalScope {
 }
 
 function createRankedLists(
-  lexicalResults: readonly LexicalSearchHit[],
-  denseResults: readonly DenseSearchHit[],
+  lexicalResults: ReadonlyArray<LexicalSearchHit>,
+  denseResults: ReadonlyArray<DenseSearchHit>,
   weights: { dense: number; lexical: number },
-): readonly RankedList[] {
+): ReadonlyArray<RankedList> {
   return [
     {
       items: lexicalResults.map(toRankedItem),

@@ -29,7 +29,7 @@ const AUDIT_EVENT_COLUMNS = `
 
 export type AuditEventRepository = {
   createAuditEvent(input: CreateAuditEventInput): PersistedAuditEvent;
-  listAuditEvents(options?: ListAuditEventsOptions): PersistedAuditEvent[];
+  listAuditEvents(options?: ListAuditEventsOptions): Array<PersistedAuditEvent>;
 };
 
 export function createAuditEventRepository(connection: SQLiteConnection): AuditEventRepository {
@@ -71,9 +71,9 @@ export function createAuditEventRepository(connection: SQLiteConnection): AuditE
 
       return mapAuditEventRow(row);
     },
-    listAuditEvents(options: ListAuditEventsOptions = {}): PersistedAuditEvent[] {
-      const filters: string[] = [];
-      const parameters: SQLiteParameter[] = [];
+    listAuditEvents(options: ListAuditEventsOptions = {}): Array<PersistedAuditEvent> {
+      const filters: Array<string> = [];
+      const parameters: Array<SQLiteParameter> = [];
 
       addStringFilter(filters, parameters, "team_id", options.teamId, "teamId");
       addStringFilter(filters, parameters, "project_id", options.projectId, "projectId");
@@ -128,8 +128,8 @@ function validateAuditEventInput(input: CreateAuditEventInput): void {
 }
 
 function addStringFilter(
-  filters: string[],
-  parameters: SQLiteParameter[],
+  filters: Array<string>,
+  parameters: Array<SQLiteParameter>,
   columnName: string,
   value: string | undefined,
   fieldName: string,

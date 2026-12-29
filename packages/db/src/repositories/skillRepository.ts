@@ -60,7 +60,7 @@ export type SkillRepository = {
   approveSkillVersion(input: ApproveSkillVersionInput): ApproveSkillVersionResult | null;
   createSkill(input: CreateSkillInput): PersistedSkill;
   getSkillById(id: string): PersistedSkill | null;
-  listSkills(options?: ListSkillsOptions): PersistedSkill[];
+  listSkills(options?: ListSkillsOptions): Array<PersistedSkill>;
   updateSkillStatus(input: UpdateSkillStatusInput): PersistedSkill | null;
 };
 
@@ -209,9 +209,9 @@ export function createSkillRepository(connection: SQLiteConnection): SkillReposi
       const row = selectSkillById.get<SkillRow>(id);
       return row ? mapSkillRow(row) : null;
     },
-    listSkills(options: ListSkillsOptions = {}): PersistedSkill[] {
-      const filters: string[] = [];
-      const parameters: SQLiteParameter[] = [];
+    listSkills(options: ListSkillsOptions = {}): Array<PersistedSkill> {
+      const filters: Array<string> = [];
+      const parameters: Array<SQLiteParameter> = [];
 
       if (options.ownerTeamId) {
         assertNonEmptyString(options.ownerTeamId, "ownerTeamId");

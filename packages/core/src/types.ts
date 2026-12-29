@@ -56,7 +56,7 @@ export type Memory = {
   createdAt: string;
   updatedAt: string;
 
-  tags: string[];
+  tags: Array<string>;
 };
 
 export type MemoryChunk = {
@@ -82,9 +82,9 @@ export type RetrieveMemoryInput = {
   query: string;
 
   teamId: string;
-  projectIds?: string[];
+  projectIds?: Array<string>;
 
-  memoryTypes?: Memory["type"][];
+  memoryTypes?: Array<Memory["type"]>;
 
   maxItems?: number;
 
@@ -101,12 +101,12 @@ export type ContextPacket = {
 
   scope: {
     teamId: string;
-    projectIds?: string[];
+    projectIds?: Array<string>;
   };
 
-  memories: RetrievedMemory[];
+  memories: Array<RetrievedMemory>;
 
-  conflicts: MemoryConflict[];
+  conflicts: Array<MemoryConflict>;
 
   omitted: {
     lowScore: number;
@@ -115,7 +115,7 @@ export type ContextPacket = {
     duplicate: number;
   };
 
-  promptHints: string[];
+  promptHints: Array<string>;
 };
 
 export type RetrievedMemory = {
@@ -177,8 +177,8 @@ export type Skill = {
   version: string;
   description: string;
   promptTemplate: string;
-  requiredTools: string[];
-  sourceMemoryIds: string[];
+  requiredTools: Array<string>;
+  sourceMemoryIds: Array<string>;
   ownerTeamId: string;
   projectId?: string;
   status: SkillStatus;
@@ -224,11 +224,11 @@ export type RetrievalTrace = {
   query: string;
   callerUserId: string;
   teamId: string;
-  projectIds?: string[];
-  lexicalResultIds: string[];
-  denseResultIds: string[];
-  fusedResultIds: string[];
-  finalMemoryIds: string[];
+  projectIds?: Array<string>;
+  lexicalResultIds: Array<string>;
+  denseResultIds: Array<string>;
+  fusedResultIds: Array<string>;
+  finalMemoryIds: Array<string>;
   omitted: ContextPacket["omitted"];
   createdAt: string;
 };

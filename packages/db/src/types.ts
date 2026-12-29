@@ -100,9 +100,9 @@ export type PersistedSkill = {
   parentSkillId: string;
   projectId?: string;
   promptTemplate: string;
-  requiredTools: string[];
+  requiredTools: Array<string>;
   reviewNotes?: string;
-  sourceMemoryIds: string[];
+  sourceMemoryIds: Array<string>;
   status: SkillStatus;
   supersedesSkillId?: string;
   updatedAt: string;
@@ -178,11 +178,11 @@ export type ListAuditEventsOptions = {
 export type PersistedRetrievalTrace = {
   callerUserId: string;
   createdAt: string;
-  denseResultIds: string[];
-  finalMemoryIds: string[];
-  fusedResultIds: string[];
+  denseResultIds: Array<string>;
+  finalMemoryIds: Array<string>;
+  fusedResultIds: Array<string>;
   id: string;
-  lexicalResultIds: string[];
+  lexicalResultIds: Array<string>;
   metadata?: RetrievalTraceMetadata;
   omitted: {
     duplicate: number;
@@ -190,7 +190,7 @@ export type PersistedRetrievalTrace = {
     stale: number;
     unauthorized: number;
   };
-  projectIds?: string[];
+  projectIds?: Array<string>;
   query: string;
   teamId: string;
 };
@@ -377,10 +377,10 @@ export type ListMemoryChunksOptions = {
 export type SearchMemoryChunksLexicalOptions = {
   limit?: number;
   memoryStatus?: MemoryStatus;
-  memoryStatuses?: readonly MemoryStatus[];
-  memoryTypes?: readonly MemoryType[];
+  memoryStatuses?: ReadonlyArray<MemoryStatus>;
+  memoryTypes?: ReadonlyArray<MemoryType>;
   projectId?: string;
-  projectIds?: readonly string[];
+  projectIds?: ReadonlyArray<string>;
   teamId: string;
   updatedAfter?: string;
 };
@@ -389,7 +389,7 @@ export type LexicalMemoryChunkResult = PersistedMemoryChunk & {
   lexicalScore: number;
 };
 
-export type MemoryChunkVectorEmbedding = Float32Array | readonly number[];
+export type MemoryChunkVectorEmbedding = Float32Array | ReadonlyArray<number>;
 
 export type PersistedMemoryChunkVector = {
   chunkId: string;
@@ -408,10 +408,10 @@ export type SearchMemoryChunksVectorOptions = {
   embeddingModel: string;
   limit?: number;
   memoryStatus?: MemoryStatus;
-  memoryStatuses?: readonly MemoryStatus[];
-  memoryTypes?: readonly MemoryType[];
+  memoryStatuses?: ReadonlyArray<MemoryStatus>;
+  memoryTypes?: ReadonlyArray<MemoryType>;
   projectId?: string;
-  projectIds?: readonly string[];
+  projectIds?: ReadonlyArray<string>;
   teamId: string;
   updatedAfter?: string;
 };

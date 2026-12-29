@@ -77,14 +77,14 @@ type GraphqlAuditEvent = Omit<AuditEvent, "metadata"> & {
 };
 
 type WorkbenchQueryData = {
-  approvedMemories: GraphqlMemory[];
-  auditEvents: GraphqlAuditEvent[];
-  memoryArtifacts: GraphqlArtifact[];
-  memoryConflicts: GraphqlConflict[];
-  jobRuns: GraphqlJob[];
-  reviewQueue: GraphqlMemory[];
-  skills: GraphqlSkill[];
-  traces: GraphqlTrace[];
+  approvedMemories: Array<GraphqlMemory>;
+  auditEvents: Array<GraphqlAuditEvent>;
+  memoryArtifacts: Array<GraphqlArtifact>;
+  memoryConflicts: Array<GraphqlConflict>;
+  jobRuns: Array<GraphqlJob>;
+  reviewQueue: Array<GraphqlMemory>;
+  skills: Array<GraphqlSkill>;
+  traces: Array<GraphqlTrace>;
 };
 
 type GraphqlResponse<T> = {

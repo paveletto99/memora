@@ -9,19 +9,19 @@ import type {
 export function createCandidateHydrator(dependencies: CandidateHydrationDependencies): CandidateHydrator {
   return {
     async hydrateCandidates(
-      input: readonly FusedSearchHit[],
+      input: ReadonlyArray<FusedSearchHit>,
       options?: { limit?: number },
-    ): Promise<readonly HydratedRetrievalCandidate[]> {
+    ): Promise<ReadonlyArray<HydratedRetrievalCandidate>> {
       return hydrateCandidates(input, dependencies, options);
     },
   };
 }
 
 export async function hydrateCandidates(
-  input: readonly FusedSearchHit[],
+  input: ReadonlyArray<FusedSearchHit>,
   dependencies: CandidateHydrationDependencies,
   options: { limit?: number } = {},
-): Promise<readonly HydratedRetrievalCandidate[]> {
+): Promise<ReadonlyArray<HydratedRetrievalCandidate>> {
   const limit = normalizePositiveInteger(options.limit ?? DEFAULT_HYDRATION_LIMIT, "limit");
   const memoryCache = new Map<
     string,
@@ -31,7 +31,7 @@ export async function hydrateCandidates(
     string,
     Awaited<ReturnType<CandidateHydrationDependencies["chunks"]["listMemoryChunksByMemoryId"]>>
   >();
-  const hydrated: HydratedRetrievalCandidate[] = [];
+  const hydrated: Array<HydratedRetrievalCandidate> = [];
 
   for (const hit of input.slice(0, limit)) {
     const memoryId = hit.memoryId;

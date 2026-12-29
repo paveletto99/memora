@@ -1,4 +1,4 @@
-export function parseJsonArray(value: string | null, fieldName: string): string[] {
+export function parseJsonArray(value: string | null, fieldName: string): Array<string> {
   if (!value) {
     return [];
   }
@@ -11,7 +11,7 @@ export function parseJsonArray(value: string | null, fieldName: string): string[
   return parsed;
 }
 
-function isStringArray(value: unknown): value is string[] {
+function isStringArray(value: unknown): value is Array<string> {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
@@ -28,7 +28,7 @@ export function parseJsonRecord(value: string | null, fieldName: string): Record
   return parsed as Record<string, unknown>;
 }
 
-export function stringifyJsonArray(values: readonly string[], fieldName: string): string {
+export function stringifyJsonArray(values: ReadonlyArray<string>, fieldName: string): string {
   values.forEach((value) => {
     assertNonEmptyString(value, fieldName);
   });

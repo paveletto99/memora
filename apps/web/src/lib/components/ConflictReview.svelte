@@ -5,9 +5,9 @@ import { AlertTriangle, Check, GitCompareArrows, X } from "lucide-svelte";
 import Pill from "./Pill.svelte";
 
 type Props = {
-  conflicts: MemoryConflict[];
-  memories: ApprovedMemory[];
-  candidates: ReviewCandidate[];
+  conflicts: Array<MemoryConflict>;
+  memories: Array<ApprovedMemory>;
+  candidates: Array<ReviewCandidate>;
   selectedConflict: MemoryConflict;
   onSelectConflict: (conflictId: string) => void;
   onOpenCandidate: (candidateId: string) => void;

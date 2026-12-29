@@ -50,13 +50,13 @@ export function chooseRetrievalWeights(features: QueryFeatures): RetrievalWeight
 
 export function createRankFusionEngine(): RankFusionEngine {
   return {
-    fuse(rankedLists: readonly RankedList[], options?: { k?: number }): readonly FusedSearchHit[] {
+    fuse(rankedLists: ReadonlyArray<RankedList>, options?: { k?: number }): ReadonlyArray<FusedSearchHit> {
       return weightedRRF(rankedLists, options?.k);
     },
   };
 }
 
-export function weightedRRF(rankedLists: readonly RankedList[], k = DEFAULT_RRF_K): readonly FusedSearchHit[] {
+export function weightedRRF(rankedLists: ReadonlyArray<RankedList>, k = DEFAULT_RRF_K): ReadonlyArray<FusedSearchHit> {
   validateFusionInput(rankedLists, k);
 
   const scores = new Map<string, AccumulatedFusionHit>();
@@ -118,7 +118,7 @@ function createAccumulatedFusionHit(item: RankedItem, firstSeen: number): Accumu
   };
 }
 
-function validateFusionInput(rankedLists: readonly RankedList[], k: number): void {
+function validateFusionInput(rankedLists: ReadonlyArray<RankedList>, k: number): void {
   if (!Number.isFinite(k) || k <= 0) {
     throw new Error("k must be a positive number.");
   }

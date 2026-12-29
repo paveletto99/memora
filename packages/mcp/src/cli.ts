@@ -23,7 +23,7 @@ type CliOptions = {
   port: number;
 };
 
-function parseCliOptions(argv: string[]): CliOptions {
+function parseCliOptions(argv: Array<string>): CliOptions {
   const options: CliOptions = {
     host: process.env.MEMORA_MCP_HOST ?? "127.0.0.1",
     mode: process.env.MEMORA_MCP_TRANSPORT === "http" ? "http" : "stdio",

@@ -12,7 +12,7 @@ import { Check, FileText, RotateCcw, Save, X } from "lucide-svelte";
 import Pill from "./Pill.svelte";
 
 type Props = {
-  artifacts: MemoryArtifact[];
+  artifacts: Array<MemoryArtifact>;
   draft: EditorDraft;
   sourceCandidate: ReviewCandidate;
   onUpdate: (patch: Partial<EditorDraft>) => void;
@@ -20,7 +20,7 @@ type Props = {
   onOpenArtifact: (artifactId: string) => void;
 };
 
-const memoryTypes: MemoryType[] = [
+const memoryTypes: Array<MemoryType> = [
   "decision",
   "procedure",
   "project_fact",
@@ -30,8 +30,8 @@ const memoryTypes: MemoryType[] = [
   "skill_candidate",
   "open_question",
 ];
-const visibilities: MemoryVisibility[] = ["private", "team", "org"];
-const confidences: MemoryConfidence[] = ["low", "medium", "high"];
+const visibilities: Array<MemoryVisibility> = ["private", "team", "org"];
+const confidences: Array<MemoryConfidence> = ["low", "medium", "high"];
 
 let { artifacts, draft, onOpenArtifact, onReset, onUpdate, sourceCandidate }: Props = $props();
 

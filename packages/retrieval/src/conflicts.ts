@@ -45,20 +45,20 @@ const POSITIVE_GUIDANCE_PATTERN = /\b(?:allow|choose|enable|keep|must|prefer|req
 export function createMemoryConflictDetector(options: ConflictDetectionOptions = {}) {
   return {
     detectConflicts(
-      memories: readonly ConflictDetectionInput[],
+      memories: ReadonlyArray<ConflictDetectionInput>,
       overrides: ConflictDetectionOptions = {},
-    ): readonly MemoryConflict[] {
+    ): ReadonlyArray<MemoryConflict> {
       return detectConflicts(memories, { ...options, ...overrides });
     },
   };
 }
 
 export function detectConflicts(
-  memories: readonly ConflictDetectionInput[],
+  memories: ReadonlyArray<ConflictDetectionInput>,
   options: ConflictDetectionOptions = {},
-): readonly MemoryConflict[] {
+): ReadonlyArray<MemoryConflict> {
   const uniqueMemories = uniqueByMemoryId(memories.map(toConflictMemory));
-  const conflicts: MemoryConflict[] = [];
+  const conflicts: Array<MemoryConflict> = [];
   const seenConflictIds = new Set<string>();
 
   for (let leftIndex = 0; leftIndex < uniqueMemories.length; leftIndex++) {
@@ -91,8 +91,8 @@ function detectPairConflicts(
   left: ConflictMemory,
   right: ConflictMemory,
   options: ConflictDetectionOptions,
-): readonly ConflictDraft[] {
-  const conflicts: ConflictDraft[] = [];
+): ReadonlyArray<ConflictDraft> {
+  const conflicts: Array<ConflictDraft> = [];
 
   if (left.supersedesMemoryId === right.id || right.supersedesMemoryId === left.id) {
     const superseding = left.supersedesMemoryId === right.id ? left : right;
@@ -178,7 +178,7 @@ function toConflictMemory(input: ConflictDetectionInput): ConflictMemory {
   };
 }
 
-function uniqueByMemoryId(memories: readonly ConflictMemory[]): ConflictMemory[] {
+function uniqueByMemoryId(memories: ReadonlyArray<ConflictMemory>): Array<ConflictMemory> {
   const unique = new Map<string, ConflictMemory>();
 
   for (const memory of memories) {
@@ -265,7 +265,7 @@ function countSharedTerms(left: ConflictMemory, right: ConflictMemory): number {
   return leftTerms.filter((term) => rightTerms.has(term)).length;
 }
 
-function meaningfulTerms(value: string): string[] {
+function meaningfulTerms(value: string): Array<string> {
   return [
     ...new Set(
       normalizeText(value)

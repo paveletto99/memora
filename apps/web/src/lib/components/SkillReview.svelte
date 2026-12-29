@@ -5,10 +5,10 @@ import { Archive, Check, Code2, GitBranch, Sparkles, X } from "lucide-svelte";
 import Pill from "./Pill.svelte";
 
 type Props = {
-  skills: SkillDraft[];
+  skills: Array<SkillDraft>;
   selectedSkill: SkillDraft;
-  memories: ApprovedMemory[];
-  candidates: ReviewCandidate[];
+  memories: Array<ApprovedMemory>;
+  candidates: Array<ReviewCandidate>;
   onSelectSkill: (skillId: string) => void;
   onOpenCandidate: (candidateId: string) => void;
 };

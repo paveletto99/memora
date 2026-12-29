@@ -51,7 +51,7 @@ const requestedVectorMode = process.env.MEMORA_RETRIEVAL_E2E_VECTOR;
 const vectorModes = requestedVectorMode === "on" ? [true] : requestedVectorMode === "off" ? [false] : [false, true];
 
 describe.each(vectorModes)("retrieval E2E pipeline with vector search %s", (vectorEnabled) => {
-  const connections: SQLiteConnection[] = [];
+  const connections: Array<SQLiteConnection> = [];
 
   afterEach(() => {
     for (const connection of connections.splice(0)) {
@@ -71,7 +71,7 @@ describe.each(vectorModes)("retrieval E2E pipeline with vector search %s", (vect
     }
 
     const embeddingProvider = createRecordingEmbeddingProvider();
-    const traceRecords: RetrievalTraceRecorderInput[] = [];
+    const traceRecords: Array<RetrievalTraceRecorderInput> = [];
     const service = createMemoryRetrievalService({
       candidateFilter: createRetrievalCandidateFilter({
         getSupersededMemoryIds(input) {
@@ -185,7 +185,7 @@ type RetrievalRepositories = {
 };
 
 type RecordingEmbeddingProvider = {
-  calls: DenseEmbeddingRequest[];
+  calls: Array<DenseEmbeddingRequest>;
   provider: DenseEmbeddingProvider;
 };
 
@@ -327,7 +327,7 @@ function seedVectorIndex(memoryChunks: MemoryChunkRepository, memoryChunkVectors
   );
 }
 
-function createMemoryFixture(): Parameters<MemoryRepository["createMemory"]>[0][] {
+function createMemoryFixture(): Array<Parameters<MemoryRepository["createMemory"]>[0]> {
   return [
     {
       body: "Use hybrid retrieval: lexical search and dense embeddings feed weighted RRF, then hydrate, filter, rerank, dedupe, and build a ContextPacket.",
@@ -442,7 +442,7 @@ function createMemoryFixture(): Parameters<MemoryRepository["createMemory"]>[0][
 
 function createRecordingEmbeddingProvider(): RecordingEmbeddingProvider {
   const provider = createDeterministicEmbeddingProvider();
-  const calls: DenseEmbeddingRequest[] = [];
+  const calls: Array<DenseEmbeddingRequest> = [];
 
   return {
     calls,

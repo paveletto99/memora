@@ -64,12 +64,12 @@ const QUALIFIED_MEMORY_CHUNK_COLUMNS = `
 `;
 
 export type MemoryChunkVectorRepository = {
-  deleteMemoryChunkVectorsByChunkIds(chunkIds: readonly string[]): void;
+  deleteMemoryChunkVectorsByChunkIds(chunkIds: ReadonlyArray<string>): void;
   searchMemoryChunksVector(
     queryEmbedding: MemoryChunkVectorEmbedding,
     options: SearchMemoryChunksVectorOptions,
-  ): VectorMemoryChunkResult[];
-  upsertMemoryChunkVectors(input: readonly CreateMemoryChunkVectorInput[]): PersistedMemoryChunkVector[];
+  ): Array<VectorMemoryChunkResult>;
+  upsertMemoryChunkVectors(input: ReadonlyArray<CreateMemoryChunkVectorInput>): Array<PersistedMemoryChunkVector>;
 };
 
 export function createMemoryChunkVectorRepository(connection: SQLiteConnection): MemoryChunkVectorRepository {
@@ -98,7 +98,7 @@ export function createMemoryChunkVectorRepository(connection: SQLiteConnection):
   `);
 
   return {
-    deleteMemoryChunkVectorsByChunkIds(chunkIds: readonly string[]): void {
+    deleteMemoryChunkVectorsByChunkIds(chunkIds: ReadonlyArray<string>): void {
       if (chunkIds.length === 0) {
         return;
       }
@@ -113,7 +113,7 @@ export function createMemoryChunkVectorRepository(connection: SQLiteConnection):
     searchMemoryChunksVector(
       queryEmbedding: MemoryChunkVectorEmbedding,
       options: SearchMemoryChunksVectorOptions,
-    ): VectorMemoryChunkResult[] {
+    ): Array<VectorMemoryChunkResult> {
       assertNonEmptyString(options.teamId, "teamId");
       assertNonEmptyString(options.embeddingModel, "embeddingModel");
 
@@ -131,7 +131,7 @@ export function createMemoryChunkVectorRepository(connection: SQLiteConnection):
         "memory_chunk_vectors.embedding_model = ?",
         "memory_chunk_vectors.embedding_dimension = CAST(? AS INTEGER)",
       ];
-      const parameters: SQLiteParameter[] = [
+      const parameters: Array<SQLiteParameter> = [
         serializedEmbedding,
         limit,
         options.teamId,
@@ -184,7 +184,7 @@ export function createMemoryChunkVectorRepository(connection: SQLiteConnection):
 
       return rows.map(mapSearchMemoryChunkVectorRow);
     },
-    upsertMemoryChunkVectors(input: readonly CreateMemoryChunkVectorInput[]): PersistedMemoryChunkVector[] {
+    upsertMemoryChunkVectors(input: ReadonlyArray<CreateMemoryChunkVectorInput>): Array<PersistedMemoryChunkVector> {
       if (input.length === 0) {
         return [];
       }
@@ -290,7 +290,7 @@ function normalizeLimit(limit: number | undefined, fallback: number): number {
   return limit;
 }
 
-function normalizeNonEmptyValues<T extends string>(values: readonly T[], fieldName: string): T[] {
+function normalizeNonEmptyValues<T extends string>(values: ReadonlyArray<T>, fieldName: string): Array<T> {
   if (values.length === 0) {
     throw new Error(`${fieldName} must contain at least one value when provided.`);
   }
@@ -304,7 +304,7 @@ function normalizeNonEmptyValues<T extends string>(values: readonly T[], fieldNa
   return normalizedValues;
 }
 
-function normalizeProjectIds(options: SearchMemoryChunksVectorOptions): string[] {
+function normalizeProjectIds(options: SearchMemoryChunksVectorOptions): Array<string> {
   const projectIds = [...(options.projectIds ?? []), ...(options.projectId ? [options.projectId] : [])];
 
   if (projectIds.length === 0) {

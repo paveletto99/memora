@@ -5,9 +5,9 @@ import { dirname, resolve } from "node:path";
 export type SQLiteParameter = ArrayBuffer | Uint8Array | bigint | boolean | null | number | string;
 
 export type SQLiteStatement = {
-  all<TRow = unknown>(...parameters: SQLiteParameter[]): TRow[];
-  get<TRow = unknown>(...parameters: SQLiteParameter[]): TRow | undefined;
-  run(...parameters: SQLiteParameter[]): SQLiteRunResult;
+  all<TRow = unknown>(...parameters: Array<SQLiteParameter>): Array<TRow>;
+  get<TRow = unknown>(...parameters: Array<SQLiteParameter>): TRow | undefined;
+  run(...parameters: Array<SQLiteParameter>): SQLiteRunResult;
 };
 
 export type SQLiteRunResult = {

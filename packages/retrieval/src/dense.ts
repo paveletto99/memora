@@ -17,7 +17,7 @@ export function createDenseRetriever(
   options: DenseRetrieverOptions = {},
 ): DenseRetriever {
   return {
-    async searchDensely(input: DenseSearchRequest): Promise<readonly DenseSearchHit[]> {
+    async searchDensely(input: DenseSearchRequest): Promise<ReadonlyArray<DenseSearchHit>> {
       validateDenseSearchRequest(input);
 
       const embeddingModel = input.embeddingModel ?? options.defaultEmbeddingModel ?? DEFAULT_DENSE_EMBEDDING_MODEL;
@@ -27,7 +27,7 @@ export function createDenseRetriever(
       });
       validateDenseEmbedding(queryEmbedding);
 
-      const memoryStatuses: MemoryStatus[] = input.includeDeprecated ? ["approved", "deprecated"] : ["approved"];
+      const memoryStatuses: Array<MemoryStatus> = input.includeDeprecated ? ["approved", "deprecated"] : ["approved"];
       const results = repository.searchMemoryChunksVector(queryEmbedding, {
         embeddingModel,
         limit: input.limit ?? DEFAULT_DENSE_LIMIT,
