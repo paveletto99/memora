@@ -1,12 +1,7 @@
 import { observeMcpOperation, observeMcpTool, recordHttpResponseMetric } from "@memora/core";
 import type { McpTraceCarrier, McpTransport } from "@memora/core";
 import { getLogger } from "@memora/core/logger";
-
-type McpRequestExtra = {
-  _meta?: Record<string, unknown>;
-  requestId?: string | number;
-  sessionId?: string;
-};
+import { Predicate } from "effect";
 
 type ObservationTarget = {
   extra?: unknown;
@@ -14,7 +9,19 @@ type ObservationTarget = {
   transport?: McpTransport;
 };
 
+type McpMethodName = "prompts/get" | "resources/read" | "tools/call";
+
+type OperationLogProperties = {
+  mcp: {
+    methodName: McpMethodName;
+    targetName: string;
+    traceContext: "absent" | "present";
+    transport: McpTransport;
+  };
+};
+
 const DEFAULT_MCP_PROTOCOL_VERSION = "2025-06-18";
+const TRACE_CARRIER_KEYS = ["traceparent", "tracestate", "baggage"] as const;
 const operationLogger = getLogger(["mcp", "observability"]);
 
 export function resolveMcpTransport(transport?: McpTransport): McpTransport {
@@ -64,7 +71,7 @@ export async function observeRegisteredMcpTool<T>(
     const completedProperties = () => ({
       ...logProperties,
       mcp: {
-        ...readLogMcpObject(logProperties),
+        ...logProperties.mcp,
         result: isErrorResult ? "error" : "ok",
       },
     });
@@ -81,7 +88,7 @@ export async function observeRegisteredMcpTool<T>(
       ...logProperties,
       error: getSafeErrorProperties(error),
       mcp: {
-        ...readLogMcpObject(logProperties),
+        ...logProperties.mcp,
         result: "error",
       },
     }));
@@ -125,7 +132,7 @@ export function recordMcpHttpResponse(input: {
 }
 
 export function extractMcpTraceCarrier(...sources: Array<unknown>): McpTraceCarrier | undefined {
-  const carrier: Record<string, string> = {};
+  const carrier: McpTraceCarrier = {};
 
   for (const source of sources) {
     const metadata = extractMetadata(source);
@@ -133,7 +140,7 @@ export function extractMcpTraceCarrier(...sources: Array<unknown>): McpTraceCarr
       continue;
     }
 
-    for (const key of ["traceparent", "tracestate", "baggage"] as const) {
+    for (const key of TRACE_CARRIER_KEYS) {
       const value = metadata[key];
       if (typeof value === "string" && value.trim().length > 0) {
         carrier[key] = value;
@@ -173,7 +180,7 @@ async function observeRegisteredMcpOperation<T>(
     operationLogger.info("mcp_operation_completed", () => ({
       ...logProperties,
       mcp: {
-        ...readLogMcpObject(logProperties),
+        ...logProperties.mcp,
         result: "ok",
       },
     }));
@@ -184,7 +191,7 @@ async function observeRegisteredMcpOperation<T>(
       ...logProperties,
       error: getSafeErrorProperties(error),
       mcp: {
-        ...readLogMcpObject(logProperties),
+        ...logProperties.mcp,
         result: "error",
       },
     }));
@@ -193,11 +200,11 @@ async function observeRegisteredMcpOperation<T>(
 }
 
 function createOperationLogProperties(
-  methodName: "prompts/get" | "resources/read" | "tools/call",
+  methodName: McpMethodName,
   targetName: string,
   transport: McpTransport,
   traceCarrier: McpTraceCarrier | undefined,
-): Record<string, unknown> {
+): OperationLogProperties {
   return {
     mcp: {
       methodName,
@@ -208,20 +215,16 @@ function createOperationLogProperties(
   };
 }
 
-function readLogMcpObject(properties: Record<string, unknown>): Record<string, unknown> {
-  return isRecord(properties.mcp) ? properties.mcp : {};
-}
-
-function extractMetadata(source: unknown): Record<string, unknown> | undefined {
-  if (!isRecord(source)) {
-    return undefined;
-  }
-
-  if (isRecord(source._meta)) {
+function extractMetadata(source: unknown) {
+  if (Predicate.hasProperty(source, "_meta") && Predicate.isObject(source._meta)) {
     return source._meta;
   }
 
-  if (isRecord(source.params) && isRecord(source.params._meta)) {
+  if (
+    Predicate.hasProperty(source, "params") &&
+    Predicate.hasProperty(source.params, "_meta") &&
+    Predicate.isObject(source.params._meta)
+  ) {
     return source.params._meta;
   }
 
@@ -229,13 +232,13 @@ function extractMetadata(source: unknown): Record<string, unknown> | undefined {
 }
 
 function getRequestId(extra: unknown): string | number | undefined {
-  const requestId = asMcpRequestExtra(extra)?.requestId;
+  const requestId = Predicate.hasProperty(extra, "requestId") ? extra.requestId : undefined;
 
   return typeof requestId === "string" || typeof requestId === "number" ? requestId : undefined;
 }
 
 function getSessionId(extra: unknown): string | undefined {
-  const sessionId = asMcpRequestExtra(extra)?.sessionId;
+  const sessionId = Predicate.hasProperty(extra, "sessionId") ? extra.sessionId : undefined;
 
   return typeof sessionId === "string" && sessionId.trim().length > 0 ? sessionId : undefined;
 }
@@ -246,14 +249,6 @@ function getMcpProtocolVersion(): string {
     process.env.MEMORA_MCP_PROTOCOL_VERSION?.trim() ||
     DEFAULT_MCP_PROTOCOL_VERSION
   );
-}
-
-function asMcpRequestExtra(value: unknown): McpRequestExtra | undefined {
-  return isRecord(value) ? value : undefined;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function getSafeErrorProperties(error: unknown): Record<string, string> {
