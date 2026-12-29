@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { isMemoraError } from "@memora/core/domain";
 import { getLogger } from "@memora/core/logger";
 import { Cause, Predicate } from "effect";
@@ -17,40 +18,63 @@ export function describeInputIssues(issues: ReadonlyArray<InputIssue>): string {
 }
 
 /**
- * The GraphQL error clients receive for a failed request (see `toGraphqlError`). A failure reported
- * as InternalError is the server's to fix, so it is logged at error level with its full cause, under
- * `memora.api.graphql`; failures a client can fix are not logged.
+ * The GraphQL error clients receive for a failed request, with the public error code in
+ * `extensions.code`. A failure reported as InternalError is the server's to fix, so it is logged at
+ * error level under `memora.api.graphql` with its full cause; failures a client can fix are not logged.
+ *
+ * Core errors keep their tag as the code and their message. zod errors from injected collaborators (a
+ * custom getCaller, an injected search service) become ValidationError, as service inputs do.
+ * PersistenceError and RetrievalError count as what the driver or retrieval port threw.
+ *
+ * Any other failure, such as a driver error or a defect, can name files, tables, or hosts, so clients
+ * get InternalError "Unexpected server failure (reference <id>). See the server logs for details."
+ * instead, and the log record carries the same `reference`.
  */
 export function reportGraphqlFailure(cause: Cause.Cause<unknown>): GraphQLError {
-  const failure = Cause.squash(cause);
-  const error = toGraphqlError(failure);
+  const publicError = toPublicGraphqlError(Cause.squash(cause));
 
-  if (error.extensions.code === "InternalError") {
-    logger.error("GraphQL request failed: {failure}", {
-      cause: Cause.pretty(cause),
-      failure: Predicate.isError(failure) ? failure.message : String(failure),
+  if (publicError === undefined) {
+    const reference = randomUUID();
+
+    logServerFailure(cause, { reference });
+    return new GraphQLError(`Unexpected server failure (reference ${reference}). See the server logs for details.`, {
+      extensions: { code: "InternalError" },
     });
   }
 
-  return error;
+  if (publicError.extensions.code === "InternalError") {
+    logServerFailure(cause);
+  }
+
+  return publicError;
 }
 
-/**
- * Maps any failure to the GraphQL error clients receive, with the public error code in
- * `extensions.code`. Core errors keep their tag as the code. zod errors from injected collaborators
- * (a custom getCaller, an injected search service) become ValidationError, as service inputs do.
- * Any other Error becomes InternalError with its own message, and anything else
- * "Unknown GraphQL error.".
- */
-export function toGraphqlError(error: unknown): GraphQLError {
-  // PersistenceError and RetrievalError wrap what the driver or a retrieval port threw. Clients have
-  // always seen that original error (an InternalError with the driver's message, or a core error as
-  // itself), so it is reported instead of `<operation> failed: ...`.
-  if (
+/** The HTTP status of a request that failed before its operation ran. */
+export function graphqlErrorStatus(error: GraphQLError): number {
+  return error.extensions?.code === "InternalError" ? 500 : 400;
+}
+
+function logServerFailure(cause: Cause.Cause<unknown>, context: { readonly reference?: string } = {}): void {
+  const failure = Cause.squash(cause);
+
+  logger.error("GraphQL request failed: {failure}", {
+    ...context,
+    cause: Cause.pretty(cause),
+    failure: Predicate.isError(failure) ? failure.message : String(failure),
+  });
+}
+
+// The error for a failure whose message clients may see: a GraphQL error, a core error, or a zod error.
+// PersistenceError and RetrievalError wrap what the driver or a retrieval port threw, which can be a
+// core error such as NotFoundError, so the wrapped error decides.
+function toPublicGraphqlError(failure: unknown): GraphQLError | undefined {
+  let error = failure;
+
+  while (
     (Predicate.isTagged(error, "PersistenceError") || Predicate.isTagged(error, "RetrievalError")) &&
     Predicate.hasProperty(error, "cause")
   ) {
-    return toGraphqlError(error.cause);
+    error = error.cause;
   }
 
   if (error instanceof GraphQLError) {
@@ -65,16 +89,7 @@ export function toGraphqlError(error: unknown): GraphQLError {
     return new GraphQLError(describeInputIssues(error.issues), { extensions: { code: "ValidationError" } });
   }
 
-  if (Predicate.isError(error)) {
-    return new GraphQLError(error.message, { extensions: { code: "InternalError" } });
-  }
-
-  return new GraphQLError("Unknown GraphQL error.", { extensions: { code: "InternalError" } });
-}
-
-/** The HTTP status of a request that failed before its operation ran. */
-export function graphqlErrorStatus(error: GraphQLError): number {
-  return error.extensions?.code === "InternalError" ? 500 : 400;
+  return undefined;
 }
 
 function isZodError(error: unknown): error is { readonly issues: ReadonlyArray<InputIssue> } {

@@ -128,6 +128,8 @@ Stop the service with Ctrl-C or SIGTERM: it stops accepting connections, waits f
 
 The service writes JSON log lines to stderr. A request that fails with `InternalError` is logged at error level under `memora.api.graphql`, with the full cause and stack trace. Errors the client can fix, such as `ValidationError` or `UnauthorizedError`, are not logged.
 
+Failures such as a database or retrieval error can name files, tables, or hosts, so clients do not see their message. They get `InternalError` with `Unexpected server failure (reference <id>). See the server logs for details.`, and the log record has the same `reference` property.
+
 The `dev` script only runs the build watcher:
 
 ```bash

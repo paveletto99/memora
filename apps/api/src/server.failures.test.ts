@@ -9,7 +9,12 @@ import { vi } from "vitest";
 import { listenMemoraGraphqlServer, makeMemoraGraphqlServer } from "./server.js";
 import type { MemoraGraphqlServer } from "./server.js";
 
-const { loggerErrorMock } = vi.hoisted(() => ({ loggerErrorMock: vi.fn() }));
+// The properties of a failure's log record.
+type FailureLogProperties = { readonly cause: string; readonly failure: string; readonly reference?: string };
+
+const { loggerErrorMock } = vi.hoisted(() => ({
+  loggerErrorMock: vi.fn<(message: string, properties: FailureLogProperties) => void>(),
+}));
 
 vi.mock("@memora/core/logger", () => ({
   getLogger: () => ({ error: loggerErrorMock, info: vi.fn() }),
@@ -18,6 +23,8 @@ vi.mock("@memora/core/logger", () => ({
 
 const CALLER: GraphqlCallerIdentity = { projectIds: [], teamId: "team-1", userId: "user-1" };
 const FAILURE_LOG_MESSAGE = "GraphQL request failed: {failure}";
+const SERVER_FAILURE_MESSAGE =
+  /^Unexpected server failure \(reference ([\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})\)\. See the server logs for details\.$/;
 
 // Repositories over a migrated in-memory database, closed when the test's scope closes.
 const inMemoryRepositories = Effect.acquireRelease(
@@ -45,12 +52,19 @@ function execute(server: MemoraGraphqlServer, query: string): Effect.Effect<Exec
   return Effect.promise(() => server.executeOperation({ caller: CALLER, query }));
 }
 
+// The reference quoted by the one error of a result that failed on the server's side.
+function serverFailureReference(errors: Array<{ code: unknown; message: string }> | undefined): string {
+  expect(errors).toEqual([{ code: "InternalError", message: expect.stringMatching(SERVER_FAILURE_MESSAGE) }]);
+
+  return SERVER_FAILURE_MESSAGE.exec(errors?.[0]?.message ?? "")?.[1] ?? "";
+}
+
 describe("GraphQL failures", () => {
   beforeEach(() => {
     loggerErrorMock.mockClear();
   });
 
-  it.effect("report a repository failure by the driver's message", () =>
+  it.effect("hide a repository failure behind a reference to its log record", () =>
     Effect.gen(function* () {
       const repositories = yield* inMemoryRepositories;
       const server = yield* makeMemoraGraphqlServer({
@@ -62,20 +76,22 @@ describe("GraphQL failures", () => {
 
       const result = yield* execute(server, `query { memory(id: "memory-1") { id } }`);
 
-      expect(reportedErrors(result)).toEqual([{ code: "InternalError", message: "database is locked" }]);
+      const reference = serverFailureReference(reportedErrors(result));
+
       expect(loggerErrorMock.mock.calls).toEqual([
         [
           FAILURE_LOG_MESSAGE,
           {
             cause: expect.stringContaining("[cause]: Error: database is locked"),
             failure: "MemoryRepository.getMemoryById failed: database is locked",
+            reference,
           },
         ],
       ]);
     }),
   );
 
-  it.effect("report a failing lexical search by the driver's message", () =>
+  it.effect("hide a failing lexical search behind a reference to its log record", () =>
     Effect.gen(function* () {
       const repositories = yield* inMemoryRepositories;
       const server = yield* makeMemoraGraphqlServer({
@@ -90,20 +106,22 @@ describe("GraphQL failures", () => {
         `query { searchMemories(input: { teamId: "team-1", query: "retrieval" }) { id } }`,
       );
 
-      expect(reportedErrors(result)).toEqual([{ code: "InternalError", message: "no such module: fts5" }]);
+      const reference = serverFailureReference(reportedErrors(result));
+
       expect(loggerErrorMock.mock.calls).toEqual([
         [
           FAILURE_LOG_MESSAGE,
           {
             cause: expect.stringContaining("[cause]: Error: no such module: fts5"),
             failure: "Retrieval stage lexical failed.",
+            reference,
           },
         ],
       ]);
     }),
   );
 
-  it.effect("report an injected search service rejection by its message", () =>
+  it.effect("hide an injected search service rejection behind a reference to its log record", () =>
     Effect.gen(function* () {
       const repositories = yield* inMemoryRepositories;
       const server = yield* makeMemoraGraphqlServer({
@@ -116,11 +134,12 @@ describe("GraphQL failures", () => {
         `query { searchMemories(input: { teamId: "team-1", query: "retrieval" }) { id } }`,
       );
 
-      expect(reportedErrors(result)).toEqual([{ code: "InternalError", message: "vector index offline" }]);
+      const reference = serverFailureReference(reportedErrors(result));
+
       expect(loggerErrorMock.mock.calls).toEqual([
         [
           FAILURE_LOG_MESSAGE,
-          { cause: expect.stringContaining("Error: vector index offline"), failure: "vector index offline" },
+          { cause: expect.stringContaining("Error: vector index offline"), failure: "vector index offline", reference },
         ],
       ]);
     }),
@@ -160,18 +179,34 @@ describe("GraphQL failures", () => {
         payload: { errors: [{ extensions: { code: "UnauthorizedError" }, message: "Unknown session." }] },
         status: 400,
       });
-      expect(yield* post(query, "broken")).toEqual({
-        payload: { errors: [{ extensions: { code: "InternalError" }, message: "Session store is offline." }] },
-        status: 500,
-      });
       expect(yield* post(query)).toEqual({ payload: { data: { memory: null } }, status: 200 });
-      // Only the server's own failure is logged, not the invalid body or the unknown session.
+      // Neither the invalid body nor the unknown session is logged.
+      expect(loggerErrorMock).not.toHaveBeenCalled();
+
+      const broken = yield* post(query, "broken");
+
       expect(loggerErrorMock.mock.calls).toEqual([
         [
           FAILURE_LOG_MESSAGE,
-          { cause: expect.stringContaining("Error: Session store is offline."), failure: "Session store is offline." },
+          {
+            cause: expect.stringContaining("Error: Session store is offline."),
+            failure: "Session store is offline.",
+            reference: expect.any(String),
+          },
         ],
       ]);
+      const reference = String(loggerErrorMock.mock.calls[0]?.[1].reference);
+      expect(broken).toEqual({
+        payload: {
+          errors: [
+            {
+              extensions: { code: "InternalError" },
+              message: `Unexpected server failure (reference ${reference}). See the server logs for details.`,
+            },
+          ],
+        },
+        status: 500,
+      });
     }),
   );
 
