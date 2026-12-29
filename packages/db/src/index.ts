@@ -15,6 +15,8 @@ export {
   resolveDatabasePath,
   validateMigrations,
 } from "./migrations.js";
+export type { EffectRepository, RepositoriesShape } from "./repositories/effectRepositories.js";
+export { Repositories } from "./repositories/effectRepositories.js";
 export type {
   AuditEventRepository,
   DatabaseRepositories,
