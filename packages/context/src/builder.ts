@@ -50,7 +50,6 @@ export class ContextPacketBuilder {
 
     // Track stats
     const totalCandidates = candidates.length;
-    let lowScoreCount = 0;
 
     // Step 1: Deduplicate
     const { deduplicated, duplicateCount } = deduplicateCandidates(candidates);
@@ -65,7 +64,7 @@ export class ContextPacketBuilder {
     const { packed, droppedForBudget, estimatedTokens } = packWithinTokenBudget(sorted, this.options);
 
     // Low score items are those dropped due to budget (they were at the end of priority sort)
-    lowScoreCount = droppedForBudget;
+    const lowScoreCount = droppedForBudget;
 
     // Step 5: Format memories
     const memories: RetrievedMemory[] = packed.map((candidate) =>
