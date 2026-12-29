@@ -57,6 +57,8 @@ describe("db CLI", { timeout: 20_000 }, () => {
   it("exits 1 and logs why when migrate has no database path", () => {
     const result = runCli(["migrate"], environmentWithDatabasePath(undefined));
 
+    const reports = result.stderr.split("\n").filter((line) => line.includes("MEMORA_DB_DATABASE_PATH is not set"));
+    expect(reports).toHaveLength(1);
     expect(result.stderr).toContain('"level":"ERROR","message":"MEMORA_DB_DATABASE_PATH is not set"');
     expect(result.stdout).toBe("");
     expect(result.status).toBe(1);

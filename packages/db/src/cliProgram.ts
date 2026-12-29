@@ -1,6 +1,6 @@
 import { ValidationError } from "@memora/core/domain";
-import { observabilityLayer, withLogCategory } from "@memora/core/runtime";
-import { Cause, Config, Effect, Layer, Option, Predicate } from "effect";
+import { logFailures, observabilityLayer, withLogCategory } from "@memora/core/runtime";
+import { Config, Effect, Layer, Option } from "effect";
 import type { MigrationError } from "./errors.js";
 import { applyMigrationsEffect, DEFAULT_DATABASE_PATH, validateMigrationsEffect } from "./migrations.js";
 
@@ -109,18 +109,8 @@ const cliObservabilityLayer = Layer.unwrap(
 /** The program that cli.ts runs: logs go to `memora.db.entrypoint`, and a failure logs its message. */
 export function dbCliProgram(arguments_: ReadonlyArray<string>): Effect.Effect<void, CliError> {
   return runDbCli(arguments_).pipe(
-    Effect.tapCause(logFailureMessage),
+    logFailures,
     withLogCategory("db.entrypoint"),
     Effect.provide(cliObservabilityLayer),
   );
-}
-
-function logFailureMessage(cause: Cause.Cause<unknown>): Effect.Effect<void> {
-  if (Cause.hasInterruptsOnly(cause)) {
-    return Effect.void;
-  }
-
-  const error = Cause.squash(cause);
-
-  return Effect.logError(Predicate.isError(error) ? error.message : String(error), cause);
 }
