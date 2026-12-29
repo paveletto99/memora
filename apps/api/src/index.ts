@@ -18,7 +18,7 @@ if (isMainModule(import.meta.url)) {
     databasePath: process.env.MEMORA_API_DATABASE_PATH ?? process.env.MEMORA_DATABASE_PATH,
     host: process.env.MEMORA_API_HOST ?? "127.0.0.1",
     port: parsePort(process.env.MEMORA_API_PORT ?? process.env.PORT, 4000),
-  }).catch(async (error) => {
+  }).catch(async (error: unknown) => {
     try {
       await initializeLogger({ serviceName: MEMORA_API_SERVICE_NAME });
       logger.error(error instanceof Error ? error.message : String(error));

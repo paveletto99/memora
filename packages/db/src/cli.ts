@@ -89,7 +89,7 @@ async function main(): Promise<void> {
   logger.info(`Migration run complete for ${result.databasePath}. Applied ${result.applied.length} migration(s).`);
 }
 
-main().catch(async (error) => {
+main().catch(async (error: unknown) => {
   try {
     await initializeLogger({ serviceName: process.env.MEMORA_DB_SERVICE_NAME ?? "memora-db-cli" });
     logger.error(error instanceof Error ? error.message : String(error));

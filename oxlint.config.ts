@@ -34,6 +34,5 @@ export default defineConfig({
     "typescript/no-unsafe-assignment": "off",
     "typescript/no-unsafe-return": "off",
     "typescript/no-unsafe-type-assertion": "off",
-    "typescript/use-unknown-in-catch-callback-variable": "off",
   },
 });

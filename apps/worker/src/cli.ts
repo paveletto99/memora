@@ -96,7 +96,7 @@ function resolveJobLimit(environment: NodeJS.ProcessEnv): number {
 const isEntrypoint = typeof process.argv[1] === "string" && pathToFileURL(process.argv[1]).href === import.meta.url;
 
 if (isEntrypoint) {
-  runWorkerCli().catch(async (error) => {
+  runWorkerCli().catch(async (error: unknown) => {
     try {
       await initializeLogger({ serviceName: resolveWorkerServiceName() });
       logger.error(error instanceof Error ? error.message : String(error));

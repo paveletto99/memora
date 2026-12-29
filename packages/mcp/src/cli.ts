@@ -253,7 +253,7 @@ function getHttpRouteInfo(
 const isEntrypoint = typeof process.argv[1] === "string" && pathToFileURL(process.argv[1]).href === import.meta.url;
 
 if (isEntrypoint) {
-  main().catch(async (error) => {
+  main().catch(async (error: unknown) => {
     try {
       await initializeLogger({ serviceName: resolveMcpServiceName() });
       logger.error(error instanceof Error ? error.message : String(error), {

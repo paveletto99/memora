@@ -134,7 +134,7 @@ export async function initializeLogger(options: LoggerInitializationOptions = {}
     .then(() => {
       loggingConfigured = true;
     })
-    .catch((error) => {
+    .catch((error: unknown) => {
       configuredServiceName = null;
       loggingConfigurationPromise = null;
       throw error;
