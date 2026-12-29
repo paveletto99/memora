@@ -52,7 +52,7 @@ function resolveLowestLevel(): LogLevel {
   if (envLevel) {
     try {
       return parseLogLevel(envLevel);
-    } catch (_error) {
+    } catch {
       // Fall through to default level when parsing fails.
     }
   }
@@ -275,7 +275,7 @@ function parseLogOptions(contextsOrOptions?: LogContexts | LogOptions): LogOptio
 function safeJsonStringify(value: unknown): string | undefined {
   try {
     return JSON.stringify(value);
-  } catch (_error) {
+  } catch {
     return undefined;
   }
 }
