@@ -1,4 +1,4 @@
-import type { MemoryConflict, MemoryType } from "@memora/core";
+import type { ContextPacket, MemoryConflict, MemoryType } from "@memora/core";
 import type { HydratedRetrievalCandidate } from "@memora/retrieval";
 
 /**
