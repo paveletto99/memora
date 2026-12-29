@@ -59,11 +59,11 @@ function tokenize(value: string): string[] {
 }
 
 function stableHash(value: string): number {
-  let hash = 2166136261;
+  let hash = 2_166_136_261;
 
   for (const character of value) {
     hash ^= character.charCodeAt(0);
-    hash = Math.imul(hash, 16777619);
+    hash = Math.imul(hash, 16_777_619);
   }
 
   return hash >>> 0;
