@@ -84,7 +84,7 @@ Proof standards:
 node $V compare <baseline-run-id>   # current run, or --run <id>; works after cleanup
 ```
 
-`compare` normalizes both runs' `.json` and `.txt` evidence (timestamps, displayed times, ports, run IDs, JSON-RPC IDs, dotenv tips), numbers UUIDs by first appearance so the same entity gets the same placeholder in both runs, and runs `diff -ru`. It exits 0 when the evidence matches and 1 with the diff otherwise; the diff is saved as `evidence/compare-<baseline-run-id>.diff` and the normalized copies under `<run-id>/compare-<baseline-run-id>/`. Screenshots are not compared. Expect a diff whenever the journey script itself changed, because evidence numbering follows its steps.
+`compare` normalizes both runs' `.json` and `.txt` evidence (timestamps, displayed times, ports, run IDs, JSON-RPC IDs, dotenv tips, and the checkout each run's paths point into, so a baseline recorded in another worktree compares cleanly), numbers UUIDs by first appearance so the same entity gets the same placeholder in both runs, and runs `diff -ru`. It exits 0 when the evidence matches and 1 with the diff otherwise; the diff is saved as `evidence/compare-<baseline-run-id>.diff` and the normalized copies under `<run-id>/compare-<baseline-run-id>/`. Screenshots are not compared. Expect a diff whenever the journey script itself changed, because evidence numbering follows its steps.
 
 ## Cleanup
 

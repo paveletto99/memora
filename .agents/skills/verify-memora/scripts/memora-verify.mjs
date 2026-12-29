@@ -617,6 +617,19 @@ const VOLATILE_EVIDENCE_VALUES = [
   [/ \/\/ tip: [^\\]*\\n/g, String.raw` // tip: <dotenv-tip>\n`],
 ];
 const COMPARED_EVIDENCE_FILE = /^\d{3}-.+\.(?:json|txt)$/;
+// Evidence holds absolute paths under the checkout that ran the journey, which differs when the
+// baseline was recorded in another checkout or worktree and copied over.
+const CHECKOUT_ROOT_PATTERN = /((?:\/[\w.@+-]+)+)\/\.memora\/verify\/\d{8}-\d{6}-[0-9a-f]{4}\//;
+
+function findCheckoutRoot(texts) {
+  for (const text of texts) {
+    const match = CHECKOUT_ROOT_PATTERN.exec(text);
+    if (match) {
+      return match[1];
+    }
+  }
+  return undefined;
+}
 
 function compareEvidence(run, [baselineRunId]) {
   if (!baselineRunId) {
@@ -640,10 +653,14 @@ function compareEvidence(run, [baselineRunId]) {
       .filter((name) => COMPARED_EVIDENCE_FILE.test(name))
       .sort();
 
-    for (const file of files) {
+    const texts = files.map((file) => readFileSync(path.join(evidenceDir, file), "utf8"));
+    const checkoutRoot = findCheckoutRoot(texts);
+
+    for (const [index, file] of files.entries()) {
+      const withoutCheckoutRoot = checkoutRoot ? texts[index].replaceAll(checkoutRoot, "<checkout>") : texts[index];
       const text = VOLATILE_EVIDENCE_VALUES.reduce(
         (normalized, [pattern, replacement]) => normalized.replaceAll(pattern, replacement),
-        readFileSync(path.join(evidenceDir, file), "utf8"),
+        withoutCheckoutRoot,
       ).replaceAll(UUID_PATTERN, (uuid) => {
         const key = uuid.toLowerCase();
         if (!uuidOrdinals.has(key)) {
