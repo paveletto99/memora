@@ -1,64 +1,34 @@
-export type MemoryType =
-  | "decision"
-  | "procedure"
-  | "project_fact"
-  | "coding_convention"
-  | "failure_lesson"
-  | "prompt_pattern"
-  | "skill_candidate"
-  | "open_question";
+import type {
+  AuditAction,
+  AuditTargetType,
+  JobRunStatus,
+  JobRunType,
+  MemoryArtifactSourceType,
+  MemoryConfidence,
+  MemoryConflictSeverity,
+  MemoryConflictStatus,
+  MemoryConflictType,
+  MemoryStatus,
+  MemoryType,
+  MemoryVisibility,
+  SkillStatus,
+} from "@memora/core/domain";
 
-export type MemoryVisibility = "private" | "team" | "org";
-
-export type MemoryStatus = "draft" | "approved" | "deprecated" | "rejected";
-
-export type MemoryConfidence = "low" | "medium" | "high";
-
-export type SkillStatus = "draft" | "approved" | "deprecated" | "rejected";
-
-export type AuditAction =
-  | "memory_artifact_created"
-  | "memory_candidate_created"
-  | "memory_candidate_approved"
-  | "memory_candidate_rejected"
-  | "memory_deprecated"
-  | "memory_visibility_changed"
-  | "skill_candidate_created"
-  | "skill_version_created"
-  | "skill_approved"
-  | "skill_rejected"
-  | "skill_deprecated"
-  | "retrieval_trace_created"
-  | "job_run_created"
-  | "job_run_updated";
-
-export type AuditTargetType = "memory_artifact" | "memory" | "skill" | "retrieval_trace" | "job_run";
-
-export type MemoryConflictType =
-  | "contradictory_decision"
-  | "superseded_memory"
-  | "scope_mismatch"
-  | "stale_memory"
-  | "ambiguous_guidance";
-
-export type MemoryConflictSeverity = "low" | "medium" | "high";
-
-export type MemoryConflictStatus = "open" | "resolved" | "dismissed";
-
-export type JobRunType =
-  | "artifact_ingestion"
-  | "memory_candidate_extraction"
-  | "memory_chunking"
-  | "embedding_generation"
-  | "lexical_indexing"
-  | "vector_indexing"
-  | "conflict_detection"
-  | "retrieval_evaluation"
-  | "skill_candidate_generation";
-
-export type JobRunStatus = "queued" | "running" | "succeeded" | "failed" | "canceled";
-
-export type MemoryArtifactSourceType = "llm_thread" | "markdown" | "document" | "manual_note";
+export type {
+  AuditAction,
+  AuditTargetType,
+  JobRunStatus,
+  JobRunType,
+  MemoryArtifactSourceType,
+  MemoryConfidence,
+  MemoryConflictSeverity,
+  MemoryConflictStatus,
+  MemoryConflictType,
+  MemoryStatus,
+  MemoryType,
+  MemoryVisibility,
+  SkillStatus,
+};
 
 export type PersistedMemoryArtifact = {
   contentHash?: string;
