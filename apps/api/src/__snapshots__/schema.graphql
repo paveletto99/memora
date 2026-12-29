@@ -1,0 +1,422 @@
+enum MemoryType {
+  decision
+  procedure
+  project_fact
+  coding_convention
+  failure_lesson
+  prompt_pattern
+  skill_candidate
+  open_question
+}
+
+enum MemoryVisibility {
+  private
+  team
+  org
+}
+
+enum MemoryStatus {
+  draft
+  approved
+  deprecated
+  rejected
+}
+
+enum MemoryConfidence {
+  low
+  medium
+  high
+}
+
+enum MemoryArtifactSourceType {
+  llm_thread
+  markdown
+  document
+  manual_note
+}
+
+enum JobRunType {
+  artifact_ingestion
+  memory_candidate_extraction
+  memory_chunking
+  embedding_generation
+  lexical_indexing
+  vector_indexing
+  conflict_detection
+  retrieval_evaluation
+  skill_candidate_generation
+}
+
+enum JobRunStatus {
+  queued
+  running
+  succeeded
+  failed
+  canceled
+}
+
+enum SkillStatus {
+  draft
+  approved
+  deprecated
+  rejected
+}
+
+enum MemoryConflictType {
+  contradictory_decision
+  superseded_memory
+  scope_mismatch
+  stale_memory
+  ambiguous_guidance
+}
+
+enum MemoryConflictSeverity {
+  low
+  medium
+  high
+}
+
+enum MemoryConflictStatus {
+  open
+  resolved
+  dismissed
+}
+
+enum AuditAction {
+  memory_artifact_created
+  memory_candidate_created
+  memory_candidate_approved
+  memory_candidate_rejected
+  memory_deprecated
+  memory_visibility_changed
+  skill_candidate_created
+  skill_version_created
+  skill_approved
+  skill_rejected
+  skill_deprecated
+  retrieval_trace_created
+  job_run_created
+  job_run_updated
+}
+
+enum AuditTargetType {
+  memory_artifact
+  memory
+  skill
+  retrieval_trace
+  job_run
+}
+
+type MemoryArtifact {
+  contentHash: String
+  createdAt: String!
+  createdBy: String!
+  id: ID!
+  projectId: ID
+  rawTextPath: String!
+  sourceType: MemoryArtifactSourceType!
+  suggestedVisibility: MemoryVisibility!
+  teamId: ID!
+  title: String!
+  updatedAt: String!
+}
+
+type Memory {
+  body: String!
+  confidence: MemoryConfidence
+  createdAt: String!
+  createdBy: String!
+  expiresAt: String
+  id: ID!
+  projectId: ID
+  reviewedAt: String
+  reviewedBy: ID
+  reviewNotes: String
+  sourceArtifactId: ID
+  sourceSpan: String
+  status: MemoryStatus!
+  summary: String!
+  supersedesMemoryId: ID
+  teamId: ID!
+  title: String!
+  type: MemoryType!
+  updatedAt: String!
+  visibility: MemoryVisibility!
+}
+
+type JobRun {
+  attempts: Int!
+  createdBy: ID
+  errorMessage: String
+  finishedAt: String
+  id: ID!
+  maxAttempts: Int!
+  memoryId: ID
+  projectId: ID
+  queuedAt: String!
+  skillId: ID
+  sourceArtifactId: ID
+  startedAt: String
+  status: JobRunStatus!
+  teamId: ID!
+  type: JobRunType!
+}
+
+type MemoryConflict {
+  conflictType: MemoryConflictType!
+  detectedAt: String!
+  explanation: String!
+  id: ID!
+  memoryAId: ID!
+  memoryBId: ID!
+  projectId: ID
+  resolvedAt: String
+  resolvedBy: ID
+  resolutionNotes: String
+  severity: MemoryConflictSeverity!
+  status: MemoryConflictStatus!
+  teamId: ID!
+}
+
+type Skill {
+  approvedAt: String
+  approvedBy: ID
+  createdAt: String!
+  createdBy: ID!
+  deprecatedAt: String
+  description: String!
+  id: ID!
+  isLatestApproved: Boolean!
+  name: String!
+  ownerTeamId: ID!
+  parentSkillId: ID!
+  projectId: ID
+  promptTemplate: String!
+  requiredTools: [String!]!
+  reviewNotes: String
+  sourceMemoryIds: [ID!]!
+  status: SkillStatus!
+  supersedesSkillId: ID
+  updatedAt: String!
+  version: String!
+}
+
+type RetrievalOmittedCounts {
+  duplicate: Int!
+  lowScore: Int!
+  stale: Int!
+  unauthorized: Int!
+}
+
+type RetrievalTrace {
+  callerUserId: ID!
+  createdAt: String!
+  denseResultIds: [ID!]!
+  finalMemoryIds: [ID!]!
+  finalMemories: [RetrievalTraceMemory!]!
+  fusedResultIds: [ID!]!
+  id: ID!
+  lexicalResultIds: [ID!]!
+  metadata: RetrievalTraceMetadata
+  omitted: RetrievalOmittedCounts!
+  projectIds: [ID!]
+  query: String!
+  teamId: ID!
+}
+
+type RetrievalTraceMetadata {
+  denseResultCount: Int!
+  denseWeight: Float
+  exactnessScore: Float
+  finalMemoryCount: Int!
+  fusedResultCount: Int!
+  intent: String
+  lexicalResultCount: Int!
+  lexicalWeight: Float
+  semanticScore: Float
+}
+
+type RetrievalTraceMemory {
+  id: ID!
+  projectId: ID
+  status: MemoryStatus!
+  summary: String!
+  title: String!
+  type: MemoryType!
+  updatedAt: String!
+  visibility: MemoryVisibility!
+}
+
+type AuditEvent {
+  action: AuditAction!
+  actorUserId: ID!
+  createdAt: String!
+  id: ID!
+  metadataJson: String
+  projectId: ID
+  targetId: ID!
+  targetType: AuditTargetType!
+  teamId: ID!
+}
+
+input SearchMemoriesInput {
+  limit: Int
+  projectId: ID
+  query: String
+  status: MemoryStatus
+  teamId: ID!
+  type: MemoryType
+  updatedAfter: String
+  visibility: MemoryVisibility
+}
+
+input CreateMemoryCandidateInput {
+  body: String
+  projectId: ID
+  proposedType: MemoryType
+  sourceArtifactId: ID!
+  summary: String
+  teamId: ID!
+  title: String
+  visibility: MemoryVisibility!
+}
+
+input UpdateMemoryCandidateInput {
+  body: String!
+  confidence: MemoryConfidence
+  id: ID!
+  reviewNotes: String
+  summary: String!
+  title: String!
+  type: MemoryType!
+  visibility: MemoryVisibility!
+}
+
+input CreateMemoryArtifactInput {
+  contentHash: String
+  projectId: ID
+  rawTextPath: String!
+  sourceType: MemoryArtifactSourceType!
+  suggestedVisibility: MemoryVisibility!
+  teamId: ID!
+  title: String!
+}
+
+input ListMemoryArtifactsInput {
+  createdAfter: String
+  createdBy: ID
+  limit: Int
+  projectId: ID
+  sourceType: MemoryArtifactSourceType
+  suggestedVisibility: MemoryVisibility
+  teamId: ID!
+}
+
+input ListJobRunsInput {
+  limit: Int
+  memoryId: ID
+  projectId: ID
+  sourceArtifactId: ID
+  status: JobRunStatus
+  teamId: ID!
+  type: JobRunType
+}
+
+input EnqueueMemoryCandidateExtractionJobInput {
+  maxAttempts: Int
+  sourceArtifactId: ID!
+  teamId: ID!
+}
+
+input EnqueueMemoryIndexingJobsInput {
+  includeVectorIndexing: Boolean
+  maxAttempts: Int
+  memoryId: ID!
+  teamId: ID!
+}
+
+input ListMemoryConflictsInput {
+  conflictType: MemoryConflictType
+  limit: Int
+  memoryId: ID
+  projectId: ID
+  severity: MemoryConflictSeverity
+  status: MemoryConflictStatus
+  teamId: ID!
+}
+
+input UpdateMemoryConflictStatusInput {
+  id: ID!
+  resolutionNotes: String
+}
+
+input ListSkillsInput {
+  isLatestApproved: Boolean
+  limit: Int
+  name: String
+  ownerTeamId: ID!
+  parentSkillId: ID
+  projectId: ID
+  status: SkillStatus
+}
+
+input CreateSkillVersionInput {
+  baseSkillId: ID!
+  description: String
+  promptTemplate: String
+  requiredTools: [String!]
+  sourceMemoryIds: [ID!]
+  version: String
+}
+
+input ListRetrievalTracesInput {
+  callerUserId: ID
+  createdAfter: String
+  limit: Int
+  projectId: ID
+  teamId: ID!
+}
+
+input ListAuditEventsInput {
+  action: AuditAction
+  actorUserId: ID
+  createdAfter: String
+  limit: Int
+  projectId: ID
+  targetId: ID
+  targetType: AuditTargetType
+  teamId: ID!
+}
+
+type Query {
+  auditEvents(input: ListAuditEventsInput!): [AuditEvent!]!
+  memoryConflict(id: ID!): MemoryConflict
+  memoryConflicts(input: ListMemoryConflictsInput!): [MemoryConflict!]!
+  jobRun(id: ID!): JobRun
+  jobRuns(input: ListJobRunsInput!): [JobRun!]!
+  memory(id: ID!): Memory
+  memoryArtifact(id: ID!): MemoryArtifact
+  memoryArtifacts(input: ListMemoryArtifactsInput!): [MemoryArtifact!]!
+  retrievalTrace(id: ID!): RetrievalTrace
+  retrievalTraces(input: ListRetrievalTracesInput!): [RetrievalTrace!]!
+  searchMemories(input: SearchMemoriesInput!): [Memory!]!
+  skill(id: ID!): Skill
+  skills(input: ListSkillsInput!): [Skill!]!
+}
+
+type Mutation {
+  approveMemory(id: ID!, reviewNotes: String): Memory!
+  approveSkill(id: ID!, reviewNotes: String): Skill!
+  createSkillVersion(input: CreateSkillVersionInput!): Skill!
+  createMemoryArtifact(input: CreateMemoryArtifactInput!): MemoryArtifact!
+  createMemoryCandidate(input: CreateMemoryCandidateInput!): Memory!
+  deprecateMemory(id: ID!): Memory!
+  deprecateSkill(id: ID!, reviewNotes: String): Skill!
+  dismissMemoryConflict(input: UpdateMemoryConflictStatusInput!): MemoryConflict!
+  enqueueMemoryCandidateExtractionJob(input: EnqueueMemoryCandidateExtractionJobInput!): JobRun!
+  enqueueMemoryIndexingJobs(input: EnqueueMemoryIndexingJobsInput!): [JobRun!]!
+  rejectMemory(id: ID!, reviewNotes: String): Memory!
+  rejectSkill(id: ID!, reviewNotes: String): Skill!
+  resolveMemoryConflict(input: UpdateMemoryConflictStatusInput!): MemoryConflict!
+  updateMemoryCandidate(input: UpdateMemoryCandidateInput!): Memory!
+}

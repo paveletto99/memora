@@ -1,0 +1,1041 @@
+{
+  "prompts": {
+    "prompts": [
+      {
+        "name": "distill_thread_to_memory",
+        "description": "Guide an agent to distill a source artifact into a durable memory candidate.",
+        "arguments": [
+          {
+            "name": "projectId",
+            "required": false
+          },
+          {
+            "name": "proposedType",
+            "required": false
+          },
+          {
+            "name": "sourceArtifactId",
+            "required": true
+          },
+          {
+            "name": "teamId",
+            "required": true
+          },
+          {
+            "name": "visibility",
+            "required": true
+          }
+        ]
+      },
+      {
+        "name": "generate_skill_from_memory",
+        "description": "Guide an agent to synthesize a draft skill from approved memories.",
+        "arguments": [
+          {
+            "name": "objective",
+            "required": true
+          },
+          {
+            "name": "projectId",
+            "required": true
+          }
+        ]
+      },
+      {
+        "name": "review_memory_conflict",
+        "description": "Guide a reviewer through resolving a memory conflict.",
+        "arguments": [
+          {
+            "name": "explanation",
+            "required": false
+          },
+          {
+            "name": "memoryAId",
+            "required": true
+          },
+          {
+            "name": "memoryBId",
+            "required": true
+          }
+        ]
+      },
+      {
+        "name": "use_team_memory",
+        "description": "Guide an agent to retrieve and apply team memory safely via the MCP tools.",
+        "arguments": [
+          {
+            "name": "projectIds",
+            "required": false
+          },
+          {
+            "name": "query",
+            "required": true
+          },
+          {
+            "name": "teamId",
+            "required": true
+          }
+        ]
+      }
+    ]
+  },
+  "resourceTemplates": {
+    "resourceTemplates": [
+      {
+        "name": "memory_artifact",
+        "uriTemplate": "artifact://artifact/{artifactId}",
+        "description": "Structured JSON metadata for a source artifact. Raw artifact text is not returned.",
+        "mimeType": "application/json"
+      },
+      {
+        "name": "memory",
+        "uriTemplate": "memory://memory/{memoryId}",
+        "description": "Structured JSON for a single memory and its chunks.",
+        "mimeType": "application/json"
+      },
+      {
+        "name": "project_memories",
+        "uriTemplate": "memory://team/{teamId}/project/{projectId}",
+        "description": "Structured JSON for approved memories visible in a specific team and project scope.",
+        "mimeType": "application/json"
+      },
+      {
+        "name": "skill",
+        "uriTemplate": "skill://skill/{skillId}",
+        "description": "Structured JSON for an approved stored skill.",
+        "mimeType": "application/json"
+      }
+    ]
+  },
+  "tools": {
+    "tools": [
+      {
+        "name": "create_memory_candidate",
+        "description": "Create a draft memory candidate from a source artifact for human review.",
+        "inputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "body": {
+              "type": "string",
+              "minLength": 1
+            },
+            "projectId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "proposedType": {
+              "type": "string",
+              "enum": [
+                "decision",
+                "procedure",
+                "project_fact",
+                "coding_convention",
+                "failure_lesson",
+                "prompt_pattern",
+                "skill_candidate",
+                "open_question"
+              ]
+            },
+            "sourceArtifactId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "summary": {
+              "type": "string",
+              "minLength": 1
+            },
+            "teamId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "visibility": {
+              "type": "string",
+              "enum": [
+                "private",
+                "team",
+                "org"
+              ]
+            }
+          },
+          "required": [
+            "sourceArtifactId",
+            "teamId",
+            "visibility"
+          ]
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        },
+        "outputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "memoryId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "status": {
+              "type": "string",
+              "const": "draft"
+            }
+          },
+          "required": [
+            "memoryId",
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "get_memory",
+        "description": "Return one memory and its chunks when the caller is authorized to access it.",
+        "inputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "memoryId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "memoryId"
+          ]
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        },
+        "outputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "chunks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "chunkIndex": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "chunkText": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "createdAt": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "memoryId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "memoryStatus": {
+                    "type": "string",
+                    "enum": [
+                      "draft",
+                      "approved",
+                      "deprecated",
+                      "rejected"
+                    ]
+                  },
+                  "memoryType": {
+                    "type": "string",
+                    "enum": [
+                      "decision",
+                      "procedure",
+                      "project_fact",
+                      "coding_convention",
+                      "failure_lesson",
+                      "prompt_pattern",
+                      "skill_candidate",
+                      "open_question"
+                    ]
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "teamId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "tokenCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "updatedAt": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "chunkIndex",
+                  "chunkText",
+                  "createdAt",
+                  "id",
+                  "memoryId",
+                  "memoryStatus",
+                  "memoryType",
+                  "teamId",
+                  "updatedAt"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "memory": {
+              "type": "object",
+              "properties": {
+                "body": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "confidence": {
+                  "type": "string",
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "createdBy": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "projectId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sourceArtifactId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sourceSpan": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "approved",
+                    "deprecated",
+                    "rejected"
+                  ]
+                },
+                "summary": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "supersedesMemoryId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "teamId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "decision",
+                    "procedure",
+                    "project_fact",
+                    "coding_convention",
+                    "failure_lesson",
+                    "prompt_pattern",
+                    "skill_candidate",
+                    "open_question"
+                  ]
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "visibility": {
+                  "type": "string",
+                  "enum": [
+                    "private",
+                    "team",
+                    "org"
+                  ]
+                }
+              },
+              "required": [
+                "body",
+                "createdAt",
+                "createdBy",
+                "id",
+                "status",
+                "summary",
+                "teamId",
+                "title",
+                "type",
+                "updatedAt",
+                "visibility"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "chunks",
+            "memory"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "get_memory_artifact",
+        "description": "Return scoped source artifact metadata without raw artifact text.",
+        "inputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "artifactId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "artifactId"
+          ]
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        },
+        "outputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "artifact": {
+              "type": "object",
+              "properties": {
+                "contentHash": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "createdAt": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "createdBy": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "projectId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "rawTextPath": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sourceType": {
+                  "type": "string",
+                  "enum": [
+                    "llm_thread",
+                    "markdown",
+                    "document",
+                    "manual_note"
+                  ]
+                },
+                "suggestedVisibility": {
+                  "type": "string",
+                  "enum": [
+                    "private",
+                    "team",
+                    "org"
+                  ]
+                },
+                "teamId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "createdAt",
+                "createdBy",
+                "id",
+                "rawTextPath",
+                "sourceType",
+                "suggestedVisibility",
+                "teamId",
+                "title",
+                "updatedAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "artifact"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "get_skill_prompt",
+        "description": "Return an approved reusable prompt pattern or skill candidate prompt.",
+        "inputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "skillId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "skillName": {
+              "type": "string",
+              "minLength": 1
+            },
+            "taskContext": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        },
+        "outputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "requiredTools": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "skillId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sourceMemoryIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prompt",
+            "skillId",
+            "sourceMemoryIds",
+            "title"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "list_memory_conflicts",
+        "description": "List visible memory conflicts for a project, including supersession conflicts.",
+        "inputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "projectId"
+          ]
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        },
+        "outputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "conflicts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "conflictType": {
+                    "type": "string",
+                    "enum": [
+                      "contradictory_decision",
+                      "superseded_memory",
+                      "scope_mismatch",
+                      "stale_memory",
+                      "ambiguous_guidance"
+                    ]
+                  },
+                  "explanation": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "memoryAId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "memoryBId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "low",
+                      "medium",
+                      "high"
+                    ]
+                  }
+                },
+                "required": [
+                  "conflictType",
+                  "explanation",
+                  "id",
+                  "memoryAId",
+                  "memoryBId",
+                  "severity"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "conflicts"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "retrieve_memory",
+        "description": "Retrieve approved team memory as a ContextPacket using lexical search and scope filtering.",
+        "inputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "freshness": {
+              "type": "object",
+              "properties": {
+                "includeDeprecated": {
+                  "type": "boolean"
+                },
+                "updatedAfter": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "maxItems": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            "memoryTypes": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "decision",
+                  "procedure",
+                  "project_fact",
+                  "coding_convention",
+                  "failure_lesson",
+                  "prompt_pattern",
+                  "skill_candidate",
+                  "open_question"
+                ]
+              }
+            },
+            "projectIds": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "query": {
+              "type": "string",
+              "minLength": 1
+            },
+            "teamId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "query",
+            "teamId"
+          ]
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        },
+        "outputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "conflicts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "conflictType": {
+                    "type": "string",
+                    "enum": [
+                      "contradictory_decision",
+                      "superseded_memory",
+                      "scope_mismatch",
+                      "stale_memory",
+                      "ambiguous_guidance"
+                    ]
+                  },
+                  "explanation": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "memoryAId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "memoryBId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "low",
+                      "medium",
+                      "high"
+                    ]
+                  }
+                },
+                "required": [
+                  "conflictType",
+                  "explanation",
+                  "id",
+                  "memoryAId",
+                  "memoryBId",
+                  "severity"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "memories": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "confidence": {
+                    "type": "string",
+                    "enum": [
+                      "low",
+                      "medium",
+                      "high"
+                    ]
+                  },
+                  "chunkId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "memoryId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "relevantExcerpt": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "retrievalSignals": {
+                    "type": "object",
+                    "properties": {
+                      "denseRank": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "denseScore": {
+                        "type": "number"
+                      },
+                      "lexicalRank": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "lexicalScore": {
+                        "type": "number"
+                      },
+                      "rerankScore": {
+                        "type": "number"
+                      },
+                      "rrfScore": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "rrfScore"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "artifactId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "sourceSpan": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "approved",
+                      "deprecated"
+                    ]
+                  },
+                  "summary": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "decision",
+                      "procedure",
+                      "project_fact",
+                      "coding_convention",
+                      "failure_lesson",
+                      "prompt_pattern",
+                      "skill_candidate",
+                      "open_question"
+                    ]
+                  },
+                  "updatedAt": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "confidence",
+                  "chunkId",
+                  "id",
+                  "memoryId",
+                  "relevantExcerpt",
+                  "retrievalSignals",
+                  "source",
+                  "status",
+                  "summary",
+                  "title",
+                  "type",
+                  "updatedAt"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "omitted": {
+              "type": "object",
+              "properties": {
+                "duplicate": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "lowScore": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "stale": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "unauthorized": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "duplicate",
+                "lowScore",
+                "stale",
+                "unauthorized"
+              ],
+              "additionalProperties": false
+            },
+            "promptHints": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "query": {
+              "type": "string",
+              "minLength": 1
+            },
+            "scope": {
+              "type": "object",
+              "properties": {
+                "projectIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "teamId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "teamId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "conflicts",
+            "memories",
+            "omitted",
+            "promptHints",
+            "query",
+            "scope"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "suggest_skill_from_memories",
+        "description": "Create a draft skill candidate from approved project memories for later review.",
+        "inputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "objective": {
+              "type": "string",
+              "minLength": 1
+            },
+            "projectId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "objective",
+            "projectId"
+          ]
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        },
+        "outputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "memoryId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "skillId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sourceMemoryIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "status": {
+              "type": "string",
+              "const": "draft"
+            }
+          },
+          "required": [
+            "skillId",
+            "sourceMemoryIds",
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
+}

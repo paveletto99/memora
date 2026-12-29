@@ -25,7 +25,14 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      "inputs": ["src/**/*.ts", "**/*.test.ts", "**/*.spec.ts", "vitest.config.ts", "package.json"],
+      "inputs": [
+        "src/**/*.ts",
+        "src/**/__snapshots__/**",
+        "**/*.test.ts",
+        "**/*.spec.ts",
+        "vitest.config.ts",
+        "package.json"
+      ],
       "outputs": ["coverage/**", "*.junit.xml"],
       "cache": true
     },
