@@ -9,7 +9,8 @@ import { openSQLiteConnection } from "./sqlite.js";
 
 const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
 
-describe("db CLI", () => {
+// Each case starts Node with tsx, which takes about two seconds before the CLI runs.
+describe("db CLI", { timeout: 20_000 }, () => {
   let tempDirectory = "";
 
   beforeEach(async () => {
@@ -52,6 +53,13 @@ describe("db CLI", () => {
     expect(result.stderr).toContain("Validated");
     expect(result.status).toBe(0);
   });
+
+  it("exits 1 and logs why when migrate has no database path", () => {
+    const result = runCli(["migrate"], environmentWithDatabasePath(undefined));
+
+    expect(result.stderr).toContain('"level":"ERROR","message":"MEMORA_DB_DATABASE_PATH is not set"');
+    expect(result.status).toBe(1);
+  });
 });
 
 function runCli(arguments_: Array<string>, environment: NodeJS.ProcessEnv): { status: number | null; stderr: string } {
@@ -64,11 +72,9 @@ function runCli(arguments_: Array<string>, environment: NodeJS.ProcessEnv): { st
   return { status: result.status, stderr: result.stderr };
 }
 
+// An empty value counts as unset and keeps the CLI's dotenv files from supplying one.
 function environmentWithDatabasePath(databasePath: string | undefined): NodeJS.ProcessEnv {
-  const environment = { ...process.env };
-  delete environment.MEMORA_DB_DATABASE_PATH;
-
-  return databasePath === undefined ? environment : { ...environment, MEMORA_DB_DATABASE_PATH: databasePath };
+  return { ...process.env, MEMORA_DB_DATABASE_PATH: databasePath ?? "" };
 }
 
 async function readAppliedMigrationIds(databasePath: string): Promise<Array<string>> {
