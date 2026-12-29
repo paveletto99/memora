@@ -201,7 +201,7 @@ export interface BaseLogOptions {
   loggerScope?: string | readonly string[];
 }
 
-export interface LogOptions extends BaseLogOptions {}
+export type LogOptions = BaseLogOptions;
 
 export function getLogger(scope: string | readonly string[], defaults?: LogContext): Logger {
   const category = Array.isArray(scope) ? scope : [scope];
