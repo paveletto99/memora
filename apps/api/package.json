@@ -29,9 +29,11 @@
     "@memora/db": "workspace:*",
     "@memora/retrieval": "workspace:*",
     "@memora/schemas": "workspace:*",
+    "effect": "catalog:",
     "graphql": "^16.11.0"
   },
   "devDependencies": {
+    "@effect/vitest": "catalog:",
     "@memora/tsconfig": "workspace:*",
     "@types/node": "catalog:",
     "tsdown": "catalog:",

@@ -29,6 +29,7 @@
     "tsgo": "tsgo --noEmit"
   },
   "dependencies": {
+    "@memora/core": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

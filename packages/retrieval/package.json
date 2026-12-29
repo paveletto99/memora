@@ -21,9 +21,11 @@
     "tsgo": "tsgo --noEmit"
   },
   "dependencies": {
-    "@memora/core": "workspace:*"
+    "@memora/core": "workspace:*",
+    "effect": "catalog:"
   },
   "devDependencies": {
+    "@effect/vitest": "catalog:",
     "@memora/tsconfig": "workspace:*",
     "@types/node": "catalog:",
     "tsdown": "catalog:",

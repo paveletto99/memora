@@ -28,9 +28,11 @@
     "@memora/core": "workspace:*",
     "better-sqlite3": "catalog:",
     "dotenv": "catalog:",
+    "effect": "catalog:",
     "sqlite-vec": "catalog:"
   },
   "devDependencies": {
+    "@effect/vitest": "catalog:",
     "@memora/tsconfig": "workspace:*",
     "@types/node": "catalog:",
     "tsdown": "catalog:",

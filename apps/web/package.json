@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@memora/core": "workspace:*",
+    "effect": "catalog:",
     "lucide-svelte": "^0.468.0"
   },
   "devDependencies": {

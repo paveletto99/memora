@@ -5,15 +5,27 @@ allowBuilds:
   better-sqlite3: true
   esbuild: true
   protobufjs: false
+# @effect/opentelemetry declares optional peers on the OpenTelemetry API 1.10 and SDK 3.x packages.
+# Memora runs the SDK 2.x NodeSDK (which requires API < 1.10) and imports only
+# @effect/opentelemetry/OtelTracer, whose API calls all exist in 1.9, so the versions installed for
+# the NodeSDK are acceptable.
+peerDependencyRules:
+  allowedVersions:
+    "@effect/opentelemetry>@opentelemetry/api": "1.9"
+    "@effect/opentelemetry>@opentelemetry/resources": "2"
+    "@effect/opentelemetry>@opentelemetry/sdk-metrics": "2"
 catalog:
   "@cfworker/json-schema": ^4.1.1
   "@cloudflare/oxlint-config": 0.4.0
+  "@effect/opentelemetry": 4.2.2
+  "@effect/vitest": 4.2.2
   "@modelcontextprotocol/sdk": ^1.29.0
   "@modelcontextprotocol/server": ^2.0.0-alpha.2
   "@types/node": ^25.8.0
   "@typescript/native-preview": ^7.0.0-dev.20260511.1
   better-sqlite3: ^12.9.1
   dotenv: ^17.4.2
+  effect: 4.2.2
   oxfmt: 0.85.0
   oxlint: 1.99.0
   sqlite-vec: ^0.1.7-alpha.2
