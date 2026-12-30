@@ -39,6 +39,7 @@ export function observabilityLayer(options: ObservabilityOptions) {
         // Imported on demand: the NodeSDK and its auto-instrumentations add about 130 ms to startup,
         // which every CLI run would otherwise pay with telemetry off.
         Effect.promise(async () => {
+          // oxlint-disable-next-line no-restricted-imports -- the one place allowed to load the SDK
           const { createTelemetrySdk } = await import("../telemetry.js");
           const sdk = createTelemetrySdk({ serviceName: options.serviceName, serviceVersion: options.serviceVersion });
           sdk.start();
@@ -65,5 +66,6 @@ export function shutdownTelemetrySdk(sdk: { shutdown(): Promise<void> }): Effect
 
 // LogTape is gone by the time its own flush fails, so stderr is the only place left to report it.
 function reportFlushFailure(error: unknown): void {
+  // oxlint-disable-next-line no-console -- see the comment above
   console.error("Failed to flush LogTape sinks", error);
 }
