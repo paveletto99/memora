@@ -417,6 +417,41 @@ describe("foundation repositories", () => {
       connection.close();
     }
   });
+
+  it("lists each memory that a memory of the team supersedes, whatever the superseding memory's status", async () => {
+    const connection = await openMigratedMemoryDatabase();
+
+    try {
+      const memories = createMemoryRepository(connection);
+      const memory = (id: string, teamId: string, overrides: { status?: "draft"; supersedesMemoryId?: string } = {}) =>
+        memories.createMemory({
+          body: `${id} body.`,
+          createdAt: TIMESTAMP,
+          createdBy: "user-1",
+          id,
+          status: "approved",
+          summary: `${id} summary.`,
+          teamId,
+          title: id,
+          type: "decision",
+          updatedAt: TIMESTAMP,
+          visibility: "team",
+          ...overrides,
+        });
+
+      memory("memory-old", "team-1");
+      memory("memory-new", "team-1", { supersedesMemoryId: "memory-old" });
+      memory("memory-newer", "team-1", { supersedesMemoryId: "memory-old" });
+      memory("memory-proposal", "team-1", { status: "draft", supersedesMemoryId: "memory-new" });
+      memory("memory-other-team", "team-2", { supersedesMemoryId: "memory-elsewhere" });
+
+      expect(memories.listSupersededMemoryIds("team-1").sort()).toEqual(["memory-new", "memory-old"]);
+      expect(memories.listSupersededMemoryIds("team-2")).toEqual(["memory-elsewhere"]);
+      expect(memories.listSupersededMemoryIds("team-3")).toEqual([]);
+    } finally {
+      connection.close();
+    }
+  });
 });
 
 async function openMigratedMemoryDatabase(): Promise<SQLiteConnection> {

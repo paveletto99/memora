@@ -29,7 +29,7 @@ import type {
 import type { ContextPacket } from "@memora/schemas/mcp";
 import { Result } from "effect";
 import type { Layer } from "effect";
-import { MEMORY_SCAN_LIMIT, parseUpdatedAfter, supersededMemoryIds } from "./tools.js";
+import { parseUpdatedAfter } from "./tools.js";
 import type { McpRepositories } from "./tools.js";
 
 const retrievalTraceLogger = getLogger(["runtime", "retrieval_trace"]);
@@ -115,12 +115,7 @@ function createMcpRetrievalCandidateFilter(repositories: McpRepositories, now: (
     ): RetrievalCandidateFilterResult {
       const currentTime = now();
       const updatedAfter = Result.getOrThrow(parseUpdatedAfter(input.updatedAfter));
-      const supersededIds = supersededMemoryIds(
-        repositories.memories.listMemories({
-          limit: MEMORY_SCAN_LIMIT,
-          teamId: input.scope.teamId,
-        }),
-      );
+      const supersededIds = new Set(repositories.memories.listSupersededMemoryIds(input.scope.teamId));
       const omitted: ContextPacket["omitted"] = {
         duplicate: 0,
         lowScore: 0,

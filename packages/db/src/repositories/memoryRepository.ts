@@ -62,6 +62,8 @@ export type MemoryRepository = {
   createMemoryCandidate(input: CreateMemoryCandidateInput): PersistedMemory;
   getMemoryById(id: string): PersistedMemory | null;
   listMemories(options?: ListMemoriesOptions): Array<PersistedMemory>;
+  /** The IDs that the team's memories name in supersedesMemoryId, whatever their status. */
+  listSupersededMemoryIds(teamId: string): Array<string>;
   updateMemoryCandidate(input: UpdateMemoryCandidateInput): PersistedMemory | null;
   updateMemoryStatus(input: UpdateMemoryStatusInput): PersistedMemory | null;
 };
@@ -96,6 +98,12 @@ export function createMemoryRepository(connection: SQLiteConnection): MemoryRepo
     FROM memories
     WHERE id = ?
     LIMIT 1;
+  `);
+
+  const selectSupersededMemoryIds = connection.prepare(`
+    SELECT DISTINCT supersedes_memory_id AS id
+    FROM memories
+    WHERE team_id = ? AND supersedes_memory_id IS NOT NULL;
   `);
 
   const updateMemoryStatus = connection.prepare(`
@@ -205,6 +213,11 @@ export function createMemoryRepository(connection: SQLiteConnection): MemoryRepo
       const rows = statement.all<MemoryRow>(...parameters, limit);
 
       return rows.map(mapMemoryRow);
+    },
+    listSupersededMemoryIds(teamId: string): Array<string> {
+      assertNonEmptyString(teamId, "teamId");
+
+      return selectSupersededMemoryIds.all<{ id: string }>(teamId).map((row) => row.id);
     },
     updateMemoryCandidate(input: UpdateMemoryCandidateInput): PersistedMemory | null {
       validateUpdateMemoryCandidateInput(input);

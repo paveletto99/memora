@@ -154,7 +154,7 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
   const repositories = toEffectRepositories(options.repositories);
 
   const loadSupersededMemoryIds = (teamId: string) =>
-    repositories.memories.listMemories({ limit: MEMORY_SCAN_LIMIT, teamId }).pipe(Effect.map(supersededMemoryIds));
+    repositories.memories.listSupersededMemoryIds(teamId).pipe(Effect.map((ids) => new Set(ids)));
 
   const ensureSourceArtifactAccessible = Effect.fnUntraced(function* (
     artifactId: string,
@@ -646,11 +646,6 @@ export function parseUpdatedAfter(updatedAfter: string | undefined): Result.Resu
   }
 
   return Result.succeed(parsedDate);
-}
-
-/** The IDs of memories that a newer memory in `memories` supersedes. */
-export function supersededMemoryIds(memories: ReadonlyArray<PersistedMemory>): Set<string> {
-  return new Set(memories.flatMap((memory) => (memory.supersedesMemoryId ? [memory.supersedesMemoryId] : [])));
 }
 
 function memoryArtifactAccessFailure(

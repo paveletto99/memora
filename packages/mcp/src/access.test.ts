@@ -13,6 +13,7 @@ import { Predicate } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMemoraMcpServices } from "./server.js";
 import type { CallerIdentity } from "./server.js";
+import { MEMORY_SCAN_LIMIT } from "./tools.js";
 
 // An agent in team-1 limited to project-1. The seeded team-1 records it must not reach belong to
 // project-2 or are private to another user; team-2 records are out of scope.
@@ -183,6 +184,55 @@ describe("MCP scope checks", () => {
 
     expect(packet.memories.map((memory) => memory.memoryId)).toEqual(["memory-indexed-approved"]);
     expect(packet.omitted).toMatchObject({ stale: 1, unauthorized: 2 });
+  });
+
+  it("leaves out a superseded memory when the memory superseding it is older than MEMORY_SCAN_LIMIT others", async () => {
+    // Newer team-1 memories, in a project the caller cannot see, outnumber the scan limit, so a scan
+    // of the newest team memories no longer reaches memory-replacement.
+    for (let index = 0; index < MEMORY_SCAN_LIMIT; index++) {
+      repositories.memories.createMemory({
+        body: "Unrelated note.",
+        createdAt: NOW,
+        createdBy: "another-agent",
+        id: `memory-newer-${index}`,
+        projectId: "project-2",
+        status: "approved",
+        summary: "Unrelated note.",
+        teamId: "team-1",
+        title: `Unrelated note ${index}`,
+        type: "project_fact",
+        updatedAt: NOW,
+        visibility: "team",
+      });
+    }
+    repositories.memoryChunks.createMemoryChunks([
+      {
+        chunkIndex: 0,
+        chunkText: "Release freeze starts on Thursday.",
+        createdAt: TIMESTAMP,
+        id: "memory-superseded:chunk:0",
+        memoryId: "memory-superseded",
+        memoryStatus: "approved",
+        memoryType: "decision",
+        projectId: "project-1",
+        teamId: "team-1",
+        updatedAt: TIMESTAMP,
+      },
+    ]);
+
+    const resource = services.getProjectMemoriesResource({ projectId: "project-1", teamId: "team-1" });
+    const packet = await services.retrieveMemory({
+      projectIds: ["project-1"],
+      query: "release freeze",
+      teamId: "team-1",
+    });
+
+    expect(resource.memories.map((memory) => memory.id)).not.toContain("memory-superseded");
+    expect(failureOf(() => services.getMemory({ memoryId: "memory-superseded" }))).toEqual({
+      message: "Memory memory-superseded has been superseded by newer memory.",
+      tag: "InvalidStateError",
+    });
+    expect(packet.memories.map((memory) => memory.memoryId)).not.toContain("memory-superseded");
   });
 
   it("retrieve_memory rejects another team before writing a trace", async () => {
