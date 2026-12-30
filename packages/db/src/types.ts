@@ -91,6 +91,8 @@ export type ListSkillsOptions = {
   ownerTeamId?: string;
   parentSkillId?: string;
   projectId?: string;
+  /** Keeps skills without a project and skills of these projects. When empty, keeps skills of every project. */
+  projectIds?: ReadonlyArray<string>;
   status?: SkillStatus;
   supersedesSkillId?: string;
 };

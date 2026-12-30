@@ -351,6 +351,45 @@ describe("foundation repositories", () => {
     }
   });
 
+  it("lists, for a set of projects, the skills without a project and the skills of those projects", async () => {
+    const connection = await openMigratedMemoryDatabase();
+
+    try {
+      const skills = createSkillRepository(connection);
+      const skill = (id: string, projectId?: string) =>
+        skills.createSkill({
+          createdAt: TIMESTAMP,
+          createdBy: "user-1",
+          description: `${id} description.`,
+          id,
+          name: id,
+          ownerTeamId: "team-1",
+          projectId,
+          promptTemplate: `${id} prompt.`,
+          requiredTools: [],
+          sourceMemoryIds: [],
+          status: "approved",
+          updatedAt: TIMESTAMP,
+          version: "1.0.0",
+        });
+
+      skill("skill-team-wide");
+      skill("skill-project-1", "project-1");
+      skill("skill-project-2", "project-2");
+      skill("skill-project-3", "project-3");
+      const listedIds = (projectIds: Array<string>) =>
+        skills
+          .listSkills({ ownerTeamId: "team-1", projectIds })
+          .map((listed) => listed.id)
+          .sort();
+
+      expect(listedIds(["project-1", "project-2"])).toEqual(["skill-project-1", "skill-project-2", "skill-team-wide"]);
+      expect(listedIds([])).toEqual(["skill-project-1", "skill-project-2", "skill-project-3", "skill-team-wide"]);
+    } finally {
+      connection.close();
+    }
+  });
+
   it("fails instead of returning a persisted vocabulary value the domain does not define", async () => {
     const connection = await openMigratedMemoryDatabase();
 

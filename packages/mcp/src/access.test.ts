@@ -114,6 +114,31 @@ describe("MCP scope checks", () => {
     expect(services.getSkillResource({ skillId: "skill-visible" }).skill.id).toBe("skill-visible");
   });
 
+  it("get_skill_prompt by name returns the caller's skill however many newer skills of that name other projects have", () => {
+    for (let index = 0; index < MEMORY_SCAN_LIMIT; index++) {
+      repositories.skills.createSkill({
+        approvedAt: NOW,
+        approvedBy: "reviewer-1",
+        createdAt: NOW,
+        createdBy: "another-agent",
+        description: "Another project's release checklist.",
+        id: `skill-other-project-${index}`,
+        isLatestApproved: true,
+        name: "skill-visible",
+        ownerTeamId: "team-1",
+        projectId: "project-2",
+        promptTemplate: "Another project's release checklist.",
+        requiredTools: [],
+        sourceMemoryIds: [],
+        status: "approved",
+        updatedAt: NOW,
+        version: `2.0.${index}`,
+      });
+    }
+
+    expect(services.getSkillPrompt({ skillName: "skill-visible" }).skillId).toBe("skill-visible");
+  });
+
   it("get_skill_prompt rejects prompt-pattern memories the caller may not see when no skill storage is configured", () => {
     const { skills: _skills, ...withoutSkills } = repositories;
     const memoryOnlyServices = servicesOver(withoutSkills);

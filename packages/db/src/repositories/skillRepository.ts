@@ -226,6 +226,14 @@ export function createSkillRepository(connection: SQLiteConnection): SkillReposi
         parameters.push(options.projectId);
       }
 
+      if (options.projectIds && options.projectIds.length > 0) {
+        for (const projectId of options.projectIds) {
+          assertNonEmptyString(projectId, "projectIds");
+        }
+        filters.push(`(project_id IS NULL OR project_id IN (${options.projectIds.map(() => "?").join(", ")}))`);
+        parameters.push(...options.projectIds);
+      }
+
       if (options.status) {
         filters.push("status = ?");
         parameters.push(options.status);

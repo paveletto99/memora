@@ -199,14 +199,14 @@ function makeMemoraMcpTools(options: MemoraMcpToolsOptions, retrieval: MemoryRet
 
     const teamId = caller.teamId;
     const skillName = yield* requireSkillName(input);
-    const skills = yield* skillRepository.listSkills({
+    const [skill] = yield* skillRepository.listSkills({
       isLatestApproved: true,
-      limit: MEMORY_SCAN_LIMIT,
+      limit: 1,
       name: skillName,
       ownerTeamId: teamId,
+      projectIds: caller.projectIds,
       status: "approved",
     });
-    const skill = skills.find((candidate: PersistedSkill) => isSkillVisibleToCaller(candidate, caller));
 
     if (!skill) {
       return yield* new NotFoundError({ message: `Skill named ${skillName} was not found.` });
@@ -845,18 +845,6 @@ function toMemoryConflict(conflict: PersistedMemoryConflict): MemoryConflict {
     memoryBId: conflict.memoryBId,
     severity: conflict.severity,
   };
-}
-
-function isSkillVisibleToCaller(skill: PersistedSkill, caller: TeamScopedCaller): boolean {
-  if (caller.teamId !== skill.ownerTeamId) {
-    return false;
-  }
-
-  if (skill.projectId && caller.projectIds.length > 0 && !caller.projectIds.includes(skill.projectId)) {
-    return false;
-  }
-
-  return true;
 }
 
 function buildDraftSkillName(objective: string): string {
