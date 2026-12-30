@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -130,6 +131,30 @@ describe("validateMigrations", () => {
 
     expect(result.validated).toEqual((await loadMigrations()).map((migration) => migration.id));
     expect(lines).toEqual(result.validated.map((migrationId) => `Applied ${migrationId}`));
+  });
+});
+
+// The SHA-256 of each committed migration. A database records the migrations it ran and never runs one
+// again, so an edited migration leaves those databases on the old schema: change the schema in a new
+// migration instead. Record each new migration here when you add it.
+const COMMITTED_MIGRATION_SHA256: Record<string, string> = {
+  "0001_initial_schema": "6b5a317d1bbd038d33f5d3be122a784b4b3ddf5f93a00ba78f8f83ad1791990b",
+  "0002_memory_chunk_vectors": "7bdbe1d521959c7c558bc71ba44f9821ee6c4dd538953c5830396703f608ff69",
+  "0003_memory_artifacts": "abfd53dd6b9af59448acda8806b3e5f6d9945744de0c9b0e0f619147b8f109c3",
+  "0004_foundation_records": "b83b1e0a06af5587cf1b1f145d8bdc823a720826f3940acf7f355d520dd1569c",
+  "0005_retrieval_trace_metadata": "da72178523b0b0f1ca22b67991e65b36725f0c4bf49b93249418fa93d81d1ec3",
+  "0006_skill_versioning": "0607a03cb83a0cc076d7b6829b266bb1c941689940d0deb48264b58a13d89695",
+};
+
+describe("committed migrations", () => {
+  it("are never edited or removed, and each new one is recorded", async () => {
+    const migrations = await loadMigrations();
+
+    expect(
+      Object.fromEntries(
+        migrations.map((migration) => [migration.id, createHash("sha256").update(migration.sql).digest("hex")]),
+      ),
+    ).toEqual(COMMITTED_MIGRATION_SHA256);
   });
 });
 
