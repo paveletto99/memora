@@ -11,7 +11,7 @@ import {
   createSkillRepository,
   openSQLiteConnection,
 } from "@memora/db";
-import type { MemoryChunkVectorRepository, SkillRepository, SQLiteConnection } from "@memora/db";
+import type { CreateMemoryInput, MemoryChunkVectorRepository, SkillRepository, SQLiteConnection } from "@memora/db";
 import { describe, expect, it, vi } from "vitest";
 import { createMemoraWorkerServices, createQueuedJobRun } from "./worker.js";
 import type { WorkerRepositories } from "./worker.js";
@@ -205,6 +205,35 @@ describe("createMemoraWorkerServices", () => {
       expect(firstResult).toEqual({ chunksCreated: 1, memoryId: "memory-1" });
       expect(secondResult).toEqual({ chunksCreated: 0, memoryId: "memory-1", skippedReason: "already_chunked" });
       expect(lexicalResults.map((chunk) => chunk.memoryId)).toEqual(["memory-1"]);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it.each<{ kind: string; memory: Partial<CreateMemoryInput>; message: string; supersededBy?: string }>([
+    { kind: "draft", memory: { status: "draft" }, message: "must be approved before indexing" },
+    { kind: "rejected", memory: { status: "rejected" }, message: "must be approved before indexing" },
+    { kind: "deprecated", memory: { status: "deprecated" }, message: "must be approved before indexing" },
+    { kind: "expired", memory: { expiresAt: TIMESTAMP }, message: "has expired and cannot be indexed" },
+    { kind: "superseded", memory: {}, message: "superseded by memory-2", supersededBy: "memory-2" },
+  ])("does not chunk $kind memory, so retrieval never finds it", async ({ memory, message, supersededBy }) => {
+    const harness = await createHarness();
+
+    try {
+      harness.repositories.memories.createMemory(approvedMemory({ id: "memory-1", ...memory }));
+      if (supersededBy) {
+        harness.repositories.memories.createMemory(
+          approvedMemory({ id: supersededBy, supersedesMemoryId: "memory-1" }),
+        );
+      }
+      const services = createMemoraWorkerServices({
+        artifactTextStore: { readArtifactText: () => "unused" },
+        now: () => new Date(NOW),
+        repositories: harness.repositories,
+      });
+
+      await expect(services.chunkMemory({ memoryId: "memory-1" })).rejects.toThrow(message);
+      expect(harness.repositories.memoryChunks.searchMemoryChunksLexical('"MCP"', { teamId: "team-1" })).toEqual([]);
     } finally {
       await harness.cleanup();
     }
@@ -670,6 +699,25 @@ describe("createMemoraWorkerServices", () => {
     }
   });
 });
+
+/** A team-1 decision that mentions MCP, approved unless `overrides` says otherwise. */
+function approvedMemory(overrides: Partial<CreateMemoryInput> & { id: string }): CreateMemoryInput {
+  return {
+    body: "Use approved memory through MCP tools.",
+    confidence: "high",
+    createdAt: TIMESTAMP,
+    createdBy: "user-1",
+    projectId: "project-1",
+    status: "approved",
+    summary: "Agents use MCP for approved memory.",
+    teamId: "team-1",
+    title: "Use MCP retrieval",
+    type: "decision",
+    updatedAt: TIMESTAMP,
+    visibility: "team",
+    ...overrides,
+  };
+}
 
 async function createHarness(options: { memoryChunkVectors?: MemoryChunkVectorRepository } = {}): Promise<TestHarness> {
   const tempDirectory = await mkdtemp(join(tmpdir(), "memora-worker-"));
