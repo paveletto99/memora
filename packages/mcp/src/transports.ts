@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage, RequestListener, Server, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import type { Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { getLogger } from "@memora/core/logger";
 import {
   isJSONRPCErrorResponse,
@@ -148,15 +149,22 @@ async function handleRequest(
   } catch (error) {
     // The error's message can name files or hosts, so the client gets a reference to the log record.
     const reference = crypto.randomUUID();
+    const statusCode = response.headersSent ? response.statusCode : 500;
 
-    response.statusCode = 500;
-    response.setHeader("content-type", "application/json");
-    response.end(
-      JSON.stringify({
-        error: `Unexpected server failure (reference ${reference}). See the server logs for details.`,
-      }),
-    );
-    recordMcpHttpResponse({ ...routeInfo, statusCode: 500 });
+    if (response.headersSent || response.destroyed) {
+      // Too late for a 500: the client sees the response, or the connection, end early.
+      response.destroy();
+    } else {
+      response.statusCode = 500;
+      response.setHeader("content-type", "application/json");
+      response.end(
+        JSON.stringify({
+          error: `Unexpected server failure (reference ${reference}). See the server logs for details.`,
+        }),
+      );
+    }
+
+    recordMcpHttpResponse({ ...routeInfo, statusCode });
     logger.error("mcp_http_request_failed", () => ({
       cause: Cause.pretty(Cause.die(error)),
       error: {
@@ -282,11 +290,24 @@ async function writeWebResponse(response: Response, nodeResponse: ServerResponse
     return;
   }
 
-  await new Promise<void>((resolve, reject) => {
-    Readable.fromWeb(body).pipe(nodeResponse);
-    nodeResponse.on("finish", resolve);
-    nodeResponse.on("error", reject);
-  });
+  try {
+    // Unlike `pipe`, pipeline turns a failing body into a rejection instead of an unhandled stream
+    // error, which would crash the process, and stops both streams when either side stops.
+    await pipeline(Readable.fromWeb(body), nodeResponse);
+  } catch (error) {
+    if (!isClosedConnection(error)) {
+      throw error;
+    }
+  }
+}
+
+/** Whether `error` means the connection closed before the response ended: the client left. */
+function isClosedConnection(error: unknown): boolean {
+  return (
+    Predicate.hasProperty(error, "code") &&
+    // Closed while the body was streaming, or before pipeline started.
+    (error.code === "ERR_STREAM_PREMATURE_CLOSE" || error.code === "ERR_STREAM_UNABLE_TO_PIPE")
+  );
 }
 
 /**

@@ -148,6 +148,7 @@ describe("serveHttp", () => {
       expect(responses).toEqual(
         Array.from({ length: 2 }, () => ({
           body: jsonRpcError("Method not allowed."),
+          complete: true,
           headers: expect.objectContaining({ allow: "GET, POST, DELETE" }),
           status: 405,
         })),
@@ -276,6 +277,70 @@ describe("httpRequestListener", () => {
       yield* Fiber.interrupt(serving);
     }),
   );
+
+  it.live("keeps serving after a response body fails partway through, and logs the failure", () =>
+    Effect.gen(function* () {
+      const firstChunkReceived = Promise.withResolvers<void>();
+      const failingBody = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("event: message\n\n"));
+          // Erroring a stream discards the chunks it still holds, so fail only once the client has one.
+          void firstChunkReceived.promise.then(() => controller.error(new Error("body stream failed")));
+        },
+      });
+      const transport = {
+        handleRequest: () =>
+          Promise.resolve(new Response(failingBody, { headers: { "content-type": "text/event-stream" } })),
+      };
+      const { port, serving } = yield* serveListenerOnAvailablePort(httpRequestListener(transport, listenerOptions()));
+
+      // The 200 status line is already out when the body fails, so the response can only end early.
+      const truncated = yield* send({ method: "GET", onFirstChunk: firstChunkReceived.resolve, path: "/mcp", port });
+      yield* eventually(() => entrypointLogErrorMock.mock.calls.length === 1);
+      const health = yield* send({ method: "GET", path: "/health", port });
+
+      expect(truncated).toMatchObject({ body: "event: message\n\n", complete: false, status: 200 });
+      expect(health.status).toBe(200);
+      expect(loggedFailures()).toEqual([
+        [
+          "mcp_http_request_failed",
+          {
+            cause: expect.stringContaining("Error: body stream failed"),
+            error: { type: "Error" },
+            http: { route: "/mcp" },
+            reference: expect.stringMatching(UUID),
+          },
+        ],
+      ]);
+
+      yield* Fiber.interrupt(serving);
+    }),
+  );
+
+  it.live("does not log a client that disconnects before the response ends", () =>
+    Effect.gen(function* () {
+      const cancelled = Promise.withResolvers<void>();
+      const endlessBody = new ReadableStream<Uint8Array>({
+        cancel() {
+          cancelled.resolve();
+        },
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("event: message\n\n"));
+        },
+      });
+      const transport = { handleRequest: () => Promise.resolve(new Response(endlessBody)) };
+      const { port, serving } = yield* serveListenerOnAvailablePort(httpRequestListener(transport, listenerOptions()));
+
+      yield* send({ disconnectAfterFirstChunk: true, method: "GET", path: "/mcp", port });
+      yield* Effect.promise(() => cancelled.promise).pipe(Effect.timeout("5 seconds"));
+      // The listener handles the closed connection right after it cancels the body.
+      yield* Effect.sleep("20 millis");
+
+      expect(entrypointLogErrorMock).not.toHaveBeenCalled();
+
+      yield* Fiber.interrupt(serving);
+    }),
+  );
 });
 
 /** The JSON-RPC error body the listener and the SDK transport refuse a request with. */
@@ -393,38 +458,58 @@ const availablePort = Effect.promise(
     }),
 );
 
-/** Sends one HTTP request to 127.0.0.1:`port` and reads the whole response. */
+/**
+ * Sends one HTTP request to 127.0.0.1:`port` and reads the response until it ends, breaks off
+ * (`complete: false`), or, with `disconnectAfterFirstChunk`, until the first chunk arrives.
+ * `onFirstChunk` runs when the first chunk of the body arrives.
+ */
 function send(options: {
+  readonly disconnectAfterFirstChunk?: boolean;
   readonly headers?: Readonly<Record<string, string>>;
   readonly method: string;
+  readonly onFirstChunk?: () => void;
   readonly path: string;
   readonly port: number;
 }) {
   return Effect.tryPromise(
     () =>
-      new Promise<{ body: string; headers: IncomingHttpHeaders; status: number | undefined }>((resolve, reject) => {
-        const request = httpRequest(
-          {
-            headers: options.headers,
-            host: "127.0.0.1",
-            method: options.method,
-            path: options.path,
-            port: options.port,
-          },
-          (response) => {
-            let body = "";
+      new Promise<{ body: string; complete: boolean; headers: IncomingHttpHeaders; status: number | undefined }>(
+        (resolve, reject) => {
+          const request = httpRequest(
+            {
+              headers: options.headers,
+              host: "127.0.0.1",
+              method: options.method,
+              path: options.path,
+              port: options.port,
+            },
+            (response) => {
+              let body = "";
+              const finish = () =>
+                resolve({ body, complete: response.complete, headers: response.headers, status: response.statusCode });
 
-            response.setEncoding("utf8");
-            response.on("data", (chunk: string) => {
-              body += chunk;
-            });
-            response.on("end", () => resolve({ body, headers: response.headers, status: response.statusCode }));
-          },
-        );
+              response.setEncoding("utf8");
+              response.on("data", (chunk: string) => {
+                const first = body === "";
+                body += chunk;
 
-        request.on("error", reject);
-        request.end();
-      }),
+                if (first) {
+                  options.onFirstChunk?.();
+                }
+                if (options.disconnectAfterFirstChunk) {
+                  request.destroy();
+                }
+              });
+              // A response that breaks off emits "error" before "close"; `complete` tells it apart.
+              response.on("error", finish);
+              response.on("close", finish);
+            },
+          );
+
+          request.on("error", reject);
+          request.end();
+        },
+      ),
   );
 }
 
