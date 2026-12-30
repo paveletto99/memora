@@ -43,17 +43,16 @@ The six expected failures are `Schema.TaggedError` classes in `@memora/core/doma
 
 ## Configuration
 
-- Read `MEMORA_*` variables through `Config` in each entry point's config module, never with `process.env` in application logic. Keep every existing variable name and its precedence, for example `Config.String("MEMORA_API_DATABASE_PATH").pipe(Config.orElse(() => Config.String("MEMORA_DATABASE_PATH")))`.
+- Read `MEMORA_*` variables through `Config` in each entry point's config module. Keep every existing variable name and its precedence, for example `Config.String("MEMORA_API_DATABASE_PATH").pipe(Config.orElse(() => Config.String("MEMORA_DATABASE_PATH")))`.
 - 4.2.2 names are capitalized: `Config.String`, `Config.NonEmptyString`, `Config.Int`, `Config.Port`, `Config.Boolean`, `Config.Literals`, `Config.Array(schema, name)` (comma-separated by default), `Config.Redacted`. Combine with `Config.all`, `Config.option`, `Config.withDefault`, `Config.orElse`.
 - Old code treated empty strings as unset (`value || fallback`, `if (value)`). Preserve that where it mattered.
 - `Config.Boolean` accepts `true/false/yes/no/on/off/1/0/y/n` and fails on anything else. Flags that previously compared `=== "false"` or `=== "true"` keep that exact meaning unless the change is deliberate and documented.
 - `dotenv` still loads `.env` files at the top of entry modules (current directory first, then the repo root, never overriding existing variables); `Config` reads the resulting environment.
-- The OpenTelemetry SDK reads the standard `OTEL_*` variables itself; those stay in `@memora/core`'s telemetry adapter.
 
 ## Entry points and runtimes
 
 - CLIs and servers run with `runMain(program)` from `@memora/core/runtime`. It interrupts the program on SIGINT/SIGTERM so finalizers run, then raises the signal again so the process ends terminated by it (a second signal skips the wait), and exits non-zero when the program fails. Effect's own failure report is disabled because it writes to stdout, which the MCP stdio transport reserves for JSON-RPC; wrap programs in `logFailures` inside the observability layer instead. It logs the failure's message at error level with the cause in the record. `runMain` prints any failure `logFailures` did not log (for example, one raised while building the observability layer) on stderr.
-- Provide `observabilityLayer({ serviceName, serviceVersion, telemetryEnabled })` outermost. It configures LogTape, routes Effect logs through it, and when telemetry is enabled starts the NodeSDK and backs Effect spans with OpenTelemetry spans (`@effect/opentelemetry/OtelTracer`). Release flushes both. The SDK is imported only when telemetry is enabled, so keep entry points from importing `@memora/core/telemetry` statically.
+- Provide `observabilityLayer({ serviceName, serviceVersion, telemetryEnabled })` outermost. It configures LogTape, routes Effect logs through it, and when telemetry is enabled starts the NodeSDK and backs Effect spans with OpenTelemetry spans (`@effect/opentelemetry/OtelTracer`). Release flushes both.
 - Framework callbacks that must return Promises (graphql-js resolvers, MCP SDK handlers, SvelteKit `load` and actions, Node `http` handlers) run effects through one `ManagedRuntime` built from the app layer when the server starts and disposed when it closes. Convert the exit to the transport's error shape in one place per surface.
 - Keep exported Promise-returning functions that tests and other packages call (`createMemoraGraphqlServer`, `createMcpServer`, `applyMigrations`, ...) as thin facades over the Effect implementation until no caller needs them, then delete them.
 
@@ -77,10 +76,4 @@ The six expected failures are `Schema.TaggedError` classes in `@memora/core/doma
 
 - Test Effect code with `@effect/vitest`: `it.effect(...)`, `Effect.flip` to assert typed failures, layers for dependencies, `TestClock` instead of sleeping.
 - Test files are type-checked: every package's tsconfig includes them, so `tsgo` and `pnpm lint` enforce `expectTypeOf` assertions. Vitest itself does not type-check.
-- Keep the contract tests (GraphQL schema and MCP tool snapshots) passing unchanged; a snapshot diff means the public contract changed.
 - Prove end-to-end behavior with the `verify-memora` skill (`.agents/skills/verify-memora/`), comparing the DEMO journey before and after a change.
-
-## Lint constraints that shape Effect code
-
-- No namespace imports (`import * as X`): use `import { Effect, Layer } from "effect"` and named imports from subpaths such as `@effect/opentelemetry/OtelTracer`. Do not import the `@effect/opentelemetry` index; it loads modules that need OpenTelemetry SDK 3.x.
-- No `instanceof` (except against `*Error`/`*Exception` classes); no non-null assertions; no unsafe `any` flows. Type-aware rules run against `dist/`, so build `packages/*` before linting (`pnpm lint` does this).
