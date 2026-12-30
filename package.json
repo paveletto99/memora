@@ -28,7 +28,7 @@
     "test": "dotenv -e .env -e .env.local -- turbo test",
     "test:ci": "CI=true dotenv -e .env -e .env.local -- turbo test",
     "test:watch": "dotenv -e .env -e .env.local -- turbo test:watch",
-    "lint": "turbo run build --filter='./packages/*' --output-logs=errors-only && oxfmt --check && oxlint",
+    "lint": "turbo run build --filter='./packages/*' --output-logs=errors-only && oxfmt --check && oxlint && pnpm --filter @memora/web check",
     "lint:fix": "turbo run build --filter='./packages/*' --output-logs=errors-only && oxlint --fix",
     "format": "oxfmt",
     "format:check": "oxfmt --check"
