@@ -1,4 +1,5 @@
 import { createServer, request as httpRequest } from "node:http";
+import type { IncomingHttpHeaders, RequestListener, Server } from "node:http";
 import { PassThrough } from "node:stream";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import type { getLogger } from "@memora/core/logger";
@@ -11,7 +12,8 @@ import {
 import type { RequestId } from "@modelcontextprotocol/server";
 import { Effect, Exit, Fiber } from "effect";
 import { vi } from "vitest";
-import { serveHttp, serveStdio } from "./transports.js";
+import type { CliOptions } from "./config.js";
+import { httpRequestListener, serveHttp, serveStdio } from "./transports.js";
 
 // The properties of the record logged for an HTTP request that failed unexpectedly.
 type HttpFailureLogProperties = {
@@ -126,34 +128,62 @@ describe("serveHttp", () => {
       const malformed = yield* send({ headers: { host: "[" }, method: "GET", path: "/health", port });
       const health = yield* send({ method: "GET", path: "/health", port });
 
-      expect(malformed).toEqual({ body: "Bad Request", status: 400 });
-      expect(health).toEqual({ body: JSON.stringify({ status: "ok", transport: "http" }), status: 200 });
+      expect(malformed).toMatchObject({ body: "Bad Request", status: 400 });
+      expect(health).toMatchObject({ body: JSON.stringify({ status: "ok", transport: "http" }), status: 200 });
       expect(entrypointLogErrorMock).not.toHaveBeenCalled();
 
       yield* Fiber.interrupt(serving);
     }),
   );
 
-  it.live("answers a request that fails unexpectedly with a reference to its log record", () =>
+  it.live("answers a method the transport does not serve with 405, unlogged, even one `new Request` refuses", () =>
     Effect.gen(function* () {
       const { port, serving } = yield* serveHttpOnAvailablePort;
 
-      // Building the web request for the MCP transport throws: `new Request` refuses TRACE.
-      const response = yield* send({ method: "TRACE", path: "/mcp", port });
+      const responses = [
+        yield* send({ method: "TRACE", path: "/mcp", port }),
+        yield* send({ method: "PUT", path: "/mcp", port }),
+      ];
 
-      expect(entrypointLogErrorMock.mock.calls.map(([message, properties]) => [message, properties()])).toEqual([
+      expect(responses).toEqual(
+        Array.from({ length: 2 }, () => ({
+          body: jsonRpcError("Method not allowed."),
+          headers: expect.objectContaining({ allow: "GET, POST, DELETE" }),
+          status: 405,
+        })),
+      );
+      expect(entrypointLogErrorMock).not.toHaveBeenCalled();
+
+      yield* Fiber.interrupt(serving);
+    }),
+  );
+});
+
+describe("httpRequestListener", () => {
+  beforeEach(() => {
+    entrypointLogErrorMock.mockClear();
+  });
+
+  it.live("answers a request that fails unexpectedly with a reference to its log record", () =>
+    Effect.gen(function* () {
+      const failing = { handleRequest: () => Promise.reject(new TypeError("transport failed")) };
+      const { port, serving } = yield* serveListenerOnAvailablePort(httpRequestListener(failing, listenerOptions()));
+
+      const response = yield* send({ method: "POST", path: "/mcp", port });
+
+      expect(loggedFailures()).toEqual([
         [
           "mcp_http_request_failed",
           {
-            cause: expect.stringContaining("TypeError: 'TRACE' HTTP method is unsupported."),
+            cause: expect.stringContaining("TypeError: transport failed"),
             error: { type: "TypeError" },
             http: { route: "/mcp" },
             reference: expect.stringMatching(UUID),
           },
         ],
       ]);
-      const reference = entrypointLogErrorMock.mock.calls[0]?.[1]().reference;
-      expect(response).toEqual({
+      const reference = loggedFailures()[0]?.[1].reference;
+      expect(response).toMatchObject({
         body: JSON.stringify({
           error: `Unexpected server failure (reference ${reference}). See the server logs for details.`,
         }),
@@ -164,6 +194,21 @@ describe("serveHttp", () => {
     }),
   );
 });
+
+/** The JSON-RPC error body the listener and the SDK transport refuse a request with. */
+function jsonRpcError(message: string): string {
+  return JSON.stringify({ error: { code: -32_000, message }, id: null, jsonrpc: "2.0" });
+}
+
+/** The `mcp_http_request_failed` records logged so far, with their properties evaluated. */
+function loggedFailures() {
+  return entrypointLogErrorMock.mock.calls.map(([message, properties]) => [message, properties()] as const);
+}
+
+function listenerOptions(): CliOptions {
+  // The listener never reads the port: the server it is attached to listens.
+  return { host: "127.0.0.1", mode: "http", port: 0 };
+}
 
 /** An MCP server with one tool, `wait`, that answers once `finished` resolves. */
 function serverWithWaitingTool(finished: Promise<void>): McpServer {
@@ -221,6 +266,28 @@ const serveHttpOnAvailablePort = Effect.gen(function* () {
   return { port, serving };
 });
 
+/** Serves `listener` on 127.0.0.1 until `serving` is interrupted. */
+function serveListenerOnAvailablePort(listener: RequestListener) {
+  return Effect.gen(function* () {
+    const port = yield* availablePort;
+    const serving = yield* Effect.acquireRelease(
+      Effect.callback<Server>((resume) => {
+        const server = createServer(listener);
+        server.listen(port, "127.0.0.1", () => resume(Effect.succeed(server)));
+      }),
+      (server) =>
+        Effect.callback<void>((resume) => {
+          server.close(() => resume(Effect.void));
+          server.closeAllConnections();
+        }),
+    ).pipe(Effect.andThen(Effect.never), Effect.scoped, Effect.forkChild);
+
+    yield* untilListening(port);
+
+    return { port, serving };
+  });
+}
+
 /** A TCP port on 127.0.0.1 that nothing listened on a moment ago. */
 const availablePort = Effect.promise(
   () =>
@@ -252,7 +319,7 @@ function send(options: {
 }) {
   return Effect.tryPromise(
     () =>
-      new Promise<{ body: string; status: number | undefined }>((resolve, reject) => {
+      new Promise<{ body: string; headers: IncomingHttpHeaders; status: number | undefined }>((resolve, reject) => {
         const request = httpRequest(
           {
             headers: options.headers,
@@ -268,7 +335,7 @@ function send(options: {
             response.on("data", (chunk: string) => {
               body += chunk;
             });
-            response.on("end", () => resolve({ body, status: response.statusCode }));
+            response.on("end", () => resolve({ body, headers: response.headers, status: response.statusCode }));
           },
         );
 

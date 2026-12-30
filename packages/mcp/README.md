@@ -115,7 +115,7 @@ pnpm --filter @memora/mcp start:http -- --host=127.0.0.1 --port=5173
 
 HTTP endpoints:
 
-- `POST /mcp`: MCP transport endpoint
+- `/mcp`: MCP transport endpoint for `POST`, `GET`, and `DELETE`; other methods get `405`
 - `GET /health`: health check
 
 Example health check:

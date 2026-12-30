@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import type { IncomingMessage, RequestListener, Server, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import type { Writable } from "node:stream";
 import { getLogger } from "@memora/core/logger";
@@ -21,6 +21,12 @@ import { recordMcpHttpResponse } from "./observability.js";
 
 const logger = getLogger(["mcp", "entrypoint"]);
 
+/** The methods the streamable HTTP transport serves at `/mcp`. */
+const MCP_HTTP_METHODS = ["GET", "POST", "DELETE"];
+
+/** JSON-RPC's implementation-defined server error: the code the SDK transport refuses requests with. */
+const JSON_RPC_SERVER_ERROR = -32_000;
+
 /**
  * Serves `server` over streamable HTTP at `/mcp`, one MCP session per process, with `/health` beside
  * it, until interrupted.
@@ -31,19 +37,21 @@ export const serveHttp = Effect.fnUntraced(function* (server: McpServer, options
   });
 
   yield* connect(server, transport);
-  yield* Effect.acquireRelease(
-    listenHttp(
-      createServer((request, response) => {
-        void handleRequest(transport, request, response, options);
-      }),
-      options,
-    ),
-    closeHttp,
-  );
+  yield* Effect.acquireRelease(listenHttp(createServer(httpRequestListener(transport, options)), options), closeHttp);
   yield* Effect.logInfo(`memora MCP HTTP server listening on http://${options.host}:${options.port}/mcp`);
 
   return yield* Effect.never;
 });
+
+/** What the HTTP listener uses of the SDK transport. */
+export type McpHttpTransport = Pick<WebStandardStreamableHTTPServerTransport, "handleRequest">;
+
+/** Answers `/health` and hands `/mcp` to `transport`, unless the request uses a method it does not serve. */
+export function httpRequestListener(transport: McpHttpTransport, options: CliOptions): RequestListener {
+  return (request, response) => {
+    void handleRequest(transport, request, response, options);
+  };
+}
 
 /**
  * Serves `server` over stdin and stdout until stdin ends and every request read from it has been
@@ -84,7 +92,7 @@ function closeHttp(httpServer: Server): Effect.Effect<void> {
 }
 
 async function handleRequest(
-  transport: WebStandardStreamableHTTPServerTransport,
+  transport: McpHttpTransport,
   request: IncomingMessage,
   response: ServerResponse,
   options: CliOptions,
@@ -115,6 +123,13 @@ async function handleRequest(
       return;
     }
 
+    const refusal = refuseMcpRequest(request);
+    if (refusal !== undefined) {
+      writeRefusal(response, refusal);
+      recordMcpHttpResponse({ ...routeInfo, statusCode: refusal.status });
+      return;
+    }
+
     const webResponse = await transport.handleRequest(toWebRequest(request, url));
     await writeWebResponse(webResponse, response);
     recordMcpHttpResponse({ ...routeInfo, statusCode: webResponse.status });
@@ -141,6 +156,29 @@ async function handleRequest(
       reference,
     }));
   }
+}
+
+/** Why the listener answers a request to `/mcp` itself instead of handing it to the transport. */
+type McpRefusal = { readonly message: string; readonly status: 405 };
+
+function refuseMcpRequest(request: IncomingMessage): McpRefusal | undefined {
+  // Answered here rather than by the transport, which answers 405 too, because `new Request` throws
+  // for some of these methods, such as TRACE.
+  if (!MCP_HTTP_METHODS.includes(request.method ?? "GET")) {
+    return { message: "Method not allowed.", status: 405 };
+  }
+
+  return undefined;
+}
+
+/** Writes `refusal` as the transport writes its own refusals: a JSON-RPC error without an ID. */
+function writeRefusal(response: ServerResponse, refusal: McpRefusal): void {
+  response.statusCode = refusal.status;
+  response.setHeader("allow", MCP_HTTP_METHODS.join(", "));
+  response.setHeader("content-type", "application/json");
+  response.end(
+    JSON.stringify({ error: { code: JSON_RPC_SERVER_ERROR, message: refusal.message }, id: null, jsonrpc: "2.0" }),
+  );
 }
 
 function getHttpRouteInfo(method: string, url: URL | null): { method: string; route: string; routeGroup: string } {
