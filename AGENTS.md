@@ -15,7 +15,7 @@ packages/context    ContextPacket construction and token-budget packing
 packages/schemas    Shared Zod schemas for the GraphQL and MCP contracts
 packages/mcp        MCP server, the agent interface
 prompts             Prompt templates for memora users
-docs                Architecture, retrieval, monitoring, and Effect references
+docs                Architecture, retrieval, and monitoring references
 ```
 
 `oxlint.config.ts` enforces which packages may import which. Caller scope checks live in `apps/api/src/services.ts` and `packages/mcp/src/tools.ts`.
@@ -33,17 +33,6 @@ docs                Architecture, retrieval, monitoring, and Effect references
 
 When a task needs one of these decisions and has not already made it, present what is known, the options, and your recommendation, then wait: memory visibility or authorization changes, approving memory or publishing skills, destructive data operations, schema or vector-index migrations, MCP tool or GraphQL contract changes, and product direction.
 
-## Commands
+## Environment
 
 Requires Node 26 (`.nvmrc`). After switching Node versions, run `pnpm rebuild -r better-sqlite3`.
-
-```bash
-pnpm install
-pnpm build
-pnpm lint        # builds packages/*, then oxfmt --check, oxlint, and svelte-check
-pnpm test
-pnpm format
-pnpm db:migrate
-```
-
-Follow `docs/effect.md` when writing Effect code. To prove behavior end to end (GraphQL, MCP, worker, web UI), use the `verify-memora` skill.

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Launches, drives, and tears down an isolated memora stack (GraphQL API, MCP HTTP server,
 // worker CLI, SvelteKit web UI) and records evidence for each step.
-// Usage: node .agents/skills/verify-memora/scripts/memora-verify.mjs help
+// Usage: node scripts/verify/memora-verify.mjs help
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -19,7 +19,7 @@ import { createServer } from "node:net";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
+const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 const VERIFY_ROOT = path.resolve(process.env.MEMORA_VERIFY_ROOT ?? path.join(REPO_ROOT, ".memora", "verify"));
 const CURRENT_FILE = path.join(VERIFY_ROOT, "current");
 const TEAM_ID = "team-context-engine";

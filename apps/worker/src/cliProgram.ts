@@ -48,8 +48,8 @@ export const runWorkerCli = Effect.fnUntraced(function* (arguments_: ReadonlyArr
   const config = yield* workerCliConfig(arguments_);
   const result = yield* runWorker(config.run).pipe(Effect.provide(workerCliLayer(config)));
 
-  // Logged outside every span, so the record has no trace properties: the verify-memora journey
-  // compares this line byte for byte.
+  // Logged outside every span, so the record has no trace properties: `memora-verify.mjs compare`
+  // (scripts/verify) diffs this line byte for byte between runs.
   yield* Effect.logInfo(result);
 });
 

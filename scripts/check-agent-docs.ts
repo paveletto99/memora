@@ -4,7 +4,7 @@
  * went stale (directories that were never created, files that moved) were the most common error in
  * these files.
  *
- * Instruction files (AGENTS.md, docs/effect.md) are checked for paths in inline code, relative Markdown
+ * Instruction files (AGENTS.md files) are checked for paths in inline code, relative Markdown
  * links, and the first column of fenced `text` blocks, which hold directory layouts. Skills are checked
  * for inline code under a repository directory or the skill's own directories, and relative links;
  * their code blocks show example code with made-up paths. A path may be relative to the repository
@@ -14,7 +14,7 @@ import { existsSync, globSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const REPOSITORY_ROOT = join(import.meta.dirname, "..");
-const INSTRUCTION_FILES = ["AGENTS.md", "apps/*/AGENTS.md", "packages/*/AGENTS.md", "docs/effect.md"];
+const INSTRUCTION_FILES = ["AGENTS.md", "apps/*/AGENTS.md", "packages/*/AGENTS.md"];
 const SKILL_FILES = [".agents/skills/**/*.md"];
 
 const REPOSITORY_DIRECTORY = /^(?:apps|packages|docs|prompts|scripts|\.agents|\.github)(?:\/|$)/;
