@@ -1,14 +1,11 @@
 /// <reference types="vitest" />
-import { fileURLToPath } from "node:url";
+import { sveltekit } from "@sveltejs/kit/vite";
 import { defineConfig } from "vitest/config";
 
-// Tests run server modules without the SvelteKit plugin, so only the $lib alias is needed.
+// The SvelteKit plugin resolves $lib, $app, and $env and compiles components, so tests can render a
+// component with `render` from svelte/server as well as import server modules.
 export default defineConfig({
-  resolve: {
-    alias: {
-      $lib: fileURLToPath(new URL("./src/lib", import.meta.url)),
-    },
-  },
+  plugins: [sveltekit()],
   test: {
     include: ["src/**/*.test.ts"],
   },
