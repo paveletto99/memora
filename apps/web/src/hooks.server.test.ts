@@ -24,10 +24,11 @@ vi.mock("$lib/server/observability", () => ({
   },
 }));
 
-function failedRequest(status: number, routeId: RouteId | null) {
+function failedRequest(status: number, routeId: RouteId | null, message: string) {
   return {
     error: new Error("Rendering failed"),
     event: { request: new Request("http://localhost/reviews"), route: { id: routeId } },
+    message,
     status,
   };
 }
@@ -37,8 +38,10 @@ describe("handleError", () => {
     errorLogMock.mockClear();
   });
 
-  it("logs a server failure at error level", async () => {
-    await expect(handleError(failedRequest(500, "/"))).resolves.toEqual({ message: "Internal server error" });
+  it("logs a server failure at error level and hides its details", async () => {
+    await expect(handleError(failedRequest(500, "/", "Internal Error"))).resolves.toEqual({
+      message: "Internal server error",
+    });
 
     expect(errorLogMock.mock.calls).toEqual([
       [
@@ -48,9 +51,11 @@ describe("handleError", () => {
     ]);
   });
 
-  it("does not log client errors such as an unmatched route or a page without actions", async () => {
-    await handleError(failedRequest(404, null));
-    await handleError(failedRequest(405, "/"));
+  it("answers client errors such as an unmatched route or a page without actions with SvelteKit's message, unlogged", async () => {
+    await expect(handleError(failedRequest(404, null, "Not Found"))).resolves.toEqual({ message: "Not Found" });
+    await expect(handleError(failedRequest(405, "/", "Method Not Allowed"))).resolves.toEqual({
+      message: "Method Not Allowed",
+    });
 
     expect(errorLogMock).not.toHaveBeenCalled();
   });
