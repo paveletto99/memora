@@ -7,9 +7,9 @@
  * the rows you return.
  *
  * BASELINE lists the capped scans that predate this check, which are bugs still to fix. Each count is
- * the number of references to a `*_SCAN_LIMIT` constant in that file, not counting its declaration.
- * The check fails when a count goes down as well as up: lower the baseline when you remove a capped
- * scan, so that a new one cannot take its place unnoticed.
+ * the number of references to a `*_SCAN_LIMIT` constant in that file, outside comments and the
+ * constant's declaration. The check fails when a count goes down as well as up: lower the baseline
+ * when you remove a capped scan, so that a new one cannot take its place unnoticed.
  */
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,6 +20,7 @@ const TEST_FILE = /\.test\.ts$/;
 
 const SCAN_LIMIT = /\b[A-Z][A-Z0-9_]*_SCAN_LIMIT\b/g;
 const SCAN_LIMIT_DECLARATION = /\b(?:const|let|var)\s+[A-Z][A-Z0-9_]*_SCAN_LIMIT\b/g;
+const COMMENT = /\/\*[\s\S]*?\*\/|\/\/.*$/gm;
 
 const BASELINE: Readonly<Record<string, number>> = {
   "apps/api/src/services.ts": 2,
@@ -28,7 +29,9 @@ const BASELINE: Readonly<Record<string, number>> = {
 };
 
 function cappedScans(source: string): number {
-  return (source.match(SCAN_LIMIT)?.length ?? 0) - (source.match(SCAN_LIMIT_DECLARATION)?.length ?? 0);
+  const code = source.replaceAll(COMMENT, "");
+
+  return (code.match(SCAN_LIMIT)?.length ?? 0) - (code.match(SCAN_LIMIT_DECLARATION)?.length ?? 0);
 }
 
 const sourceFiles = globSync(SOURCE_FILES, { cwd: REPOSITORY_ROOT }).filter((file) => !TEST_FILE.test(file));
