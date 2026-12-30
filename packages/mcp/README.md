@@ -118,6 +118,8 @@ HTTP endpoints:
 - `/mcp`: MCP transport endpoint for `POST`, `GET`, and `DELETE`; other methods get `405`
 - `GET /health`: health check
 
+Requests to `/mcp` whose `Host` or `Origin` header names a host other than `localhost`, `127.0.0.1`, `[::1]`, or the address the server listens on get `403`. This stops a web page from reaching the server through DNS rebinding. When the server listens on every interface (`0.0.0.0` or `::`), only the loopback names are accepted.
+
 Example health check:
 
 ```bash

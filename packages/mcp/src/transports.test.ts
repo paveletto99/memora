@@ -157,12 +157,95 @@ describe("serveHttp", () => {
       yield* Fiber.interrupt(serving);
     }),
   );
+
+  it.live("refuses /mcp requests whose Host or Origin names another host, as after DNS rebinding", () =>
+    Effect.gen(function* () {
+      const { port, serving } = yield* serveHttpOnAvailablePort;
+
+      const rebound = yield* send({
+        headers: { host: `attacker.example:${port}` },
+        method: "POST",
+        path: "/mcp",
+        port,
+      });
+      const crossOrigin = yield* send({
+        headers: { origin: "http://attacker.example" },
+        method: "POST",
+        path: "/mcp",
+        port,
+      });
+      const opaqueOrigin = yield* send({ headers: { origin: "null" }, method: "POST", path: "/mcp", port });
+      const health = yield* send({
+        headers: { host: `attacker.example:${port}` },
+        method: "GET",
+        path: "/health",
+        port,
+      });
+
+      expect(rebound).toMatchObject({ body: jsonRpcError("Invalid Host: attacker.example"), status: 403 });
+      expect(crossOrigin).toMatchObject({ body: jsonRpcError("Invalid Origin header."), status: 403 });
+      expect(opaqueOrigin).toMatchObject({ body: jsonRpcError("Invalid Origin header."), status: 403 });
+      // Health checks are not MCP traffic and may come with any Host header.
+      expect(health.status).toBe(200);
+      expect(entrypointLogErrorMock).not.toHaveBeenCalled();
+
+      yield* Fiber.interrupt(serving);
+    }),
+  );
 });
 
 describe("httpRequestListener", () => {
   beforeEach(() => {
     entrypointLogErrorMock.mockClear();
   });
+
+  it.live("hands /mcp requests naming this server's loopback or listen address to the transport", () =>
+    Effect.gen(function* () {
+      const reached = { handleRequest: () => Promise.resolve(new Response("reached")) };
+      const loopback = yield* serveListenerOnAvailablePort(httpRequestListener(reached, listenerOptions("127.0.0.1")));
+      const everyInterface = yield* serveListenerOnAvailablePort(
+        httpRequestListener(reached, listenerOptions("0.0.0.0")),
+      );
+
+      const responses = [
+        yield* send({ method: "POST", path: "/mcp", port: loopback.port }),
+        yield* send({
+          headers: { host: `localhost:${loopback.port}` },
+          method: "GET",
+          path: "/mcp",
+          port: loopback.port,
+        }),
+        yield* send({ headers: { host: "[::1]" }, method: "DELETE", path: "/mcp", port: loopback.port }),
+        yield* send({
+          headers: { origin: "http://localhost:3000" },
+          method: "POST",
+          path: "/mcp",
+          port: loopback.port,
+        }),
+        // Listening on every interface names no host, so only the loopback names stay allowed.
+        yield* send({
+          headers: { host: `localhost:${everyInterface.port}` },
+          method: "POST",
+          path: "/mcp",
+          port: everyInterface.port,
+        }),
+      ];
+      const wildcardAddress = yield* send({
+        headers: { host: "0.0.0.0" },
+        method: "POST",
+        path: "/mcp",
+        port: everyInterface.port,
+      });
+
+      expect(responses.map(({ body, status }) => ({ body, status }))).toEqual(
+        Array.from({ length: 5 }, () => ({ body: "reached", status: 200 })),
+      );
+      expect(wildcardAddress.status).toBe(403);
+
+      yield* Fiber.interrupt(loopback.serving);
+      yield* Fiber.interrupt(everyInterface.serving);
+    }),
+  );
 
   it.live("answers a request that fails unexpectedly with a reference to its log record", () =>
     Effect.gen(function* () {
@@ -205,9 +288,9 @@ function loggedFailures() {
   return entrypointLogErrorMock.mock.calls.map(([message, properties]) => [message, properties()] as const);
 }
 
-function listenerOptions(): CliOptions {
+function listenerOptions(host = "127.0.0.1"): CliOptions {
   // The listener never reads the port: the server it is attached to listens.
-  return { host: "127.0.0.1", mode: "http", port: 0 };
+  return { host, mode: "http", port: 0 };
 }
 
 /** An MCP server with one tool, `wait`, that answers once `finished` resolves. */

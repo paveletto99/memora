@@ -8,7 +8,9 @@ import {
   isJSONRPCNotification,
   isJSONRPCRequest,
   isJSONRPCResultResponse,
+  localhostAllowedHostnames,
   StdioServerTransport,
+  validateHostHeader,
   WebStandardStreamableHTTPServerTransport,
 } from "@modelcontextprotocol/server";
 import type { JSONRPCMessage, McpServer, MessageExtraInfo, RequestId, Transport } from "@modelcontextprotocol/server";
@@ -26,6 +28,9 @@ const MCP_HTTP_METHODS = ["GET", "POST", "DELETE"];
 
 /** JSON-RPC's implementation-defined server error: the code the SDK transport refuses requests with. */
 const JSON_RPC_SERVER_ERROR = -32_000;
+
+/** Listen addresses that mean every interface, so they name no host a client would use. */
+const WILDCARD_HOSTNAMES = new Set(["0.0.0.0", "[::]"]);
 
 /**
  * Serves `server` over streamable HTTP at `/mcp`, one MCP session per process, with `/health` beside
@@ -46,10 +51,16 @@ export const serveHttp = Effect.fnUntraced(function* (server: McpServer, options
 /** What the HTTP listener uses of the SDK transport. */
 export type McpHttpTransport = Pick<WebStandardStreamableHTTPServerTransport, "handleRequest">;
 
-/** Answers `/health` and hands `/mcp` to `transport`, unless the request uses a method it does not serve. */
+/**
+ * Answers `/health` and hands `/mcp` to `transport`. A request to `/mcp` must use a method the transport
+ * serves, and its Host and Origin headers must not name a host other than this server: a web page
+ * reaches a server on localhost through DNS rebinding with its own host in those headers.
+ */
 export function httpRequestListener(transport: McpHttpTransport, options: CliOptions): RequestListener {
+  const allowedHostnames = mcpAllowedHostnames(options.host);
+
   return (request, response) => {
-    void handleRequest(transport, request, response, options);
+    void handleRequest(transport, allowedHostnames, request, response, options);
   };
 }
 
@@ -93,6 +104,7 @@ function closeHttp(httpServer: Server): Effect.Effect<void> {
 
 async function handleRequest(
   transport: McpHttpTransport,
+  allowedHostnames: Array<string>,
   request: IncomingMessage,
   response: ServerResponse,
   options: CliOptions,
@@ -123,7 +135,7 @@ async function handleRequest(
       return;
     }
 
-    const refusal = refuseMcpRequest(request);
+    const refusal = refuseMcpRequest(request, allowedHostnames);
     if (refusal !== undefined) {
       writeRefusal(response, refusal);
       recordMcpHttpResponse({ ...routeInfo, statusCode: refusal.status });
@@ -159,9 +171,19 @@ async function handleRequest(
 }
 
 /** Why the listener answers a request to `/mcp` itself instead of handing it to the transport. */
-type McpRefusal = { readonly message: string; readonly status: 405 };
+type McpRefusal = { readonly message: string; readonly status: 403 | 405 };
 
-function refuseMcpRequest(request: IncomingMessage): McpRefusal | undefined {
+function refuseMcpRequest(request: IncomingMessage, allowedHostnames: Array<string>): McpRefusal | undefined {
+  const host = validateHostHeader(request.headers.host, allowedHostnames);
+  if (!host.ok) {
+    return { message: host.message, status: 403 };
+  }
+
+  const { origin } = request.headers;
+  if (origin !== undefined && !allowedHostnames.includes(URL.parse(origin)?.hostname ?? "")) {
+    return { message: "Invalid Origin header.", status: 403 };
+  }
+
   // Answered here rather than by the transport, which answers 405 too, because `new Request` throws
   // for some of these methods, such as TRACE.
   if (!MCP_HTTP_METHODS.includes(request.method ?? "GET")) {
@@ -174,11 +196,33 @@ function refuseMcpRequest(request: IncomingMessage): McpRefusal | undefined {
 /** Writes `refusal` as the transport writes its own refusals: a JSON-RPC error without an ID. */
 function writeRefusal(response: ServerResponse, refusal: McpRefusal): void {
   response.statusCode = refusal.status;
-  response.setHeader("allow", MCP_HTTP_METHODS.join(", "));
+
+  if (refusal.status === 405) {
+    response.setHeader("allow", MCP_HTTP_METHODS.join(", "));
+  }
+
   response.setHeader("content-type", "application/json");
   response.end(
     JSON.stringify({ error: { code: JSON_RPC_SERVER_ERROR, message: refusal.message }, id: null, jsonrpc: "2.0" }),
   );
+}
+
+/**
+ * The hostnames `/mcp` accepts in the Host and Origin headers: the loopback names, and the address the
+ * server listens on unless that is every interface.
+ */
+function mcpAllowedHostnames(listenHost: string): Array<string> {
+  const hostnames = localhostAllowedHostnames();
+  // A bare IPv6 address needs brackets to form a URL. URL then normalizes the hostname the way
+  // validateHostHeader normalizes the one in the Host header.
+  const authority = listenHost.includes(":") && !listenHost.startsWith("[") ? `[${listenHost}]` : listenHost;
+  const hostname = URL.parse(`http://${authority}`)?.hostname;
+
+  if (hostname !== undefined && !WILDCARD_HOSTNAMES.has(hostname) && !hostnames.includes(hostname)) {
+    hostnames.push(hostname);
+  }
+
+  return hostnames;
 }
 
 function getHttpRouteInfo(method: string, url: URL | null): { method: string; route: string; routeGroup: string } {
